@@ -64,6 +64,28 @@ exécution a été interrompue). Rien à configurer.
 - `MemoryCheckpointStore`, et l'orchestrateur sans stockage : exclusivité dans le
   processus.
 
+## Rétention : purger les checkpoints terminés
+
+Un checkpoint contient le texte de la demande, les données et les sorties **en clair**.
+Une fois le run terminé, il ne sert plus qu'à rejouer `resume` (qui renvoie le résultat
+sans rien réexécuter) : supprimez-les régulièrement.
+
+```python
+from datetime import timedelta
+
+store.purge(timedelta(days=30))            # runs terminés, sauvegardés il y a plus de 30 jours
+store.purge(0, finished_only=False)        # tout, y compris les runs interrompus
+```
+
+```bash
+petri-decide purge checkpoints/ --older-than 30d   # par exemple dans un cron quotidien
+```
+
+L'âge est celui de la dernière sauvegarde. Un run en cours d'exécution (réservé) n'est
+jamais supprimé. Les runs interrompus ne le sont qu'à la demande (`finished_only=False`,
+`--all`) : ils ne pourraient plus être repris. Pour un stockage maison, l'interface
+facultative `SupportsPurge` décrit la méthode `purge`.
+
 ## Stockage maison
 
 Tout objet qui implémente `save`, `load`, `delete` et `list_runs`

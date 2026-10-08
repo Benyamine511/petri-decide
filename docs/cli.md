@@ -9,6 +9,7 @@
 | `petri-decide resume CONFIG RUN_ID --checkpoints D [--audit F] [--force]` | reprend un run interrompu |
 | `petri-decide calibrate CONFIG ÉTIQUETÉS [--point P] [--conformal --alpha A --mode M --out F --eval F]` | balayage de `tau` ou calibration conforme |
 | `petri-decide audit-verify FICHIER [--key-env VAR] [--allow-incomplete] [--json]` | vérifie la chaîne d'un fichier d'audit (voir [Gouvernance](governance.md)) |
+| `petri-decide purge DOSSIER --older-than 30d [--all]` | supprime les checkpoints des runs **terminés** plus vieux que la durée (`30d`, `12h`, `45m`, `3600s`, `0` : tous) ; `--all` inclut les runs interrompus (plus de reprise possible) ; un run en cours n'est jamais touché |
 
 ## Formats
 

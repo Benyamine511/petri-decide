@@ -6,6 +6,7 @@ from .store import (
     FileCheckpointStore,
     MemoryCheckpointStore,
     SupportsClaims,
+    SupportsPurge,
     check_run_id,
 )
 
@@ -14,6 +15,7 @@ __all__ = [
     "FileCheckpointStore",
     "MemoryCheckpointStore",
     "SupportsClaims",
+    "SupportsPurge",
     "check_run_id",
     "decode",
     "encode",

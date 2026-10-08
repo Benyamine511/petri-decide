@@ -175,6 +175,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   téléphones français (`+33`, `0033`, `(0)`) et internationaux (`+`/`00`, 8 à 15
   chiffres), SIRET groupé exclu des cartes. 31 cas positifs et 24 négatifs testés ;
   limites restantes documentées.
+- **Rétention des checkpoints (P14 a).** Les checkpoints des runs terminés (texte,
+  données, sorties en clair) restaient indéfiniment. Nouvelles méthodes
+  `FileCheckpointStore.purge(older_than, finished_only=True)` et
+  `MemoryCheckpointStore.purge(...)`, interface facultative `SupportsPurge`, et commande
+  `petri-decide purge DOSSIER --older-than 30d [--all]`. Les runs en cours (verrou tenu)
+  ne sont jamais supprimés ; les runs interrompus seulement sur demande explicite.
 
 ### Changements visibles
 

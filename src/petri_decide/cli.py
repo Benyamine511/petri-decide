@@ -8,7 +8,8 @@ Commandes :
 * ``run CONFIG ENTRÉE`` : exécute un texte ou un fichier JSON Lines ;
 * ``resume CONFIG RUN_ID --checkpoints DOSSIER`` : reprend un run interrompu ;
 * ``calibrate CONFIG ÉTIQUETÉS`` : balayage de ``tau`` ou calibration conforme ;
-* ``audit-verify FICHIER`` : vérifie la chaîne d'un fichier d'audit JSON Lines.
+* ``audit-verify FICHIER`` : vérifie la chaîne d'un fichier d'audit JSON Lines ;
+* ``purge DOSSIER --older-than 30d`` : supprime les checkpoints des runs terminés.
 
 Codes de sortie : 0 succès, 1 vérification en échec (preuve ou audit altéré),
 2 erreur d'utilisation ou de configuration.
@@ -95,6 +96,19 @@ def _parser() -> argparse.ArgumentParser:
         "--allow-incomplete", action="store_true", help="accepte des runs non terminés"
     )
     audit_verify.add_argument("--json", action="store_true", help="rapport en JSON")
+
+    purge = sub.add_parser("purge", help="supprime les vieux checkpoints de runs terminés")
+    purge.add_argument("checkpoints", help="dossier de checkpoints")
+    purge.add_argument(
+        "--older-than",
+        required=True,
+        help="âge minimal : 30d, 12h, 45m, 3600s ou un nombre de secondes ; 0 : tous",
+    )
+    purge.add_argument(
+        "--all",
+        action="store_true",
+        help="inclut les runs non terminés (ils ne pourront plus être repris)",
+    )
     return parser
 
 
@@ -306,6 +320,37 @@ def _cmd_audit_verify(args: argparse.Namespace, out: TextIO) -> int:
     return 0 if report.ok else 1
 
 
+_DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def _duration(text: str) -> float:
+    value = text.strip().lower()
+    unit = value[-1:] if value[-1:] in _DURATION_UNITS else "s"
+    number = value[:-1] if value[-1:] in _DURATION_UNITS else value
+    try:
+        seconds = float(number) * _DURATION_UNITS[unit]
+    except ValueError:
+        raise PetriDecideError(
+            f"durée invalide {text!r} (exemples : 30d, 12h, 45m, 3600s)"
+        ) from None
+    if seconds < 0:
+        raise PetriDecideError(f"durée invalide {text!r} : négative")
+    return seconds
+
+
+def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
+    directory = Path(args.checkpoints)
+    if not directory.is_dir():
+        raise PetriDecideError(f"dossier de checkpoints introuvable : {directory}")
+    store = FileCheckpointStore(directory)
+    purged = store.purge(_duration(args.older_than), finished_only=not args.all)
+    kind = "runs" if args.all else "runs terminés"
+    print(f"{len(purged)} checkpoint(s) supprimé(s) ({kind}) dans {directory}", file=out)
+    for run_id in purged:
+        print(f"  {run_id}", file=out)
+    return 0
+
+
 _COMMANDS = {
     "init": _cmd_init,
     "verify": _cmd_verify,
@@ -314,6 +359,7 @@ _COMMANDS = {
     "resume": _cmd_resume,
     "calibrate": _cmd_calibrate,
     "audit-verify": _cmd_audit_verify,
+    "purge": _cmd_purge,
 }
 
 

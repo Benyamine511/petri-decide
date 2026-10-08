@@ -28,6 +28,8 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Callable
+from datetime import timedelta
 from pathlib import Path
 from typing import IO, Any, Protocol, runtime_checkable
 
@@ -47,6 +49,26 @@ def check_run_id(run_id: str) -> str:
     if not _RUN_ID.match(run_id):
         raise CheckpointError(f"identifiant de run invalide : {run_id!r}")
     return run_id
+
+
+def _seconds(older_than: float | timedelta) -> float:
+    seconds = older_than.total_seconds() if isinstance(older_than, timedelta) else older_than
+    if seconds < 0:
+        raise ValueError("older_than doit être positif ou nul")
+    return float(seconds)
+
+
+def _purgeable(state: dict[str, Any] | None, finished_only: bool) -> bool:
+    return state is not None and (not finished_only or bool(state.get("finished")))
+
+
+@runtime_checkable
+class SupportsPurge(Protocol):
+    """Stockage capable de supprimer les vieux checkpoints (rétention)."""
+
+    def purge(self, older_than: float | timedelta = 0, *, finished_only: bool = True) -> list[str]:
+        """Supprime les checkpoints plus vieux que ``older_than`` ; renvoie leurs run_id."""
+        ...
 
 
 @runtime_checkable
@@ -99,10 +121,12 @@ def locked_message(run_id: str, holder: str = "") -> str:
 class MemoryCheckpointStore:
     """Checkpoints en mémoire (tests)."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
         self._states: dict[str, str] = {}
+        self._saved_at: dict[str, float] = {}
         self._claims: set[str] = set()
         self._lock = threading.Lock()
+        self._clock = clock
 
     def claim(self, run_id: str) -> None:
         """Réserve le run dans ce stockage (exclusif entre threads)."""
@@ -121,6 +145,7 @@ class MemoryCheckpointStore:
         payload = json.dumps(state)
         with self._lock:
             self._states[check_run_id(run_id)] = payload
+            self._saved_at[run_id] = self._clock()
 
     def load(self, run_id: str) -> dict[str, Any] | None:
         """Relit l'état."""
@@ -132,6 +157,24 @@ class MemoryCheckpointStore:
         """Supprime l'état."""
         with self._lock:
             self._states.pop(check_run_id(run_id), None)
+            self._saved_at.pop(run_id, None)
+
+    def purge(self, older_than: float | timedelta = 0, *, finished_only: bool = True) -> list[str]:
+        """Supprime les runs (terminés, par défaut) sauvegardés il y a plus de ``older_than``.
+
+        Les runs en cours d'exécution (réservés) ne sont jamais supprimés.
+        """
+        limit = self._clock() - _seconds(older_than)
+        purged: list[str] = []
+        with self._lock:
+            for run_id in sorted(self._states):
+                if run_id in self._claims or self._saved_at.get(run_id, 0.0) > limit:
+                    continue
+                if _purgeable(json.loads(self._states[run_id]), finished_only):
+                    del self._states[run_id]
+                    self._saved_at.pop(run_id, None)
+                    purged.append(run_id)
+        return purged
 
     def list_runs(self) -> list[str]:
         """Identifiants triés."""
@@ -250,6 +293,46 @@ class FileCheckpointStore:
         return sorted(
             p.stem for p in self.directory.glob("*.json") if not p.name.startswith(".tmp-")
         )
+
+    def purge(
+        self,
+        older_than: float | timedelta = 0,
+        *,
+        finished_only: bool = True,
+        now: float | None = None,
+    ) -> list[str]:
+        """Supprime les checkpoints (de runs terminés, par défaut) plus vieux que ``older_than``.
+
+        L'âge est celui de la dernière sauvegarde (date du fichier). Un run en cours
+        d'exécution (verrou ``.lock`` tenu) n'est jamais supprimé ; un checkpoint illisible
+        n'est supprimé qu'avec ``finished_only=False``. Renvoie les ``run_id`` supprimés.
+        """
+        limit = (time.time() if now is None else now) - _seconds(older_than)
+        purged: list[str] = []
+        for run_id in self.list_runs():
+            path = self._path(run_id)
+            try:
+                if path.stat().st_mtime > limit:
+                    continue
+            except FileNotFoundError:
+                continue
+            try:
+                self.claim(run_id)
+            except RunLockedError:
+                continue  # en cours d'exécution
+            try:
+                try:
+                    state = self.load(run_id)
+                except CheckpointError:
+                    state = None if finished_only else {}
+                if _purgeable(state, finished_only):
+                    self.delete(run_id)
+                    purged.append(run_id)
+            finally:
+                self.release(run_id)
+        if purged:
+            fsync_directory(self.directory)
+        return purged
 
 
 def _try_lock(stream: IO[str]) -> None:
