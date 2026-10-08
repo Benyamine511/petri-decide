@@ -67,4 +67,6 @@ executors:
   llm: {type: echo}
 
 humans:
+  # approve_all : essais seulement (verify le signale). En production : interactive,
+  # reject_if_matches, ou votre politique via Orchestrator(human=...).
   default: {type: approve_all}

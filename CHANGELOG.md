@@ -193,6 +193,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   exécutants : 3 derniers échecs, erreurs de serveur réduites à leur statut HTTP (ou
   « serveur injoignable » / « délai dépassé »), URL et caractères de contrôle retirés,
   200 caractères au plus par ligne.
+- **Relecteur qui approuve tout et abandon silencieux signalés (P15).** Le relecteur
+  `default` non configuré (ou configuré en `approve_all`) approuvait tout sans
+  avertissement : `verify` le signale désormais (comportement inchangé, compatible). Un
+  run qui finissait dans une place terminale après l'échec de la dernière exécution
+  (abandon `give_up`, sortie `None`) ressemblait à un succès : nouveau champ
+  `Result.warnings` (aussi dans `to_dict()`) et `extra.last_execution_failed` dans
+  l'événement `run_finished`.
 
 ### Changements visibles
 
@@ -295,6 +302,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   sorties ni erreurs.
 - Le prompt de reprise d'`OpenAICompatible` / `PydanticAIExecutor` ne contient plus que
   les 3 derniers échecs, résumés (voir `summarize_errors`).
+- Nouveau champ `Result.warnings` (et clé `warnings` de `to_dict()`), nouvel
+  avertissement de `verify` pour les relecteurs `approve_all`, nouveau champ de
+  checkpoint `last_failure`. Le modèle `workflow.yaml` (et `examples/workflow.yaml`)
+  commente `approve_all` comme réservé aux essais.
 
 ## 0.3.0
 

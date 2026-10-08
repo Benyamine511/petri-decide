@@ -113,3 +113,16 @@ configuration. Un exécutant fourni mais non référencé est une erreur (faute 
 | `interactive` | — (terminal) |
 
 Un relecteur nommé sans politique est refusé : aucune approbation silencieuse.
+
+**`approve_all` n'est pas une relecture.** Le relecteur `default` sans configuration
+approuve tout, pour que le workflow de référence tourne d'emblée ; `verify` (et
+`petri-decide verify`) affiche alors un avertissement, de même pour tout relecteur
+configuré en `approve_all`. En production, choisissez `interactive`,
+`reject_if_matches` ou votre propre politique (`Orchestrator(human=...)`).
+
+**Abandon après échec.** Un run peut atteindre une place terminale alors que la dernière
+exécution d'un exécutant a échoué (par exemple `give_up` après les reprises, puis
+approbation automatique) : `result.warnings` le signale (« … la dernière exécution de
+run_llm a échoué (abandon après échec) … »), ainsi que `extra.last_execution_failed` de
+l'événement `run_finished`. Testez `result.warnings` ou `result.errors` avant d'utiliser
+`result.output`.

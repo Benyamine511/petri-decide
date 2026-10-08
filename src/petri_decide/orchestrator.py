@@ -100,6 +100,8 @@ class Result:
     fires: int
     calls: int
     provenance: Mapping[str, Any]
+    warnings: tuple[str, ...] = ()
+    """Points d'attention d'un run terminé (par exemple : dernière exécution en échec)."""
 
     @property
     def ok(self) -> bool:
@@ -127,6 +129,7 @@ class Result:
             "fires": self.fires,
             "calls": self.calls,
             "provenance": dict(self.provenance),
+            "warnings": list(self.warnings),
         }
 
 
@@ -148,6 +151,8 @@ class _RunState:
     """``hash`` du dernier événement émis (chaînage de l'audit)."""
     finished: bool = False
     final_state: str | None = None
+    last_failure: str | None = None
+    """Exécutant dont la dernière exécution a échoué sans succès depuis (sinon ``None``)."""
 
     @property
     def run_id(self) -> str:
@@ -330,6 +335,7 @@ class Orchestrator:
         else:
             provided = {}
         policies: dict[str, HumanPolicy] = {}
+        self._implicit_reviewers: set[str] = set()
         for reviewer in sorted(reviewers):
             if reviewer in provided:
                 policies[reviewer] = provided[reviewer]
@@ -337,6 +343,7 @@ class Orchestrator:
                 policies[reviewer] = build_policy(reviewer, self.config.humans[reviewer])
             elif reviewer == DEFAULT_REVIEWER:
                 policies[reviewer] = ApproveAll()
+                self._implicit_reviewers.add(reviewer)
             else:
                 # Pas d'approbation silencieuse pour un relecteur nommé.
                 raise ConfigError(f"humans.{reviewer} : politique manquante pour ce relecteur")
@@ -359,7 +366,8 @@ class Orchestrator:
     def verify(self, *, smoke: bool = True) -> VerificationReport:
         """Preuve formelle du réseau, plus les exemples de contrôle de chaque point."""
         if self._report is None:
-            self._report = verify_net(self.net)
+            report = verify_net(self.net)
+            self._report = replace(report, warnings=report.warnings + self._reviewer_warnings())
         if not smoke:
             return self._report
         results: list[SmokeResult] = []
@@ -373,6 +381,23 @@ class Orchestrator:
                     SmokeResult(name, example.text, example.expect, got, got == example.expect)
                 )
         return replace(self._report, smoke=tuple(results))
+
+    def _reviewer_warnings(self) -> tuple[str, ...]:
+        warnings = []
+        for name, policy in sorted(self.humans.items()):
+            if not isinstance(policy, ApproveAll):
+                continue
+            origin = (
+                "politique par défaut, faute de configuration"
+                if name in self._implicit_reviewers
+                else "approve_all"
+            )
+            warnings.append(
+                f"relecteur {name!r} : approuve automatiquement toutes les revues ({origin}) ; "
+                "ce n'est pas une relecture humaine. Configurez humans."
+                f"{name} (interactive, reject_if_matches...) ou Orchestrator(human=...)"
+            )
+        return tuple(warnings)
 
     def decide(self, text: str, point: str | None = None) -> Decision:
         """Décision d'un point (le premier par défaut) sans rien exécuter."""
@@ -513,7 +538,13 @@ class Orchestrator:
             raise RunError(f"run bloqué, jetons restants : {left} (réseau non vérifié ?)")
         state.finished = True
         state.final_state = self.net.final_state(state.marking)
-        self._emit(state, RUN_FINISHED, final_state=state.final_state, calls=state.calls)
+        self._emit(
+            state,
+            RUN_FINISHED,
+            final_state=state.final_state,
+            calls=state.calls,
+            extra={"last_execution_failed": state.last_failure} if state.last_failure else {},
+        )
         self._save(state)
         return self._result(state)
 
@@ -675,6 +706,7 @@ class Orchestrator:
         state.calls += outcome.calls
         task = state.task
         if outcome.failed:
+            state.last_failure = representative.name
             task.errors.append(
                 f"{representative.name}: {outcome.error_type}: {outcome.error_message}"
             )
@@ -688,6 +720,7 @@ class Orchestrator:
                 latency_ms=outcome.latency_ms,
             )
         elif representative.kind is Kind.EXECUTE:
+            state.last_failure = None
             task.output = outcome.output
             task.outputs[representative.name] = outcome.output
             if representative.store:
@@ -800,6 +833,7 @@ class Orchestrator:
                 "input_hash": state.input_hash,
                 "finished": state.finished,
                 "final_state": state.final_state,
+                "last_failure": state.last_failure,
                 **({"redacted": True} if redact else {}),
             },
         )
@@ -867,6 +901,7 @@ class Orchestrator:
                 last_hash=saved.get("last_hash"),
                 finished=bool(saved["finished"]),
                 final_state=saved.get("final_state"),
+                last_failure=saved.get("last_failure"),
             )
         except (KeyError, TypeError, ValueError) as exc:
             raise CheckpointError(f"checkpoint incomplet ({type(exc).__name__}: {exc})") from None
@@ -885,4 +920,15 @@ class Orchestrator:
             fires=state.fires,
             calls=state.calls,
             provenance=self.provenance,
+            warnings=self._run_warnings(state),
+        )
+
+    @staticmethod
+    def _run_warnings(state: _RunState) -> tuple[str, ...]:
+        if not (state.finished and state.last_failure):
+            return ()
+        return (
+            f"run terminé dans {state.final_state!r} alors que la dernière exécution de "
+            f"{state.last_failure} a échoué (abandon après échec) : aucune sortie ne la "
+            "remplace, vérifiez result.errors",
         )
