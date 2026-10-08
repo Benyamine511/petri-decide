@@ -155,4 +155,4 @@ def test_yaml_accepts_the_same_names_for_both_executors(tmp_path):
 )
 def test_yaml_new_and_old_name_together_is_an_error(spec):
     with pytest.raises(ConfigError, match="même réglage"):
-        build_executor("e", spec, Path("."))
+        build_executor("e", spec, Path())

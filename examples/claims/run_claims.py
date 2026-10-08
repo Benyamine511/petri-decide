@@ -1,4 +1,7 @@
-"""Exemple « sinistres ».  Lancer :  python examples/claims/run_claims.py"""
+"""Exemple « sinistres » : fan-out parallèle, fan-in, second point de décision.
+
+Lancer :  python examples/claims/run_claims.py
+"""
 
 from pathlib import Path
 
@@ -14,6 +17,7 @@ SCENARIOS = [
 
 
 def main() -> None:
+    """Vérifie le workflow puis exécute chaque scénario."""
     orch = Orchestrator(Path(__file__).parent / "claims.yaml")
     print(orch.verify().summary(), end="\n\n")
     for text, data in SCENARIOS:

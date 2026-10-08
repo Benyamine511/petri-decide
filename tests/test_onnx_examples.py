@@ -144,7 +144,7 @@ def test_same_default_for_both_routers_examples_are_controls_only(tmp_path, monk
     assert list(_seen(export)[-1].examples) == []
     seen: dict = {}
     _fake_torch_gliner(monkeypatch, seen)
-    torch_router = build_router(_point({"type": "gliner"}), Path("."))
+    torch_router = build_router(_point({"type": "gliner"}), Path())
     torch_router.probabilities("x", LABELS, "")
     assert seen["examples"] == ()  # 0.4.0 : les deux exemples étaient injectés
 
@@ -152,7 +152,7 @@ def test_same_default_for_both_routers_examples_are_controls_only(tmp_path, monk
 def test_torch_few_shot_is_explicit(monkeypatch):
     seen: dict = {}
     _fake_torch_gliner(monkeypatch, seen)
-    router = build_router(_point({"type": "gliner", "few_shot": True}), Path("."))
+    router = build_router(_point({"type": "gliner", "few_shot": True}), Path())
     router.probabilities("x", LABELS, "")
     assert list(seen["examples"]) == SENT
     assert list(router.examples) == SENT

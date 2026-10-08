@@ -39,11 +39,11 @@ POSITIVES = [
     "+1 415 555 2671",
     "+49 30 1234567",
     "0044 20 7946 0958",
-    # NIR (clé valide), y compris Corse
+    # NIR à clé valide, y compris Corse
     "NIR 1 85 05 78 006 084 91",
     "185057800608491",
     "2 69 05 2A 004 018 22",
-    # cartes (Luhn)
+    # cartes bancaires, clé de Luhn
     "carte 4111 1111 1111 1111",
     "4111-1111-1111-1111",
 ]

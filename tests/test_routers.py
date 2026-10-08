@@ -137,17 +137,17 @@ def _point(router):
 
 
 def test_build_router(monkeypatch, tmp_path):
-    keyword = build_router(_point({"type": "keyword", "weight": 2.0}), Path("."))
+    keyword = build_router(_point({"type": "keyword", "weight": 2.0}), Path())
     assert isinstance(keyword, KeywordRouter) and keyword.weight == 2.0
     seen = {}
     _fake_gliner(monkeypatch, seen)
-    gliner = build_router(_point({"type": "gliner", "threads": 2}), Path("."))
+    gliner = build_router(_point({"type": "gliner", "threads": 2}), Path())
     assert isinstance(gliner, GlinerRouter)
     assert seen["threads"] == 2
     # 0.4.1 : few-shot explicite (few_shot: true), identique pour gliner et gliner-onnx ;
     # par défaut les examples ne sont que des contrôles.
     assert gliner._examples == ()
-    few_shot = build_router(_point({"type": "gliner", "few_shot": True}), Path("."))
+    few_shot = build_router(_point({"type": "gliner", "few_shot": True}), Path())
     assert few_shot._examples == (("Résume", "simple"),)  # les exemples « fallback » sont exclus
 
 
@@ -161,7 +161,7 @@ def test_build_router(monkeypatch, tmp_path):
 )
 def test_build_router_errors(spec, message):
     with pytest.raises(ConfigError, match=message):
-        build_router(_point(spec), Path("."))
+        build_router(_point(spec), Path())
 
 
 def test_build_gliner_onnx_router_resolves_relative_export_dir(tmp_path, monkeypatch):

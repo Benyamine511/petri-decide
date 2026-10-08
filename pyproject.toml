@@ -88,11 +88,25 @@ target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG"]
+"tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG", "D"]
+"examples/*" = ["T20"]  # les exemples affichent leurs résultats
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "PT", "RET", "BLE", "ARG"]
-ignore = ["RUF001", "RUF002", "RUF003"]  # accents et apostrophes français volontaires
+select = [
+    "E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "PT", "RET",
+    "BLE", "ARG", "PTH", "PL", "ERA", "D", "T20", "N", "TD", "FIX",
+]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # accents et apostrophes français volontaires
+    "D105", "D107",  # __init__ et méthodes magiques : documentés dans la docstring de classe
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",  # complexité : mesurée par radon
+    "PLR2004",  # constantes nommées seulement quand elles ont un sens métier
+    "PLC0415",  # imports paresseux voulus des extras facultatifs (gliner, onnx, pydantic-ai)
+    "N818",  # noms d'exceptions publics (MalformedInput, BudgetExceeded...) : API stable
+]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
 
 [tool.coverage.run]
 source = ["petri_decide"]

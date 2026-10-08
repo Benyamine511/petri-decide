@@ -27,6 +27,7 @@ REQUESTS = (
 
 
 def main() -> int:
+    """Diagnostic, puis une requête réelle au LLM ; code de sortie 0 si tout va bien."""
     # Diagnostic sans réseau : clé présente ? workflow prouvé ? (aucune requête envoyée)
     report = diagnose(WORKFLOW)
     if not report.ok:

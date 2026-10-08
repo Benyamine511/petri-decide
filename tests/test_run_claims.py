@@ -7,7 +7,6 @@ même run. Désormais le run est réservé avant tout traitement (``RunLockedErr
 
 from __future__ import annotations
 
-import os
 import subprocess
 import sys
 import textwrap
@@ -231,4 +230,4 @@ def test_file_store_claims_in_one_process(tmp_path):
     other.release("r")
     store.release("r")  # non détenu : sans erreur
     assert not (tmp_path / "r.lock").exists()
-    assert os.listdir(tmp_path) == []
+    assert list(tmp_path.iterdir()) == []

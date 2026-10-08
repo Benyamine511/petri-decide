@@ -30,8 +30,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -e ".[dev]"
-      - run: ruff check src tests
-      - run: ruff format --check src tests
+      - run: ruff check .                # src, tests, examples (règles : pyproject.toml)
+      - run: ruff format --check .       # y compris les blocs Python des docs Markdown
       - run: mypy
 
   tests:

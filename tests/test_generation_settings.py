@@ -141,7 +141,7 @@ def test_yaml_keys_for_both_executors():
     openai = build_executor(
         "llm",
         {"type": "openai", "model": "m", "max_tokens": 128, "extra_body": {"top_p": 0.5}},
-        Path("."),
+        Path(),
     )
     assert openai.max_tokens == 128 and openai.extra_body == {"top_p": 0.5}
     agent = build_executor(
@@ -154,11 +154,11 @@ def test_yaml_keys_for_both_executors():
             "temperature": 0,
             "settings": {"seed": 1},
         },
-        Path("."),
+        Path(),
     )
     assert agent.model_settings == {"seed": 1, "temperature": 0}
     assert agent.timeout == 20.0  # échéance totale (0.4)
-    legacy = build_executor("llm", {"type": "openai", "model": "m", "timeout": "30"}, Path("."))
+    legacy = build_executor("llm", {"type": "openai", "model": "m", "timeout": "30"}, Path())
     assert legacy.timeout == 30.0  # « "30" » reste accepté comme avant
 
 
@@ -173,7 +173,7 @@ def test_yaml_keys_for_both_executors():
 )
 def test_yaml_invalid_settings_are_config_errors(spec):
     with pytest.raises(ConfigError, match=r"executors\.e"):
-        build_executor("e", spec, Path("."))
+        build_executor("e", spec, Path())
 
 
 def test_pydantic_ai_unreachable_server_is_a_clear_execution_error():

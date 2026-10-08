@@ -49,7 +49,9 @@ def _hash_in_subprocess(seed: str) -> str:
         " 'f': frozenset({'x', 'y', 'z', 'w'})}))\n"
     )
     env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(SRC)}
-    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True)
+    out = subprocess.run(
+        [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False
+    )
     assert out.returncode == 0, out.stderr
     return out.stdout.strip()
 

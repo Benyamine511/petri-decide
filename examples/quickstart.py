@@ -22,6 +22,7 @@ def llm(task: TaskView) -> str:
 
 
 def main() -> None:
+    """Vérifie le workflow de référence puis exécute trois demandes."""
     audit = MemoryAuditSink()
     orch = Orchestrator(
         Path(__file__).parent / "workflow.yaml",
