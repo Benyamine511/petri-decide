@@ -7,6 +7,10 @@
 - Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing
   is printed unless the application configures logging); see
   [production](docs/production.md#logging).
+- Exception aliases with the conventional `Error` suffix: `ContractViolationError`,
+  `MalformedInputError`, `BudgetExceededError`. They are the same classes as
+  `ContractViolation`, `MalformedInput` and `BudgetExceeded` (which stay supported), so
+  either name can be raised or caught.
 
 ## 0.4.2 — 2026-10-08
 

@@ -58,6 +58,12 @@ Résultat de `verify_audit`.
 
 Un exécutant a dépassé le nombre d'appels autorisé par `max_calls`.
 
+### `BudgetExceededError`
+
+*exception* — `petri_decide.BudgetExceededError`
+
+Alias of `BudgetExceeded` (the same class).
+
 ### `BUILTIN_HOOKS`
 
 *constante* — `petri_decide.BUILTIN_HOOKS`
@@ -107,6 +113,12 @@ Seuils conformes d'un point de décision (sérialisable en JSON).
 *exception* — `petri_decide.ContractViolation`
 
 Un composant branché (routeur, exécutant) ne respecte pas son contrat.
+
+### `ContractViolationError`
+
+*exception* — `petri_decide.ContractViolationError`
+
+Alias of `ContractViolation` (the same class).
 
 ### `DbApiAuditSink`
 
@@ -301,6 +313,12 @@ Charge et valide une configuration.
 *exception* — `petri_decide.MalformedInput`
 
 Entrée de routage malformée alors qu'aucune transition `error` n'est déclarée.
+
+### `MalformedInputError`
+
+*exception* — `petri_decide.MalformedInputError`
+
+Alias of `MalformedInput` (the same class).
 
 ### `MemoryAuditSink`
 

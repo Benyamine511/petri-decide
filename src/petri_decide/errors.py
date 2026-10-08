@@ -67,3 +67,11 @@ class VerificationError(PetriDecideError):
     def __init__(self, report: VerificationReport) -> None:
         super().__init__(report.summary())
         self.report = report
+
+
+# Names with the conventional ``Error`` suffix (0.5.0). They are the **same classes**
+# (aliases, not subclasses): ``except ContractViolationError`` also catches
+# ``ContractViolation`` and vice versa. The historical names stay supported.
+ContractViolationError = ContractViolation
+MalformedInputError = MalformedInput
+BudgetExceededError = BudgetExceeded

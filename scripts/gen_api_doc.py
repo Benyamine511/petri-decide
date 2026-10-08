@@ -133,6 +133,9 @@ def _kind(obj: Any) -> str:
 
 def _entry(module: str, name: str, obj: Any) -> list[str]:
     lines = [f"### `{name}`", "", f"*{_kind(obj)}* — `{module}.{name}`", ""]
+    original = getattr(obj, "__name__", name) if inspect.isclass(obj) else name
+    if original != name:  # alias (same object under another name)
+        return [*lines, f"Alias of `{original}` (the same class).", ""]
     signature = _signature(obj) if callable(obj) and _kind(obj) != "exception" else None
     if signature:
         lines += ["```text", f"{name}{signature}", "```", ""]
