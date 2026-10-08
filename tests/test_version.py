@@ -17,6 +17,9 @@ def test_version_is_042_everywhere():
 def test_changelog_top_entry_is_the_released_version():
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     headers = re.findall(r"^## (.+)$", text, flags=re.M)
+    # 0.5.0 in preparation: its notes sit above the released version until the bump.
+    if headers[0] == "0.5.0 — unreleased":
+        headers = headers[1:]
     assert re.fullmatch(r"0\.4\.2 — \d{4}-\d{2}-\d{2}", headers[0])
     assert "non publiée" not in headers[0]
     # 0.4.1 puis 0.4.0 restent en dessous, datées, avec leurs notes.

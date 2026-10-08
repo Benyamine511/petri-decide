@@ -1,5 +1,13 @@
 # Journal des modifications
 
+## 0.5.0 — unreleased
+
+### Added
+
+- Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing
+  is printed unless the application configures logging); see
+  [production](docs/production.md#logging).
+
 ## 0.4.2 — 2026-10-08
 
 Correctif de 0.4.1 et travail de qualité. **Aucune rupture** : API, format YAML, valeurs

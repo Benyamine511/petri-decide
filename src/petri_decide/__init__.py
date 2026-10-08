@@ -17,6 +17,8 @@ deployed route_llm > run_llm > approve
 diagnostique.
 """
 
+import logging
+
 from ._entry import example_config, load
 from ._version import __version__
 from .audit import (
@@ -72,6 +74,10 @@ from .routing import (
     sweep_tau,
 )
 from .verify import VerificationReport, verify_net
+
+# Library logging convention: the package logger never prints anything by itself; the
+# application decides (``logging.basicConfig`` or its own handlers).
+logging.getLogger(__name__).addHandler(logging.NullHandler())
 
 __all__ = [
     "BUILTIN_HOOKS",

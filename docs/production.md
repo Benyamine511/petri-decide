@@ -113,6 +113,24 @@ sans données brutes) via le `TracerProvider` que votre application configure
 (`opentelemetry-sdk` + exportateur OTLP). Alertes utiles : taux d'`execution_failed`,
 part de replis (`reason` `below_tau`, redirections par contrainte), durée des runs, `RunLockedError`.
 
+## Logging
+
+petri-decide logs through the standard `logging` module, under the `petri_decide`
+logger (and its children such as `petri_decide.routing.gliner`). The package only
+installs a `logging.NullHandler`: nothing is printed unless your application configures
+logging. To see the library's warnings (for example an INT8 GLiNER export, or a GLiNER
+point whose `max_chars` is high):
+
+```python
+import logging
+
+logging.basicConfig(level=logging.WARNING)
+logging.getLogger("petri_decide").setLevel(logging.INFO)
+```
+
+Log records never contain request texts or model outputs, only configuration names and
+paths, like error messages.
+
 ## Windows
 
 Pris en charge (testé en CI sur `windows-latest`) avec les mêmes garanties, sauf la
