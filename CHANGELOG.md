@@ -1,5 +1,58 @@
 # Journal des modifications
 
+## 0.4.1 — 2026-10-08
+
+Corrige quatre défauts trouvés par un benchmark réel (routage d'intention en français,
+détecteur PII GLiNER, LLM Scaleway). Ce qui peut demander une action (en particulier :
+**recalibrer**) : [docs/migration-0.4.md](docs/migration-0.4.md#de-040-à-041).
+
+### Corrections
+
+- **La calibration mesure le routeur seul.** `calibrate_conformal`, `sweep_tau`,
+  `evaluate_gate` (et `petri-decide calibrate`, `--conformal`, `--eval`) utilisent les
+  probabilités brutes du routeur (nouvelle méthode `DecisionGate.raw_probabilities` :
+  contrat vérifié, détecteurs non exécutés, contraintes non appliquées). En 0.4.0, le
+  label vrai d'un exemple signalé (`pii`…) recevait une probabilité nulle : dès que plus
+  d'`alpha` des exemples étaient signalés, `qhat = 1` (seuil nul, tout au repli) — 124
+  exemples signalés sur 280 dans le benchmark ; le balayage de `tau` les comptait comme
+  replis ou erreurs. La garantie conforme porte sur le routeur ; les contraintes restent
+  appliquées à chaque décision. Les seuils calibrés changent : **recalibrez**.
+
+- **Détecteurs et routeurs maison déclarables dans la configuration.** Nouvelle clé
+  racine `detectors` (`nom: {class: "module:Classe", options: {...}}` ou
+  `nom: {callable: "module:fonction"}`) et routeur `{type: python, class, options}` : la
+  CLI (`verify`, `try`, `run`, `calibrate`, `doctor`) accepte un workflow qui utilise un
+  détecteur maison (0.4.0 : « détecteur(s) inconnu(s) ['pii_gliner'] »). Seul le code
+  déclaré est importé, par l'import ciblé des exécutants `python` et des hooks ; un
+  module de la bibliothèque standard est refusé ; un détecteur déclaré mais inutilisé
+  est refusé ; un détecteur passé en Python reste prioritaire. `doctor` liste le code
+  maison.
+
+- **Mode conforme : `all_forbidden`.** Un message dont toutes les routes sont interdites
+  par les contraintes actives sort avec la raison `all_forbidden` (comme en mode `tau`),
+  et non plus `conformal_empty` : l'audit et le résultat distinguent un repli imposé par
+  une règle d'un repli par incertitude.
+
+- **Few-shot GLiNER explicite et identique pour `gliner` et `gliner-onnx`.** En 0.4.0,
+  `gliner` injectait toujours les `examples` dans le prompt et `gliner-onnx` les ignorait
+  en silence. Désormais `router.few_shot: true` (défaut `false`) les transmet aux deux
+  (`GlinerOnnxRouter(examples=...)` ; parité ONNX/PyTorch mesurée à 1,5e-6). Un runtime
+  ONNX qui n'accepte pas `examples` est refusé avec `few_shot: true` ; `doctor` indique
+  ce que voit le modèle. Défaut `false` parce que, mesuré, injecter les exemples de
+  contrôle du workflow de référence fait chuter l'exactitude (28/30 → 15/30).
+
+### Changements visibles (par rapport à 0.4.0)
+
+- Seuils de calibration différents sur un point qui a des contraintes : recalibrer.
+- Raison `all_forbidden` au lieu de `conformal_empty` (ou `conformal_undercalibrated`)
+  quand toutes les routes sont interdites en mode conforme ; transition inchangée.
+- Routeur `gliner` (PyTorch) avec `examples` : plus de few-shot par défaut, probabilités
+  différentes ; `few_shot: true` rétablit exactement 0.4.0. `gliner-onnx` : inchangé par
+  défaut.
+- Message « détecteur(s) inconnu(s) » complété (comment déclarer le détecteur).
+- `import_callable` est défini dans `petri_decide._importing` (toujours importable
+  depuis `petri_decide.execution` et `petri_decide.execution.builtin`).
+
 ## 0.4.0 — 2026-10-08
 
 Version « utilisable en production » : démarrage en une commande, diagnostic, erreurs
