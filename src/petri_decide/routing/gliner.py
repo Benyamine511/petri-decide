@@ -15,12 +15,13 @@ Pour le français, utilisez ``fastino/GLiNER2.5-multi-Decide``.
 from __future__ import annotations
 
 import importlib
-import sys
 import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from .._importing import load_file_module
+from ..errors import ConfigError
 from .labels import LabelSpec
 
 DEFAULT_MODEL = "fastino/GLiNER2.5-multi-Decide"
@@ -85,15 +86,23 @@ class GlinerOnnxRouter:
     ``export_dir`` contient ``model.onnx`` (ou ``model_int8.onnx``),
     ``tokenizer.json`` et le runtime de référence ``gliner_onnx.py`` fourni avec
     l'export (par exemple ``nishparadox/gliner2.5-decide-onnx``).
+
+    ``gliner_onnx.py`` est chargé depuis ce fichier précis, sous un nom de module propre
+    à l'export (``sys.path`` n'est pas modifié durablement). C'est du code exécuté :
+    n'utilisez qu'un export de confiance.
     """
 
     def __init__(
         self, export_dir: str | Path, *, model_file: str = "model.onnx", instruction: str = ""
     ) -> None:
         directory = Path(export_dir)
-        if str(directory) not in sys.path:
-            sys.path.insert(0, str(directory))
-        runtime: Any = importlib.import_module("gliner_onnx")
+        runtime_file = directory / "gliner_onnx.py"
+        if not runtime_file.is_file():
+            raise ConfigError(
+                f"export GLiNER ONNX incomplet : {runtime_file} introuvable (le runtime "
+                "gliner_onnx.py est fourni avec l'export)"
+            )
+        runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
         self._task_cls = runtime.Task
         self._model = runtime.GlinerOnnx(
             str(directory / model_file), str(directory / "tokenizer.json")

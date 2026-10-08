@@ -102,6 +102,15 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `output_type` des exécutants, classes de `Orchestrator(checkpoint_models=[...])`,
   classes sauvegardées par le processus. Classe inconnue : `CheckpointError` clair, sans
   import. Les checkpoints 0.3.0 restent lisibles.
+- **Plus de pollution de `sys.path` (P4).** Le dossier de la configuration (exécutants
+  `python`, `output_model`, `output_type`, hooks) et celui d'un export GLiNER ONNX
+  restaient en tête de `sys.path` pour tout le processus : un `json.py` ou `tools.py`
+  voisin pouvait masquer le vrai module ailleurs, et deux exports ONNX partageaient le
+  premier `gliner_onnx` chargé. Le dossier n'est plus présent que pendant l'import
+  (contexte restauré, sous verrou) ; `gliner_onnx.py` est chargé depuis son fichier sous
+  un nom propre à l'export. Deux configurations avec chacune un module du même nom :
+  `ConfigError` « conflit de nom ». La documentation rappelle qu'une configuration ou un
+  export de modèle est du code exécuté.
 
 ### Changements visibles
 
@@ -167,6 +176,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   dictionnaires à clés non textuelles (`__petri__`) : un lecteur 0.3.0 ne les relit pas
   correctement. `Result.to_dict()` garde sa forme 0.3.0 (les ensembles y deviennent des
   listes triées au lieu de leur `repr`).
+- Un module local d'une configuration qui importait un module voisin **plus tard**
+  (dans une fonction) ne le trouve plus, sauf si ce voisin a déjà été importé : faites
+  ces imports en tête de fichier. `GlinerOnnxRouter` sur un dossier sans `gliner_onnx.py`
+  lève `ConfigError` (était `ModuleNotFoundError`), et le module n'est plus enregistré
+  sous le nom global `gliner_onnx`.
 
 ## 0.3.0
 

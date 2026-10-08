@@ -88,6 +88,18 @@ labels (réservés par GLiNER2).
 Les exécutants passés en Python (`Orchestrator(executors=...)`) remplacent ceux de la
 configuration. Un exécutant fourni mais non référencé est une erreur (faute de frappe).
 
+> **Une configuration est du code.** `callable`, `output_model`, `output_type` et les
+> hooks désignent des modules Python qui sont **exécutés** au chargement ; de même, un
+> export `gliner-onnx` contient un `gliner_onnx.py` exécuté. Ne chargez que des
+> configurations et des exports de confiance.
+>
+> Le dossier de la configuration n'est cherché **que pendant l'import** de ces modules
+> (`sys.path` est restauré ensuite) : un fichier placé à côté ne masque pas un module du
+> même nom pour le reste du processus. Faites donc les imports de vos modules locaux en
+> tête de fichier. Deux configurations dont les dossiers contiennent chacun un module du
+> même nom (`tools.py`) sont signalées par une `ConfigError` (« conflit de nom ») au
+> lieu de partager silencieusement le premier chargé.
+
 ## `humans`
 
 | `type` | Paramètres |
