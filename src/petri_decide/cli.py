@@ -184,6 +184,11 @@ def _parser() -> argparse.ArgumentParser:
     doctor.add_argument(
         "--load-models", action="store_true", help="charge réellement les modèles GLiNER"
     )
+    doctor.add_argument(
+        "--compare-quantized",
+        action="store_true",
+        help="gliner-onnx: compare the fp32 and INT8 models on the point examples",
+    )
     return parser
 
 
@@ -665,7 +670,9 @@ def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _cmd_doctor(args: argparse.Namespace, out: TextIO) -> int:
-    report = diagnose(args.config, load_models=args.load_models)
+    report = diagnose(
+        args.config, load_models=args.load_models, compare_quantized=args.compare_quantized
+    )
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
     else:

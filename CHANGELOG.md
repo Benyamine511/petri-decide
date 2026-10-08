@@ -34,6 +34,12 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   docs/routing.md.
 - The configuration fingerprint includes the bias offsets only when a point has some, so
   the fingerprints of existing configurations do not change.
+- INT8 (GUIDE point 5): `doctor` warns when a `gliner-onnx` point uses an INT8
+  `model_file` (measured on the multilingual export: same best label for 35.6 % of 180
+  sentences, accuracy 38.3 % instead of 59.4 %), and the router logs the warning.
+  `doctor --compare-quantized` / `diagnose(compare_quantized=True)` runs the point's
+  examples through the fp32 and INT8 models and reports agreement and the largest
+  probability gap (error if the configured model is INT8 and they disagree).
 
 - Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing
   is printed unless the application configures logging); see

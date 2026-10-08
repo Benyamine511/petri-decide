@@ -59,6 +59,18 @@ corrupt the alignment between logits and labels."""
 _TASK_NAME = re.compile(r"^[^\W\d][\w-]*$")
 _LOG = logging.getLogger(__name__)
 
+INT8_WARNING = (
+    "INT8 quantization changed the label order on the multilingual GLiNER2 export "
+    "(measured: same best label for 35.6 % of 180 sentences, accuracy 38.3 % instead of "
+    "59.4 % with model.onnx); recalibrating does not fix it. Prefer model.onnx, or measure "
+    "with petri-decide doctor --compare-quantized"
+)
+
+
+def is_quantized(model_file: str) -> bool:
+    """True if the ONNX file name designates an INT8 model (``model_int8.onnx``...)."""
+    return "int8" in Path(model_file).name.lower()
+
 
 class _SharedModel:
     """Modèle chargé une seule fois, à la demande (thread-safe)."""
@@ -357,6 +369,8 @@ class GlinerOnnxRouter:
         )
         self.model_file = model_file
         self.threads = threads
+        if is_quantized(model_file):
+            _LOG.warning("gliner-onnx model_file %s: %s", model_file, INT8_WARNING)
         if default_instruction is None:
             default_instruction = instruction or LEGACY_ONNX_INSTRUCTION
         self.default_instruction = check_prompt_text(

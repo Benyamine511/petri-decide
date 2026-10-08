@@ -320,6 +320,16 @@ contre 399 ms par message) et plus léger (797 Mo contre ~1,5 Go). L'ordre des l
 change : **recalibrer ne suffit pas**. Gardez `model_file: model.onnx` (défaut). PyTorch
 et ONNX fp32 donnent les mêmes logits (écart ≤ 5e-5).
 
+Since 0.5.0, `petri-decide doctor` warns when a `gliner-onnx` point uses an INT8 file (a
+`model_file` whose name contains `int8`), and the router logs the same warning at
+construction (logger `petri_decide.routing.gliner`). To measure your own export,
+`petri-decide doctor workflow.yaml --compare-quantized` loads the fp32 and INT8 models and
+runs the point's `examples` through both: same best label count and largest probability
+gap. A disagreement is an **error** when the configured model is INT8 (exit code 1) and a
+warning when it is fp32. With the reference workflow's 3 examples on the multilingual
+export: same best label 2/3, largest gap 0.149. Three examples are a smoke test, not a
+measurement: compare the accuracy on a labeled set before using INT8.
+
 ### Threads
 
 `gliner` accepte `threads` (`torch.set_num_threads`, réglage global du processus).

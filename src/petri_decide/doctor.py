@@ -90,12 +90,26 @@ def _missing_modules(extra: str) -> list[str]:
     return [m for m in EXTRAS[extra][0] if not _installed(m)]
 
 
-def diagnose(config: str | Path | None = None, *, load_models: bool = False) -> DoctorReport:
-    """Diagnostic complet ; ``config`` : chemin d'un workflow à contrôler (facultatif)."""
+def diagnose(
+    config: str | Path | None = None,
+    *,
+    load_models: bool = False,
+    compare_quantized: bool = False,
+) -> DoctorReport:
+    """Diagnostic complet ; ``config`` : chemin d'un workflow à contrôler (facultatif).
+
+    ``compare_quantized`` (0.5.0): for each ``gliner-onnx`` point, load the fp32 and the
+    INT8 models of the export and compare them on the point's examples (same best label,
+    largest probability gap). Loads models, like ``load_models``.
+    """
     report = DoctorReport(config=None if config is None else str(config))
     _check_python(report)
     workflow = DoctorReport()
-    needed = _check_config(workflow, config, load_models) if config is not None else set()
+    needed = (
+        _check_config(workflow, config, load_models, compare_quantized)
+        if config is not None
+        else set()
+    )
     _check_extras(report, needed)
     report.checks += workflow.checks
     _check_audit_key(report)
@@ -152,7 +166,9 @@ def _check_audit_key(report: DoctorReport) -> None:
         report.add("clé d'audit", "ok", f"{DEFAULT_AUDIT_KEY_ENV} définie : audit signé (HMAC)")
 
 
-def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -> set[str]:
+def _check_config(
+    report: DoctorReport, config: str | Path, load_models: bool, compare_quantized: bool = False
+) -> set[str]:
     from .orchestrator import Orchestrator
 
     needed: set[str] = set()
@@ -178,6 +194,9 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
     for point, router_type in gliner_points:
         _check_examples(report, point, router_type, orchestrator)
         _check_prompt(report, point, router_type)
+        _check_quantized(report, point, router_type)
+        if compare_quantized:
+            _compare_quantized(report, point, router_type, cfg.base_dir)
     # Control examples call the routers: only when the models are light (keywords) or
     # actually loaded.
     smoke = not gliner_points or (load_models and loaded)
@@ -364,6 +383,70 @@ def _check_prompt(report: DoctorReport, point: Any, router_type: str) -> None:
             "(PyTorch) sends none; set instruction (recommended) or "
             'router.default_instruction ("" for the gliner prompt)',
         )
+
+
+def _check_quantized(report: DoctorReport, point: Any, router_type: str) -> None:
+    """An INT8 ``model_file`` on ``gliner-onnx``: measured to change the label order."""
+    from .routing.gliner import INT8_WARNING, is_quantized
+
+    model_file = str(point.router.get("model_file", "model.onnx"))
+    if router_type == "gliner-onnx" and is_quantized(model_file):
+        report.add(f"routeur {point.name}", "warn", f"model_file {model_file}: {INT8_WARNING}")
+
+
+def _compare_quantized(report: DoctorReport, point: Any, router_type: str, base_dir: Path) -> None:
+    """fp32 vs INT8 on the point's examples (``doctor --compare-quantized``).
+
+    Error if the configured model is INT8 and the best label differs on an example;
+    warning if the configured model is fp32 (do not switch to INT8).
+    """
+    from dataclasses import replace
+    from types import MappingProxyType
+
+    from .routing.factory import build_router
+    from .routing.gliner import is_quantized
+
+    where = f"routeur {point.name}"
+    if router_type != "gliner-onnx":
+        report.add(where, "info", f"compare-quantized: only for gliner-onnx ({router_type})")
+        return
+    texts = [example.text for example in point.examples]
+    if not texts:
+        report.add(where, "info", "compare-quantized: the point has no examples to compare on")
+        return
+    configured = str(point.router.get("model_file", "model.onnx"))
+    quantized = is_quantized(configured)
+    files = ("model.onnx", configured) if quantized else (configured, "model_int8.onnx")
+    try:
+        fp32, int8 = (
+            build_router(
+                replace(point, router=MappingProxyType({**point.router, "model_file": name})),
+                base_dir,
+            )
+            for name in files
+        )
+        pairs = [
+            (
+                fp32.probabilities(text, point.labels, point.instruction),
+                int8.probabilities(text, point.labels, point.instruction),
+            )
+            for text in texts
+        ]
+    except Exception as exc:  # noqa: BLE001 (diagnostic: reported, not raised)
+        report.add(where, "error" if quantized else "warn", f"compare-quantized: {exc}")
+        return
+    same = sum(max(a, key=a.__getitem__) == max(b, key=b.__getitem__) for a, b in pairs)
+    gap = max(abs(a[n] - b.get(n, 0.0)) for a, b in pairs for n in a)
+    message = (
+        f"compare-quantized {files[1]} vs {files[0]} on {len(texts)} example(s): same best "
+        f"label {same}/{len(texts)}, largest probability gap {gap:.3f}"
+    )
+    if same == len(texts):
+        report.add(where, "ok", message + " (few examples: measure on a labeled set too)")
+    elif quantized:
+        report.add(where, "error", message + f"; use model_file: {files[0]}")
+    else:
+        report.add(where, "warn", message + f"; keep {files[0]}, do not switch to INT8")
 
 
 def _hf_cached(model: str) -> bool | None:
