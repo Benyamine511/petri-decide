@@ -4,17 +4,22 @@ Le contrôle est un réseau de Petri **prouvé** avant exécution ; le routage e
 décidé par un classifieur local non génératif (GLiNER2.5-Decide) derrière une
 porte de décision sûre ; chaque pas est audité sans données brutes.
 
-Démarrage rapide :
+Démarrage rapide (sans clé ni modèle) :
 
 .. code-block:: python
 
-    from petri_decide import Orchestrator
+    import petri_decide
 
-    orch = Orchestrator("workflow.yaml")
-    result = orch.run("Compare les offres A et B et recommande la meilleure.")
-    print(result.final_state, result.path)
+    workflow = petri_decide.load(petri_decide.example_config())
+    result = workflow.run("Compare les offres A et B et recommande la meilleure.")
+    print(result.final_state, " > ".join(result.path))
+
+``load`` accepte un chemin ``.yaml``/``.json``, un ``dict`` ou un ``WorkflowConfig`` ;
+``petri-decide init mon-projet`` crée un projet de départ, ``petri-decide doctor`` le
+diagnostique.
 """
 
+from ._entry import example_config, load
 from ._version import __version__
 from .audit import (
     AuditEvent,
@@ -122,7 +127,9 @@ __all__ = [
     "__version__",
     "calibrate_conformal",
     "evaluate_conformal",
+    "example_config",
     "fit_conformal",
+    "load",
     "load_config",
     "normalize_whitespace",
     "sweep_tau",

@@ -42,6 +42,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Descriptions des labels du workflow de référence adaptées à GLiNER (courtes listes de noms en français : 93 % d'exactitude contre 87 % sur 30 demandes étiquetées, 80 % contre 73 % sur un jeu de contrôle de 15, export ONNX local) et commentaire sur le recalibrage de `tau` ; nouveau guide docs/calibration.md (descriptions, jeux étiquetés, `calibrate --target-accuracy`, contrôle séparé, recalibrage).
 
+- Entrée la plus courte : `petri_decide.load(config, **options)` (équivaut à `Orchestrator(config, **options)`) et `petri_decide.example_config()` (workflow de référence fourni) ; hello world sans clé dans examples/hello.py. `__all__`, docstrings de tous les noms publics et `py.typed` vérifiés par les tests.
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
