@@ -257,6 +257,11 @@ class OpenAICompatible:
                     error.code, url=self.base_url, model=self.model, key_env=self._key_env_name()
                 )
             )
+        if _is_timeout(error):
+            # The socket timeout can fire just as join() returns: same message as above.
+            raise ExecutionError(
+                f"délai total dépassé ({self.timeout:g} s) en attendant {self.base_url}"
+            )
         if isinstance(error, urllib.error.URLError | TimeoutError | OSError):
             reason = redact(str(getattr(error, "reason", error)), key)
             raise ExecutionError(f"serveur injoignable ({type(error).__name__}: {reason})")
@@ -313,3 +318,9 @@ class OpenAICompatible:
             raise ExecutionError(
                 f"sortie non conforme à {self.output_type.__name__} : {detail}"
             ) from None
+
+
+def _is_timeout(error: BaseException) -> bool:
+    """True for a socket timeout, raw or wrapped in ``URLError``."""
+    reason = getattr(error, "reason", None) if isinstance(error, urllib.error.URLError) else error
+    return isinstance(reason, TimeoutError)

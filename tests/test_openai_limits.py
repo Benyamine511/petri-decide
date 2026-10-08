@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -71,8 +72,8 @@ def test_timeout_is_a_total_deadline(server, mode):
     start = time.perf_counter()
     with pytest.raises(ExecutionError, match=r"délai total dépassé \(1 s\)"):
         executor(_view())
-    # Bound below the server's 2.5 s (slow-headers) and well below the drip duration, with
-    # margin for a loaded machine (1.8 s failed 2 times out of ~9 parallel suite runs).
+    # Bound below the server's 2.5 s (slow-headers) and the drip duration, with margin for
+    # a loaded machine.
     assert time.perf_counter() - start < 2.3
 
 
@@ -95,3 +96,19 @@ def test_invalid_limits_are_refused():
         OpenAICompatible("m", timeout=0)
     with pytest.raises(ValueError, match="max_response_bytes"):
         OpenAICompatible("m", max_response_bytes=0)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [TimeoutError("timed out"), urllib.error.URLError(TimeoutError("t"))],
+)
+def test_a_socket_timeout_racing_the_deadline_gives_the_deadline_message(error):
+    # The socket timeout (same value) can fire just before join() returns: before 0.5.0
+    # this surfaced as "serveur injoignable" about one time in ten under load.
+    def opener(request, timeout=None):
+        raise error
+
+    executor = OpenAICompatible("m", base_url="http://127.0.0.1:9/v1", timeout=1.0)
+    executor._opener = opener
+    with pytest.raises(ExecutionError, match=r"délai total dépassé \(1 s\)"):
+        executor(_view())

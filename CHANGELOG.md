@@ -68,6 +68,14 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   default. Python API: `GlinerRouter(task=..., default_instruction=...)`,
   `GlinerOnnxRouter(threads=..., task=..., default_instruction=...)`.
 
+### Fixed
+
+- `openai` executor: when the socket timeout fired just before the total deadline, the
+  error said "unreachable server" instead of "total deadline exceeded" (about one run in
+  ten of the timing test under load). Both now give the deadline message.
+- Tests: shared GLiNER models are cleared between tests (`tests/conftest.py`), so a fake
+  model loaded by one test can no longer leak into another under pytest-xdist.
+
 ## 0.4.2 — 2026-10-08
 
 Correctif de 0.4.1 et travail de qualité. **Aucune rupture** : API, format YAML, valeurs
