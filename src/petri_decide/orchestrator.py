@@ -74,6 +74,7 @@ from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
 from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision, DecisionGate
 from .routing.labels import Router, describe_component
+from .routing.plugins import build_detector
 from .routing.point import FALLBACK
 from .verify.explorer import verify_net
 from .verify.report import SmokeResult, VerificationReport
@@ -317,7 +318,15 @@ class Orchestrator:
             provided = dict.fromkeys(points, router)
         else:
             provided = {}
-        registry = {**BUILTIN_DETECTORS, **(detectors or {})}
+        provided_detectors = dict(detectors or {})
+        # Détecteurs maison déclarés dans la configuration : importés seulement s'ils ne
+        # sont pas fournis par l'API Python (qui a priorité, comme pour les exécutants).
+        declared = {
+            name: build_detector(name, spec, self.config.base_dir)
+            for name, spec in self.config.detectors.items()
+            if name not in provided_detectors
+        }
+        registry = {**BUILTIN_DETECTORS, **declared, **provided_detectors}
         gates: dict[str, DecisionGate] = {}
         for name, point in points.items():
             chosen = provided.get(name) or build_router(point, self.config.base_dir)

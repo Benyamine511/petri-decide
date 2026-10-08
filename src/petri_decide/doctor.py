@@ -171,6 +171,7 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
             needed.add("pydantic")
         if kind in ("openai", "pydantic-ai"):
             _check_key(report, name, spec)
+    _check_declared_code(report, cfg)
     gliner_points = []
     for point in cfg.points:
         router_type = point.router.get("type", "keyword")
@@ -219,6 +220,25 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
             + ("" if not failed else " : voir petri-decide verify"),
         )
     return needed
+
+
+def _check_declared_code(report: DoctorReport, cfg: Any) -> None:
+    """Code maison déclaré (détecteurs, routeurs ``python``) : nommé, car il sera exécuté."""
+    for name, spec in sorted(cfg.detectors.items()):
+        path = spec.get("class") or spec.get("callable")
+        report.add(
+            f"détecteur {name}",
+            "info",
+            f"détecteur maison {path} (code importé au chargement : fichier de confiance)",
+        )
+    for point in cfg.points:
+        if point.router.get("type") == "python":
+            report.add(
+                f"routeur {point.name}",
+                "info",
+                f"routeur maison {point.router.get('class')} (code importé au chargement : "
+                "fichier de confiance)",
+            )
 
 
 def _check_key(report: DoctorReport, name: str, spec: Mapping[str, Any]) -> None:

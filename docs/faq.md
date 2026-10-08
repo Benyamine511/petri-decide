@@ -18,6 +18,12 @@ avec `pip install "petri-decide[onnx]"` et `router: {type: gliner-onnx, export_d
 `export_dir` est relatif au fichier de configuration ; vérifiez-le, ainsi que
 `model_file` (par exemple `model_int8.onnx`).
 
+**`routing.tri.detectors : détecteur(s) inconnu(s) ['pii_gliner']`**
+Le seul détecteur intégré est `pii`. Un détecteur maison passé en Python
+(`Orchestrator(detectors=…)`) n'existe pas pour la CLI : déclarez-le dans la clé racine
+`detectors` (`pii_gliner: {class: "mon_module:MonDetecteur", options: {…}}`), voir
+[Détecteurs maison](routing.md#détecteurs-maison).
+
 **`clé en double 'finish' (ligne 7, colonne 5 ; première occurrence ligne 6)`**
 Deux entrées portent le même nom dans un même bloc : renommez ou supprimez l'une.
 

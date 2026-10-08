@@ -10,14 +10,16 @@ from ..errors import ConfigError
 from .gliner import DEFAULT_MODEL, GlinerOnnxRouter, GlinerRouter
 from .keyword import KeywordRouter
 from .labels import Router
+from .plugins import ROUTER_KEYS, build_python_router
 from .point import DecisionPoint
 
-ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx")
+ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {
     "keyword": {"type", "prior", "weight", "ambiguity", "ambiguity_temperature"},
     "gliner": {"type", "model", "device", "threads"},
     "gliner-onnx": {"type", "export_dir", "model_file"},
+    "python": set(ROUTER_KEYS),
 }
 
 
@@ -32,6 +34,9 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
     if unknown:
         raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
 
+    if kind == "python":
+        router: Router = build_python_router(spec, base_dir, where)
+        return router
     if kind == "keyword":
         return KeywordRouter(
             prior=spec.get("prior"),

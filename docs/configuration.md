@@ -18,6 +18,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `routing` | un point de décision (objet) ou plusieurs (liste) |
 | `executors` | `nom: {type, ...}` |
 | `humans` | `relecteur: {type, ...}` ; `human` (un seul objet) = relecteur `default` |
+| `detectors` | détecteurs maison : `nom: {class: "module:Classe", options: {...}}` ou `nom: {callable: "module:fonction"}` ; chacun doit être utilisé par un point ([détails](routing.md#détecteurs-maison)) |
 
 ## `net`
 
@@ -60,9 +61,9 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `tau` | `0.75` | seuil de confiance dans [0, 1] |
 | `conformal` | aucun | fichier de calibration conforme (remplace `tau`) |
 | `instruction` | `""` | question posée au classifieur |
-| `detectors` | `[pii]` | drapeaux calculés sur l'entrée |
+| `detectors` | `[pii]` | drapeaux calculés sur l'entrée : `pii` intégré, ou détecteur déclaré dans la clé racine `detectors` |
 | `constraints` | `[]` | `{when, forbid, redirect}` ; `redirect` ne peut viser aucun label interdit par une contrainte du point ([détails](routing.md#contraintes)) |
-| `router` | `{type: keyword}` | `keyword`, `gliner` ou `gliner-onnx` + paramètres |
+| `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` ou `python` + paramètres |
 | `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify`, few-shot GLiNER |
 | `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
 | `max_chars` | `20000` | au-delà, l'entrée est malformée |
@@ -78,6 +79,7 @@ labels (réservés par GLiNER2).
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
 | `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads` |
 | `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`) |
+| `python` | `class` (obligatoire, `"module:Classe"`, hors bibliothèque standard), `options` (arguments nommés) ; l'instance doit avoir `probabilities(text, labels, instruction)` |
 
 ## `executors`
 

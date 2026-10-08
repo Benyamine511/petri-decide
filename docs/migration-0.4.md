@@ -10,6 +10,7 @@ seul changement demande une action :
 | Changement | Que faire |
 |---|---|
 | La calibration (`calibrate`, `--conformal`, `--eval`, `calibrate_conformal`, `sweep_tau`, `evaluate_gate`) mesure le **routeur seul** : détecteurs et contraintes ne sont plus appliqués aux exemples étiquetés | **recalibrer** : relancez `petri-decide calibrate … --conformal` (et le balayage de `tau`) sur un point qui a des `constraints` ; les seuils changent (un fichier calibré en 0.4.0 pouvait avoir `qhat = 1`, donc tout au repli). Sans contrainte, les résultats sont identiques |
+| Nouvelle clé racine `detectors` et routeur `type: python` : un détecteur ou un routeur maison se déclare dans le YAML (la CLI l'accepte) | rien ; pour utiliser un détecteur maison avec la CLI, déclarez-le (`detectors: {nom: {class: "module:Classe", options: {...}}}`) |
 
 ## De 0.3.0 à 0.4.0
 

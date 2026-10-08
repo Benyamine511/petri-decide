@@ -24,11 +24,41 @@ ensuite, à **tout** routeur :
 ## Contraintes
 
 ```yaml
-detectors: [pii, secret]   # « secret » : détecteur maison, Orchestrator(detectors={"secret": f})
+detectors: [pii, secret]   # « secret » : détecteur maison (voir ci-dessous)
 constraints:
   - {when: pii, forbid: [complexe], redirect: humain}   # pas de LLM sur des données personnelles
   - {when: secret, forbid: [simple, complexe]}           # masse retirée : repli probable
 ```
+
+### Détecteurs maison
+
+Un détecteur est une fonction `texte -> bool`. Deux façons de le brancher :
+
+- en Python : `Orchestrator(config, detectors={"secret": f})` (prioritaire) ;
+- dans la configuration (donc aussi pour la CLI : `verify`, `try`, `run`, `calibrate`,
+  `doctor`), clé **racine** `detectors` :
+
+```yaml
+detectors:
+  pii_gliner: {class: "mes_detecteurs:GlinerPii", options: {seuil: 0.4}}
+  secret:     {callable: "mes_detecteurs:contient_un_secret"}
+routing:
+  detectors: [pii, pii_gliner, secret]
+```
+
+`class` est appelée une fois au chargement avec `options` (arguments nommés) et
+l'instance sert de détecteur ; `callable` désigne directement la fonction. Le module est
+cherché d'abord dans le dossier de la configuration (le temps de l'import seulement),
+comme pour les exécutants `python` et les hooks. Garde-fous : seul le code **déclaré** est
+importé ; un module de la bibliothèque standard est refusé (`os:system` recevrait le
+texte de la demande) ; un détecteur déclaré mais utilisé par aucun point, ou une clé
+inconnue, est refusé au chargement ; `petri-decide doctor` liste le code maison chargé.
+Une configuration qui déclare du code reste du code exécuté : n'utilisez que des fichiers
+de confiance.
+
+Un **routeur** maison se déclare de la même façon dans le point de décision :
+`router: {type: python, class: "mes_routeurs:MonRouteur", options: {...}}` ; l'instance
+doit avoir une méthode `probabilities(text, labels, instruction)`.
 
 ### Le détecteur `pii` intégré
 
@@ -47,7 +77,8 @@ positifs) :
 écrits en lettres (« zéro six… ») ou volontairement brouillés ; un IBAN ou un NIR à clé
 fausse (faute de frappe) n'est pas repéré. C'est un filet de sécurité, pas une garantie :
 en production, branchez un vrai détecteur (Presidio, modèle NER…) avec
-`Orchestrator(detectors={"pii": mon_detecteur})`.
+`Orchestrator(detectors={"pii": mon_detecteur})` ou en le déclarant sous un autre nom
+dans la clé `detectors` (voir ci-dessus).
 
 Une contrainte est **active** quand son drapeau (`when`) est levé. Toutes les contraintes
 actives sont appliquées **ensemble**, leur ordre est sans effet :

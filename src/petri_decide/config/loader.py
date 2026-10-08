@@ -27,12 +27,23 @@ from ..net.engine import certain_store_conflicts
 from ..net.model import BudgetPair, Kind, Net, Transition
 from ..routing.conformal import ConformalCalibration
 from ..routing.labels import LabelSpec
+from ..routing.plugins import parse_detector_spec
 from ..routing.point import FALLBACK, Constraint, DecisionPoint, Example
 
 # Identifiant : lettre (y compris accentuée) ou « _ », puis lettres, chiffres, « _ » ou « - ».
 _NAME = re.compile(r"^[^\W\d][\w-]*$")
 
-_TOP_KEYS = {"name", "description", "version", "net", "routing", "executors", "humans", "human"}
+_TOP_KEYS = {
+    "name",
+    "description",
+    "version",
+    "net",
+    "routing",
+    "executors",
+    "humans",
+    "human",
+    "detectors",
+}
 _NET_KEYS = {
     "places",
     "initial",
@@ -87,6 +98,8 @@ class WorkflowConfig:
     base_dir: Path
     fingerprint: str
     raw: Mapping[str, Any]
+    detectors: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
+    """Détecteurs maison déclarés (clé racine ``detectors``), importés par l'orchestrateur."""
 
     @property
     def executor_names(self) -> frozenset[str]:
@@ -471,6 +484,23 @@ def _parse_points(
     return points
 
 
+def _parse_detectors(value: Any, points: list[DecisionPoint]) -> dict[str, Mapping[str, Any]]:
+    """Détecteurs maison déclarés : ``nom: {class, options} | {callable}`` (sans import).
+
+    Un détecteur déclaré mais utilisé par aucun point est refusé (faute de frappe probable).
+    """
+    used = {name for point in points for name in point.detectors}
+    detectors: dict[str, Mapping[str, Any]] = {}
+    for name, spec in _mapping(value, "detectors").items():
+        at = f"detectors.{_name(name, 'detectors')}"
+        detectors[name] = parse_detector_spec(spec, at)
+        if name not in used:
+            raise ConfigError(
+                f"{at} : déclaré mais utilisé par aucun point (ajoutez-le à routing.detectors)"
+            )
+    return detectors
+
+
 def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[Transition]:
     """Déduit le rôle de chaque transition et vérifie les règles structurelles."""
     by_name = {raw.name: raw for raw in raws}
@@ -683,6 +713,8 @@ def load_config(
         for name, spec in humans_raw.items()
     }
 
+    detectors = _parse_detectors(raw.get("detectors", {}), points)
+
     max_calls = net_spec.get("max_calls")
     net = Net(
         places=places_list,
@@ -718,4 +750,5 @@ def load_config(
         base_dir=directory,
         fingerprint=fingerprint,
         raw=MappingProxyType(dict(raw)),
+        detectors=MappingProxyType(detectors),
     )

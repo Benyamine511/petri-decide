@@ -92,7 +92,12 @@ class DecisionGate:
     ) -> None:
         missing = [name for name in point.detectors if name not in detectors]
         if missing:
-            raise ConfigError(f"routing.{point.name}.detectors : détecteur(s) inconnu(s) {missing}")
+            raise ConfigError(
+                f"routing.{point.name}.detectors : détecteur(s) inconnu(s) {missing} ; "
+                "intégré : pii. Détecteur maison : déclarez-le dans la clé racine detectors "
+                f"({missing[0]}: {{class: 'module:Classe', options: {{...}}}} ou "
+                "{callable: 'module:fonction'}), ou passez Orchestrator(detectors=...)"
+            )
         self.point = point
         self.router = router
         self._detectors = {name: detectors[name] for name in point.detectors}

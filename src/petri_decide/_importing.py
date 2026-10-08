@@ -18,10 +18,13 @@ import importlib
 import importlib.util
 import sys
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from types import ModuleType
+from typing import Any, cast
+
+from .errors import ConfigError
 
 _PATH_LOCK = threading.RLock()
 
@@ -96,3 +99,53 @@ def load_file_module(path: Path, prefix: str) -> ModuleType:
         sys.modules.pop(name, None)
         raise
     return module
+
+
+def import_callable(path: str, base_dir: Path | None = None) -> Callable[..., Any]:
+    """Importe ``"paquet.module:fonction"``.
+
+    Le dossier de la configuration est cherché en premier, **le temps de l'import**
+    seulement (``sys.path`` est restauré ensuite) : un module placé à côté du fichier
+    YAML est donc trouvé sans installation, sans masquer d'autres modules pour le reste
+    du processus. Les imports d'un tel module doivent être faits à son chargement (en
+    tête de fichier). Une configuration désigne du code exécuté : fichiers de confiance.
+    """
+    module_name, sep, attribute = path.partition(":")
+    if not sep or not module_name or not attribute:
+        raise ConfigError(f"chemin d'appelable invalide {path!r} (attendu 'module:fonction')")
+    try:
+        module = import_module_from(module_name, base_dir)
+    except ImportError as exc:
+        raise ConfigError(f"module introuvable pour {path!r} : {exc}") from None
+    target: Any = module
+    for part in attribute.split("."):
+        target = getattr(target, part, None)
+        if target is None:
+            raise ConfigError(f"attribut introuvable pour {path!r}")
+    if not callable(target):
+        raise ConfigError(f"{path!r} n'est pas appelable")
+    return cast(Callable[..., Any], target)
+
+
+def declared_code_path(value: object, where: str) -> str:
+    """Valide un chemin ``module:attribut`` de code maison déclaré (détecteur, routeur).
+
+    Refuse un module de la bibliothèque standard : un détecteur reçoit le texte brut de
+    la demande, ``os:system`` ou ``subprocess:getoutput`` en feraient une exécution de
+    commande. Le code maison vient d'un module maison (à côté de la configuration ou
+    installé), jamais d'un module système détourné.
+    """
+    if not isinstance(value, str):
+        raise ConfigError(f"{where} : chemin 'module:Classe' ou 'module:fonction' attendu")
+    module_name, sep, attribute = value.partition(":")
+    if not sep or not module_name or not attribute:
+        raise ConfigError(
+            f"{where} : chemin 'module:Classe' ou 'module:fonction' attendu (reçu {value!r})"
+        )
+    top = module_name.partition(".")[0]
+    if top in sys.stdlib_module_names:
+        raise ConfigError(
+            f"{where} : {value!r} vient de la bibliothèque standard ({top!r}) ; un détecteur "
+            "ou un routeur maison doit être défini dans votre propre module"
+        )
+    return value
