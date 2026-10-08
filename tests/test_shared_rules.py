@@ -1,6 +1,6 @@
 """Phase 3, point 17 : une seule règle de franchissabilité et une seule règle de seuil.
 
-Avant 0.3.1, ``engine._has_tokens`` recopiait ``Net.enabled`` et ``sweep_tau``
+En 0.3.0, ``engine._has_tokens`` recopiait ``Net.enabled`` et ``sweep_tau``
 recopiait (sous une autre forme) le choix du seuil et la règle « probabilité nulle »
 de la porte : une correction faite d'un côté pouvait être oubliée de l'autre. Les tests
 d'équivalence ci-dessous comparent la porte et le balayage sur des cas variés (zéros,

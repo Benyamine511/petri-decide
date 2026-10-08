@@ -1,6 +1,6 @@
 """Import ciblé du code désigné par une configuration ou un export de modèle.
 
-Avant 0.3.1, le dossier de la configuration (et celui d'un export GLiNER ONNX) était
+En 0.3.0, le dossier de la configuration (et celui d'un export GLiNER ONNX) était
 ajouté **définitivement** en tête de ``sys.path`` : un fichier ``json.py`` ou
 ``tools.py`` placé à côté pouvait ensuite masquer un module du même nom pour tout le
 processus. Désormais le dossier n'est présent que **pendant** l'import (contexte

@@ -1,9 +1,11 @@
 # Journal des modifications
 
-## 0.4.0 (non publiée)
+## 0.4.0 — 2026-10-08
 
 Version « utilisable en production » : démarrage en une commande, diagnostic, erreurs
-expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (ci-dessous).
+expliquées, portabilité Windows, CI. Elle intègre aussi les corrections de sécurité et
+de fiabilité préparées sous le nom 0.3.1, jamais publiée (deuxième partie ci-dessous).
+Toutes les ruptures et leur migration : [docs/migration-0.4.md](docs/migration-0.4.md).
 
 ### Nouveautés
 
@@ -53,8 +55,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
-  (jusqu'à 600 s par requête, défaut du SDK OpenAI) ; le `timeout` de 0.3.1 s'appliquait
-  à chaque requête. `timeout` est désormais, comme pour `OpenAICompatible`, l'échéance de
+  (jusqu'à 600 s par requête, défaut du SDK OpenAI) ; le `timeout` ajouté par les
+  corrections ex-0.3.1 (plus bas) s'appliquait à chaque requête. `timeout` est désormais, comme pour `OpenAICompatible`, l'échéance de
   tout l'appel (requêtes et outils compris) : « délai total dépassé (60 s)… ».
   Migration : `timeout=None` (YAML `timeout: null`) pour retrouver l'absence d'échéance,
   ou une valeur plus grande pour un agent à outils ; un délai par requête se règle dans
@@ -76,12 +78,10 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Portabilité Windows : verrou `msvcrt` sur un octet éloigné du contenu (détenteur lisible), fichier `.lock` supprimé après fermeture (Windows refuse de supprimer un fichier ouvert : les `.lock` s'accumulaient), `os.replace` retenté sur `PermissionError`, lecture/écriture UTF-8 explicite de `load_labeled` et `ConformalCalibration.save/load` (encodage par défaut cp1252 auparavant : accents corrompus), fins de ligne LF pour JSONL/JSON, CLI sans `UnicodeEncodeError` sur une sortie redirigée non UTF-8 (échappement `\uXXXX`), `.gitattributes`. Testé par simulation (faux `msvcrt`, sémantique de suppression Windows) ; pas exécuté sur un vrai Windows hors CI.
 
-## 0.3.1 (non publiée)
+### Corrections de sécurité et de fiabilité (ex-0.3.1, jamais publiée)
 
-Corrections de sécurité du routage. Aucun changement du format de configuration ni du
-format de calibration, mais certaines configurations auparavant acceptées sont refusées.
-
-### Corrections
+Aucun changement du format de configuration ni du format de calibration, mais certaines
+configurations auparavant acceptées sont refusées.
 
 - **Contraintes appliquées ensemble (C1).** Les contraintes actives étaient appliquées
   l'une après l'autre : une contrainte pouvait rediriger de la masse vers un label
@@ -327,7 +327,7 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `pip install "petri-decide[…]"`. `hypothesis` n'est pas ajouté aux dépendances de dev
   (aucun test ne l'utilise ; un test vérifie cette cohérence).
 
-### Changements visibles
+### Changements visibles de ces corrections (par rapport à 0.3.0)
 
 - `load_config` refuse un `redirect` qui vise un label interdit par une contrainte du
   même point (elle-même comprise), quel que soit le drapeau de cette contrainte. Avant,

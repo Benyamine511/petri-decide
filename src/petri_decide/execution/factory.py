@@ -40,7 +40,7 @@ def _number(spec: Mapping[str, Any], key: str, where: str, default: Any = None) 
     value = spec.get(key, default)
     if value is None:
         return None
-    if isinstance(value, str):  # « "30" » était accepté avant 0.3.1 (float())
+    if isinstance(value, str):  # « "30" » était accepté en 0.3.0 (float())
         try:
             number = float(value)
         except ValueError:

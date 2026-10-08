@@ -303,7 +303,7 @@ def verify_audit(
         # 1. Empreinte de l'événement.
         if not isinstance(claimed, str):
             errors.append(
-                f"{label} : événement non chaîné (pas de hash ; audit antérieur à 0.3.1 ?)"
+                f"{label} : événement non chaîné (pas de hash ; audit antérieur à 0.4.0 ?)"
             )
             continue
         if claimed.startswith(_KEYED):

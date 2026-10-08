@@ -1,6 +1,6 @@
 """Phase 3, point 10 : empreintes déterministes (``stable_hash``, ``output_hash``).
 
-Avant 0.3.1, toute valeur non JSON était hachée via ``repr`` : l'ordre d'un ``set`` de
+En 0.3.0, toute valeur non JSON était hachée via ``repr`` : l'ordre d'un ``set`` de
 textes change d'un processus à l'autre (``PYTHONHASHSEED``), un objet quelconque a une
 adresse mémoire dans son ``repr``, et un champ ``repr=False`` de dataclass était ignoré.
 """

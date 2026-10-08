@@ -1,6 +1,6 @@
 """I4 : un même ``run_id`` ne s'exécute qu'une fois à la fois, sans verrou orphelin.
 
-Avant 0.3.1, ``run`` vérifiait l'absence de checkpoint puis démarrait (TOCTOU) : avec
+En 0.3.0, ``run`` vérifiait l'absence de checkpoint puis démarrait (TOCTOU) : avec
 ``FileCheckpointStore``, 5 lancements simultanés sur 8 exécutaient l'exécutant pour le
 même run. Désormais le run est réservé avant tout traitement (``RunLockedError``).
 """

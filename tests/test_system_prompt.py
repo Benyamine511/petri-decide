@@ -1,6 +1,6 @@
 """Phase 3, point 18 : le prompt système de l'utilisateur et la consigne JSON sont séparés.
 
-Avant 0.3.1, ``system += ("\\n\\nRéponds…").lstrip()`` retirait les sauts de ligne : le
+En 0.3.0, ``system += ("\\n\\nRéponds…").lstrip()`` retirait les sauts de ligne : le
 modèle recevait « Sois bref.Réponds uniquement par un objet JSON… ».
 """
 

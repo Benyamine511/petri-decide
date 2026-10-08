@@ -1,6 +1,6 @@
 """Phase 3, point 6 : ``state_limit`` est contrôlé pendant l'énumération des issues.
 
-Avant 0.3.1, un lot de k exécutants avec ``on_failure`` produisait ses 2^k successeurs
+En 0.3.0, un lot de k exécutants avec ``on_failure`` produisait ses 2^k successeurs
 (liste complète en mémoire) avant le contrôle de ``state_limit`` (r10).
 """
 

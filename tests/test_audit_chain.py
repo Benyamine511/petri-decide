@@ -1,6 +1,6 @@
 """I1 : audit chaîné par run, HMAC-SHA256 avec une clé, vérification ``audit-verify``.
 
-Avant 0.3.1, les événements n'étaient pas chaînés : on pouvait supprimer, modifier ou
+En 0.3.0, les événements n'étaient pas chaînés : on pouvait supprimer, modifier ou
 réordonner des lignes du fichier d'audit sans que rien ne le signale, et les empreintes
 SHA-256 nues d'une demande courte se retrouvaient par dictionnaire.
 

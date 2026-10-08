@@ -1,6 +1,6 @@
 """Phase 3, point 13 : détecteur ``pii`` élargi, sans faux positifs grossiers.
 
-Avant 0.3.1 : « jean (at) exemple.fr », un IBAN en minuscules, un NIR, « 0033 6… » ou
+En 0.3.0 : « jean (at) exemple.fr », un IBAN en minuscules, un NIR, « 0033 6… » ou
 « +44 20 7946 0958 » passaient inaperçus (r11), et un IBAN à clé fausse était repéré.
 """
 

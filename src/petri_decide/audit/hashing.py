@@ -11,7 +11,7 @@ Une empreinte doit être **déterministe** : même valeur → même empreinte, d
   chemin (``pathlib.Path``) → texte ;
 * clés ``int`` / ``float`` / ``bool`` / ``None`` → texte, comme ``json.dumps`` (une
   collision, par exemple ``{1: …, "1": …}``, est refusée) ;
-* toute autre valeur lève ``TypeError`` (avant 0.3.1 : ``repr``, qui contient souvent
+* toute autre valeur lève ``TypeError`` (en 0.3.0 : ``repr``, qui contient souvent
   une adresse mémoire, donc une empreinte différente à chaque exécution).
 """
 

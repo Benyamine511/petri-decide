@@ -1,6 +1,6 @@
 """I3 : DbApiAuditSink utilisable depuis plusieurs threads (run_many, fan-out).
 
-Avant 0.3.1, une seule connexion était partagée entre threads : avec sqlite3 (connexion
+En 0.3.0, une seule connexion était partagée entre threads : avec sqlite3 (connexion
 liée à son thread de création), 7 runs sur 8 échouaient avec run_many(concurrency=4).
 """
 

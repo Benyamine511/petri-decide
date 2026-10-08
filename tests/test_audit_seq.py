@@ -1,6 +1,6 @@
 """I2 : numéros de séquence d'audit uniques et croissants par run, même après une reprise.
 
-Avant 0.3.1, l'événement était émis puis le checkpoint sauvegardé : si la sauvegarde
+En 0.3.0, l'événement était émis puis le checkpoint sauvegardé : si la sauvegarde
 échouait (ou si le processus s'arrêtait entre les deux), la reprise réutilisait des
 ``seq`` déjà émis ; avec ``DbApiAuditSink`` (clé primaire ``(run_id, seq)``), la
 reprise levait ``IntegrityError`` et le run ne pouvait plus jamais être repris.

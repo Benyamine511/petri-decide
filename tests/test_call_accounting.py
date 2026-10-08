@@ -1,7 +1,7 @@
 """I5 (a) : les requêtes réellement envoyées au modèle sont comptées, même en cas d'échec,
 et le SDK OpenAI ne fait plus de nouvelles tentatives cachées.
 
-Avant 0.3.1 : ``PydanticAIExecutor`` ne comptait l'usage qu'en cas de succès
+En 0.3.0 : ``PydanticAIExecutor`` ne comptait l'usage qu'en cas de succès
 (``result.calls == 0`` et ``execution_failed.calls == 0`` après de vraies requêtes), et
 le client OpenAI gardait ``max_retries=2`` (jusqu'à 3 requêtes HTTP par requête modèle).
 """

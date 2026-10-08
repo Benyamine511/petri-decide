@@ -1,6 +1,6 @@
 """Phase 3, point 8 : échéance totale et taille maximale de réponse pour ``OpenAICompatible``.
 
-Avant 0.3.1, ``timeout`` était un délai **par opération** de socket : un serveur qui
+En 0.3.0, ``timeout`` était un délai **par opération** de socket : un serveur qui
 envoie 5 octets toutes les 0,4 s retenait l'exécution bien au-delà (r14), et la réponse
 était lue entièrement en mémoire quelle que soit sa taille.
 """

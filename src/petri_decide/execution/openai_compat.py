@@ -136,7 +136,7 @@ class OpenAICompatible:
 
     @property
     def extra_body(self) -> dict[str, Any]:
-        """Alias de :attr:`settings` (nom de 0.3.1)."""
+        """Alias de :attr:`settings` (ancien nom, conservé)."""
         return self.settings
 
     def _key_env_name(self) -> str | None:
@@ -156,7 +156,7 @@ class OpenAICompatible:
         if self.output_type is not None:
             schema = json.dumps(self.output_type.model_json_schema(), ensure_ascii=False)
             instruction = "Réponds uniquement par un objet JSON valide conforme à ce schéma :\n"
-            # Paragraphe séparé du prompt système de l'utilisateur (avant 0.3.1, le
+            # Paragraphe séparé du prompt système de l'utilisateur (en 0.3.0, le
             # lstrip() collait les deux : « …bref.Réponds uniquement… »).
             system = "\n\n".join(part for part in (system.rstrip(), instruction + schema) if part)
         user = task.text

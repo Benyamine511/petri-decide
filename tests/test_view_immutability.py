@@ -1,6 +1,6 @@
 """Phase 3, point 1 : la vue d'un exécutant est profondément en lecture seule.
 
-Avant 0.3.1, seule la racine de ``task.data`` était protégée (``MappingProxyType``) :
+En 0.3.0, seule la racine de ``task.data`` était protégée (``MappingProxyType``) :
 un exécutant pouvait modifier un dictionnaire ou une liste imbriqués et changer l'état
 du run, y compris celui vu par un exécutant parallèle (scénario r07 G).
 """

@@ -1,6 +1,6 @@
 """Phase 3, point 12 : ordre d'un lot et collision de ``store``.
 
-Avant 0.3.1, deux exécutants d'un même lot parallèle pouvaient écrire la même clé
+En 0.3.0, deux exécutants d'un même lot parallèle pouvaient écrire la même clé
 ``store`` : la valeur gardée dépendait de l'ordre du lot (``priority``, alors que
 concepts.md annonçait l'ordre de déclaration), sans aucune erreur (r11 VV).
 """

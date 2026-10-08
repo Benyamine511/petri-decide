@@ -1,6 +1,6 @@
 """Phase 3, point 14 b : option pour ne pas conserver les données brutes d'un run terminé.
 
-Avant 0.3.1, le checkpoint final gardait toujours le texte, les données, les sorties
+En 0.3.0, le checkpoint final gardait toujours le texte, les données, les sorties
 et les messages d'erreur en clair.
 """
 

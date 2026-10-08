@@ -1,7 +1,7 @@
 """I6 : PydanticAIExecutor relit ``api_key_env`` à chaque appel, avec ou sans ``base_url``,
 et refuse clairement une variable absente (jamais de clé de remplacement silencieuse).
 
-Avant 0.3.1 : la clé était lue une seule fois à la construction (la rotation était
+En 0.3.0 : la clé était lue une seule fois à la construction (la rotation était
 ignorée), ``api_key_env`` était ignoré sans ``base_url``, et une variable absente
 envoyait la clé ``"none"``.
 """

@@ -1,6 +1,6 @@
 """Phase 3, point 9 : le début d'une exécution est tracé AVANT l'appel de l'exécutant.
 
-Avant 0.3.1, l'exécutant tournait avant toute trace de son tir : si l'audit échouait
+En 0.3.0, l'exécutant tournait avant toute trace de son tir : si l'audit échouait
 sur ``fired``, l'effet de bord (un virement...) avait eu lieu sans aucune trace (r15),
 contrairement à « aucun traitement n'a lieu sans trace » (governance.md).
 """

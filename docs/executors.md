@@ -166,7 +166,7 @@ Clé d'API d'un modèle donné par son nom :
 - ni l'un ni l'autre : avec `base_url`, serveur local sans authentification ; sans
   `base_url`, la variable standard du fournisseur (`OPENAI_API_KEY`…), lue par Pydantic AI.
 - `api_key` / `api_key_env` avec un autre fournisseur (`"anthropic:..."`) ou avec un objet
-  modèle : `ConfigError` au démarrage (avant 0.3.1, l'option était ignorée en silence).
+  modèle : `ConfigError` au démarrage (en 0.3.0, l'option était ignorée en silence).
 
 ## Fonction Python
 

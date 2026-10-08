@@ -117,7 +117,7 @@ def test_router_overrides():
     router = FixedRouter(
         {"express": 0.0, "complet": 0.0, "atypique": 1.0, "indemniser": 1.0, "enquete": 0.0}
     )
-    # Labels d'un autre point : contrat violé au premier appel. Depuis 0.3.1 (I5 c), le run
+    # Labels d'un autre point : contrat violé au premier appel. Depuis 0.4.0 (I5 c), le run
     # ne s'arrête plus : la décision part au repli, avec l'erreur tracée.
     with pytest.raises(ContractViolation):
         Orchestrator(CLAIMS, router=router).decide("x")

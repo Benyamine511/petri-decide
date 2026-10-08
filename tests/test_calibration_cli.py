@@ -1,6 +1,6 @@
 """Phase 3, point 16 : messages de calibration sans ambiguïté.
 
-Avant 0.3.1 : « couverture » désignait deux mesures différentes (part routée
+En 0.3.0 : « couverture » désignait deux mesures différentes (part routée
 automatiquement dans le balayage de tau, label vrai dans l'ensemble prédit en conforme),
 le nombre affiché comptait les entrées malformées ignorées, et évaluer sur le jeu de
 calibration lui-même passait sans avertissement.

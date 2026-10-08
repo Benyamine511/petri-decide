@@ -1,7 +1,7 @@
 """I5 (c) : un routeur en panne ou un hook qui lève ne font plus planter le run, et
 ``verify`` signale les points de décision sans transition ``error``.
 
-Avant 0.3.1 : ``verify`` répondait ``ok`` sans avertissement alors qu'une entrée
+En 0.3.0 : ``verify`` répondait ``ok`` sans avertissement alors qu'une entrée
 malformée arrêtait le run (``MalformedInput``) ; un routeur hors contrat
 (``ContractViolation``) ou un hook qui lève (``KeyError``) faisaient planter le run.
 """

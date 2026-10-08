@@ -1,6 +1,6 @@
 """Phase 3, point 4 : le code d'une configuration ou d'un export ne pollue pas ``sys.path``.
 
-Avant 0.3.1, le dossier de la configuration (``callable``, ``output_model``, hooks) et
+En 0.3.0, le dossier de la configuration (``callable``, ``output_model``, hooks) et
 celui d'un export GLiNER ONNX restaient en tête de ``sys.path`` : tout module du même
 nom placé à côté masquait ensuite l'original pour le reste du processus (r11).
 """

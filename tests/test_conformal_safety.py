@@ -1,6 +1,6 @@
 """C2 : prédiction conforme sûre par défaut.
 
-Avant 0.3.1, en Mondrian, un label sous-échantillonné recevait un seuil nul : toujours
+En 0.3.0, en Mondrian, un label sous-échantillonné recevait un seuil nul : toujours
 dans l'ensemble prédit ; si l'ensemble se réduisait à lui, il était routé automatiquement
 (``conformal_singleton``), même interdit par une contrainte (texte avec IBAN envoyé au
 LLM), alors que la documentation promettait « toujours inclus → repli ».

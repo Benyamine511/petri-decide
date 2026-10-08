@@ -1,6 +1,6 @@
 """Phase 3, point 18 : résumé d'``audit-verify`` sans ambiguïté sur la clé.
 
-Avant 0.3.1, le résumé décrivait la clé *de vérification*, pas le fichier : un audit
+En 0.3.0, le résumé décrivait la clé *de vérification*, pas le fichier : un audit
 signé HMAC vérifié sans clé s'affichait « Audit ALTÉRÉ OU INVALIDE … SHA-256 (sans
 clé) », comme si le fichier avait été falsifié et n'était pas signé, avec en plus
 l'avertissement « chaînage SHA-256 sans clé ».

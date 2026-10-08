@@ -1,6 +1,6 @@
 """Phase 3, point 18 : OpenAICompatible et une variable de clé absente.
 
-Avant 0.3.1, ``OpenAICompatible(api_key_env="X")`` avec ``X`` absente ou vide envoyait
+En 0.3.0, ``OpenAICompatible(api_key_env="X")`` avec ``X`` absente ou vide envoyait
 la requête **sans** en-tête ``Authorization`` (et comptait l'appel) : le fournisseur
 répondait « HTTP 401 » sans dire quoi corriger. ``PydanticAIExecutor`` levait déjà une
 erreur claire (I6) ; les deux exécutants se comportent maintenant de la même façon.

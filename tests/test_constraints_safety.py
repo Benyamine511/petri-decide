@@ -1,6 +1,6 @@
 """C1 : un label interdit par une contrainte active ne peut jamais être la route choisie.
 
-Avant 0.3.1, les contraintes étaient appliquées l'une après l'autre : une contrainte
+En 0.3.0, les contraintes étaient appliquées l'une après l'autre : une contrainte
 pouvait rediriger de la masse vers un label qu'une contrainte précédente venait
 d'interdire (par exemple ``complexe → humain`` puis ``simple → complexe`` sur le
 drapeau ``pii`` : un texte avec une adresse e-mail partait au LLM).

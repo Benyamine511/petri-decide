@@ -1,6 +1,6 @@
 """I5 (b) : ``net.max_calls`` est appliqué à l'exécution, pas seulement prouvé.
 
-Avant 0.3.1, la borne n'était vérifiée que par ``verify`` : un réseau non vérifié
+En 0.3.0, la borne n'était vérifiée que par ``verify`` : un réseau non vérifié
 (``require_verified=False``), repris avec ``force=True`` après un changement de
 configuration, ou un exécutant qui compte après coup, pouvait la dépasser sans que
 rien ne l'arrête.

@@ -1,6 +1,6 @@
 """Phase 3, point 18 : extras d'installation complets et erreurs claires.
 
-Avant 0.3.1, l'extra ``[gliner]`` installait ``gliner2`` sans son extra ``local`` (ni
+En 0.3.0, l'extra ``[gliner]`` installait ``gliner2`` sans son extra ``local`` (ni
 ``transformers`` ni ``peft``) : ``GlinerRouter`` échouait sur un ``ModuleNotFoundError``
 brut. Une dépendance absente donne maintenant une ``ConfigError`` qui dit quoi
 installer, pour ``gliner`` comme pour ``gliner-onnx``.

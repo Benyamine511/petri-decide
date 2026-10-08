@@ -1,6 +1,6 @@
 """Phase 3, point 14 c : le prompt de la tentative suivante ne contient pas l'erreur brute.
 
-Avant 0.3.1, ``task.errors`` était recopié tel quel dans le prompt : corps de la réponse
+En 0.3.0, ``task.errors`` était recopié tel quel dans le prompt : corps de la réponse
 HTTP d'une erreur de serveur (PydanticAI), URL du serveur, caractères de contrôle,
 longueur illimitée, tous les échecs depuis le début du run.
 """

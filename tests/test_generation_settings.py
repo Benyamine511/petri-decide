@@ -1,6 +1,6 @@
 """Phase 3, point 18 : réglages de génération optionnels dans les deux exécutants.
 
-Avant 0.3.1 : ``OpenAICompatible`` envoyait toujours ``temperature`` et ne permettait ni
+En 0.3.0 : ``OpenAICompatible`` envoyait toujours ``temperature`` et ne permettait ni
 ``max_tokens`` ni champs supplémentaires ; ``PydanticAIExecutor`` n'acceptait aucun
 réglage, alors que la documentation promettait ``settings={"timeout": ...}``. Les
 défauts restent inchangés (rien de nouveau n'est envoyé si rien n'est réglé).

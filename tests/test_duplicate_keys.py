@@ -1,6 +1,6 @@
 """Phase 3, point 5 : une clé en double dans la configuration est refusée.
 
-Avant 0.3.1, ``yaml.safe_load`` gardait silencieusement la dernière occurrence : deux
+En 0.3.0, ``yaml.safe_load`` gardait silencieusement la dernière occurrence : deux
 transitions ``finish`` donnaient une seule transition, celle de la fin du fichier.
 """
 

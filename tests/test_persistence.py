@@ -30,7 +30,7 @@ def crashing_llm(task):
 
 
 def test_codec_roundtrip():
-    # 0.3.1 : le tuple est restauré (était une liste) ; le modèle n'est restauré que
+    # Depuis 0.4.0 : le tuple est restauré (était une liste) ; le modèle n'est restauré que
     # s'il est dans le registre ; une classe inconnue est refusée (était un dict).
     value = {"m": Model(x=1), "l": [1, (2, 3)], "s": "a"}
     models = model_registry([Model])

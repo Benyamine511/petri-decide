@@ -1,6 +1,6 @@
 """Phase 3, point 11 : entrée ``.jsonl`` de ``petri-decide run``.
 
-Avant 0.3.1 : un ``.jsonl`` inexistant était traité comme un texte (code 0, un run sur
+En 0.3.0 : un ``.jsonl`` inexistant était traité comme un texte (code 0, un run sur
 la chaîne « demandes.jsonl ») ; l'``id`` des lignes n'était pas utilisé comme ``run_id``
 (``resume`` impossible à relier à une ligne).
 """

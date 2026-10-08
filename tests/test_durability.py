@@ -1,6 +1,6 @@
 """Phase 3, point 7 : écritures durables (fsync) de l'audit JSONL et des checkpoints.
 
-Avant 0.3.1, ``JsonlAuditSink`` annonçait « force l'écriture sur disque » mais ne faisait
+En 0.3.0, ``JsonlAuditSink`` annonçait « force l'écriture sur disque » mais ne faisait
 que ``flush`` ; ``FileCheckpointStore`` ne synchronisait pas le dossier après
 ``os.replace`` (le renommage pouvait être perdu à une coupure de courant).
 """

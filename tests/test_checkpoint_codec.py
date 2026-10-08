@@ -1,6 +1,6 @@
 """Phase 3, points 2 et 3 : codec de checkpoint réversible et sans import de code.
 
-Avant 0.3.1 : ``{1: "a"}`` revenait ``{"1": "a"}``, un tuple revenait liste, un
+En 0.3.0 : ``{1: "a"}`` revenait ``{"1": "a"}``, un tuple revenait liste, un
 ensemble était refusé ; et un checkpoint pouvait faire importer n'importe quel module
 (``{"__pydantic__": "module:Classe"}``, scénario r07 J).
 """

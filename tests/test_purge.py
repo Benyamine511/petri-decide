@@ -1,6 +1,6 @@
 """Phase 3, point 14 a : rétention des checkpoints (purge).
 
-Avant 0.3.1, les checkpoints des runs terminés (texte, données et sorties en clair)
+En 0.3.0, les checkpoints des runs terminés (texte, données et sorties en clair)
 restaient indéfiniment, sans outil pour les supprimer.
 """
 

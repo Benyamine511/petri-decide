@@ -1,6 +1,6 @@
 """Phase 3, point 15 : relecteur ``default`` qui approuve tout, abandon silencieux.
 
-Avant 0.3.1 : sans configuration, le relecteur ``default`` approuvait tout sans le
+En 0.3.0 : sans configuration, le relecteur ``default`` approuvait tout sans le
 moindre avertissement ; et un run dont l'exécutant échouait puis abandonnait
 (``give_up``) finissait « deployed » sans sortie, sans rien qui le signale.
 """
