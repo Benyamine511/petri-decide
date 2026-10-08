@@ -28,7 +28,8 @@ mène depuis l'état initial.
 ```
 
 Les **avertissements** signalent ce qui n'est pas une violation mais mérite attention :
-transition jamais tirable, place terminale jamais atteinte, exécutant sans `on_failure`.
+transition jamais tirable, place terminale jamais atteinte, exécutant sans `on_failure`,
+point de décision sans transition `error`.
 
 Les **exemples de contrôle** (`examples` des points de décision) vérifient que des
 textes connus partent sur la route attendue avec le routeur configuré.
@@ -42,6 +43,12 @@ rapport dans `.report`). `require_verified=False` le permet, pour l'outillage se
 
 - la justesse des réponses des modèles et du routage (elle se mesure : `calibrate`) ;
 - un exécutant sans `on_failure` : son échec arrête le run par une `RunError` ;
+- un point de décision sans `error` : une entrée malformée arrête le run (`MalformedInput`) ;
+- les arrêts hors réseau : destination d'audit ou stockage de checkpoints en échec
+  (*fail-closed*), run déjà en cours (`RunLockedError`), dépassement de budget déclaré
+  après coup par un exécutant (`RunError`) ;
+- les appels de modèle non comptés (code maison qui n'appelle ni `task.charge()` ni
+  `task.record()`) : les bornes `max_calls` ne portent que sur les appels comptés ;
 - les effets de bord externes des exécutants (paiement, e-mail...) ;
 - les ressources partagées **entre** runs (un budget global commun n'est pas modélisé).
 

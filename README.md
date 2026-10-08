@@ -2,26 +2,42 @@
 
 **Orchestration d'agents vérifiable.** Le contrôle est un réseau de Petri **prouvé avant
 exécution** ; le routage est décidé par un classifieur local non génératif
-(GLiNER2.5-Decide) derrière une porte de décision sûre ; chaque pas est audité sans
-aucune donnée brute.
+(GLiNER2.5-Decide) derrière une porte de décision sûre ; chaque pas est audité, sans
+texte de demande ni sortie de modèle, dans une trace chaînée vérifiable.
 
 On ne peut pas prouver ce que dira un modèle. On peut prouver ce que le système fera
 **quoi qu'il dise** : petri-decide prouve le squelette et borne tout le reste.
 
 ## Ce qui est garanti
 
-Pour **tous** les runs possibles, quel que soit le comportement du routeur, des modèles
-et des humains (`petri-decide verify`) :
+`petri-decide verify` explore **tous** les runs possibles du réseau, en énumérant chaque
+issue du routeur (chaque label, repli et erreur), de chaque exécutant (succès, issues
+typées, échec) et de chaque revue humaine. Il prouve, et `Orchestrator` refuse par défaut
+de démarrer sinon :
 
-- **aucun blocage** : chaque run finit dans un état final propre ;
+- **pas de blocage** : un run qui va au bout finit toujours dans un état final propre ;
 - **terminaison** : aucune boucle infinie ;
 - **budgets conservés** (`pool + used` constant) ;
-- **bornes prouvées** sur le nombre de pas et sur le nombre d'**appels de modèle**,
-  boucles internes des agents comprises (`max_calls`).
+- **bornes** sur le nombre de pas (`max_fires`) et sur le nombre d'**appels de modèle
+  comptés** (`max_calls`), boucles internes des agents comprises pour les exécutants
+  fournis. `net.max_calls` est en plus appliqué pendant l'exécution.
 
-Et à l'exécution : routage local sans LLM, données personnelles tenues à l'écart des
-routes interdites, reprise après crash, fan-out parallèle, audit sans données brutes,
-provenance complète de chaque résultat.
+Ces preuves portent sur le réseau. Un run peut encore **s'arrêter par une exception**,
+sans état final : entrée malformée sur un point sans transition `error`
+(`MalformedInput`) ou échec d'un exécutant sans `on_failure` (`RunError`) — deux cas que
+`verify` signale par un avertissement —, destination d'audit ou stockage de checkpoints
+en échec (*fail-closed* : pas de traitement sans trace), run déjà en cours
+(`RunLockedError`). Un routeur en panne ou un hook qui lève ne l'arrêtent pas (repli,
+événement tracé). Un appel de modèle fait par du code maison sans `task.charge()` /
+`task.record()` n'est pas compté, donc pas borné.
+
+Et à l'exécution : routage local sans LLM ; routes interdites dès qu'un détecteur se
+déclenche (la protection vaut ce que vaut le détecteur : `pii` intégré repère e-mails,
+téléphones, IBAN et cartes par expressions régulières, pas toutes les données
+personnelles) ; reprise après crash (le pas interrompu est rejoué : *au moins une
+fois*) et un seul run actif par `run_id` ; fan-out parallèle ; audit sans texte de
+demande ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC avec
+`PETRI_AUDIT_KEY`) ; provenance de chaque résultat.
 
 **Hors garantie :** la qualité des réponses des modèles et la justesse du routage. Elles
 se *mesurent* (`calibrate`, prédiction conforme), elles ne se prouvent pas.

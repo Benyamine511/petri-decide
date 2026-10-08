@@ -78,6 +78,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   avertissement de `verify` ; échec du routeur pendant un run → repli du point (raison
   `router_error`, `error_type`/`error_hash` dans l'audit) ; exception d'un hook → événement
   `hook_failed`, message dans `result.errors`, le run continue.
+- **Garanties du README reformulées (I5 d).** « Chaque run finit dans un état final
+  propre » et « bornes … boucles internes comprises » étaient formulés sans leurs
+  conditions. Le README et `docs/verification.md` distinguent maintenant ce qui est
+  prouvé sur le réseau, les arrêts par exception encore possibles (et ceux que `verify`
+  signale), la limite des appels non comptés et celle du détecteur `pii`.
 
 ### Changements visibles
 
