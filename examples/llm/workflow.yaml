@@ -1,0 +1,84 @@
+# Workflow petri-decide (projet de départ : openai, scaleway).
+#
+# Une demande est triée par un point de décision, traitée par un exécutant
+# (avec reprises comptées dans un budget), relue par un humain, puis déployée
+# ou rejetée. L'exécutant llm appelle un vrai modèle : définissez la clé (voir
+# .env.example), puis :  petri-decide doctor workflow.yaml
+name: reference
+net:
+  places: [request, simple, llm, retry, review, deployed, rejected, budget_llm, used_llm]
+  initial: {request: 1, budget_llm: 2}      # 2 exécutions LLM au maximum (1 essai + 1 reprise)
+  terminal: [deployed, rejected]
+  budgets:
+    - {pool: budget_llm, used: used_llm}    # invariant prouvé : budget_llm + used_llm = 2
+  max_fires: 20                             # garde-fou ; verify prouve qu'il n'est jamais atteint
+  max_calls: 2                              # borne prouvée sur les appels d'exécutant
+  transitions:
+    # Routes choisies par la porte de décision.
+    route_simple: {pre: {request: 1}, post: {simple: 1}}
+    route_llm:    {pre: {request: 1, budget_llm: 1}, post: {llm: 1, used_llm: 1}}
+    route_human:  {pre: {request: 1}, post: {review: 1}}
+    route_error:  {pre: {request: 1}, post: {rejected: 1}}
+    # Exécutions. max_calls : appels au modèle autorisés par exécution.
+    run_simple:   {pre: {simple: 1}, post: {review: 1}, executor: agent, max_calls: 0}
+    run_llm:      {pre: {llm: 1}, post: {review: 1}, executor: llm, max_calls: 1, on_failure: llm_failed}
+    llm_failed:   {pre: {llm: 1}, post: {retry: 1}}
+    # Reprise si le budget le permet, sinon abandon vers la revue humaine.
+    relaunch:     {pre: {retry: 1, budget_llm: 1}, post: {llm: 1, used_llm: 1}, priority: 1}
+    give_up:      {pre: {retry: 1}, post: {review: 1}}
+    # Revue humaine : une paire approve/reject par relecteur.
+    approve:      {pre: {review: 1}, post: {deployed: 1}, human: approve, reviewer: default}
+    reject:       {pre: {review: 1}, post: {rejected: 1}, human: reject, reviewer: default}
+
+routing:
+  name: tri
+  source: request
+  fallback: route_human          # confiance insuffisante → humain
+  error: route_error             # entrée malformée → rejet
+  tau: 0.6
+  instruction: "Quel traitement cette demande nécessite-t-elle ?"
+  detectors: [pii]
+  constraints:
+    - {when: pii, forbid: [complexe], redirect: humain}   # pas de LLM sur des données personnelles
+  # description : lue par GLiNER (le routeur keyword utilise keywords). Une courte liste
+  # de noms, dans la langue des demandes, marche mieux qu'une phrase ou que l'anglais
+  # (mesures et méthode : docs/calibration.md).
+  labels:
+    simple:
+      transition: route_simple
+      description: "résumé, traduction, reformulation ou extraction simple"
+      keywords: [résum, tradui, reformul, extrai]
+    complexe:
+      transition: route_llm
+      description: "comparaison, analyse, diagnostic ou recommandation argumentée"
+      keywords: [compar, analys, recommand]
+    humain:
+      transition: route_human
+      description: "plainte, litige, urgence, sujet sensible ou hors périmètre"
+      keywords: [plainte, avocat, urgent]
+  # Prototype sans dépendance ; en production :
+  #   router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
+  # Avec GLiNER, la probabilité du meilleur label dépasse rarement 0.6 : recalibrez tau
+  #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
+  router: {type: keyword, weight: 3.0, ambiguity: [soit, "ou bien"]}
+  examples:
+    - {text: "Résume ce paragraphe en deux phrases.", expect: simple}
+    - {text: "Compare les offres A et B et recommande la meilleure.", expect: complexe}
+    - {text: "Bonjour", expect: fallback}
+
+executors:
+  agent: {type: echo}
+  # LLM compatible OpenAI (scaleway) : seuls base_url, model et api_key_env
+  # changent d'un fournisseur à l'autre (voir docs/executors.md).
+  llm:
+    type: openai
+    base_url: https://api.scaleway.ai/v1
+    model: mistral-small-3.2-24b-instruct-2506
+    api_key_env: SCW_SECRET_KEY     # nom de la variable, jamais la clé
+    instructions: "Réponds en français, de façon concise et argumentée."
+    timeout: 60                      # secondes, délai total par appel
+
+humans:
+  # approve_all : essais seulement (verify le signale). En production : interactive,
+  # reject_if_matches, ou votre politique via Orchestrator(human=...).
+  default: {type: approve_all}

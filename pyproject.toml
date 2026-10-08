@@ -61,6 +61,9 @@ petri_decide = ["py.typed", "templates/*.yaml", "templates/project/*.jsonl"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+markers = [
+    "real: requêtes réelles vers un LLM (ignoré sans PETRI_REAL_LLM=1)",
+]
 filterwarnings = [
     "error::pytest.PytestUnraisableExceptionWarning",
     # Avertissement interne à pydantic-graph (dépendance de pydantic-ai), hors de notre code.

@@ -46,6 +46,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - `petri-decide init DOSSIER [--template sans-llm|openai|gliner] [--provider scaleway|openai|mistral|ollama]` crée un projet de départ : workflow commenté et prouvé, `requests.jsonl`, jeux de calibration disjoints (30 + 15 demandes), `.env.example` sans aucune valeur, README, `.gitignore`. `init FICHIER.yaml` et `init` sans argument gardent l'ancien comportement (fichier identique au modèle de référence).
 
+- Exemple prêt à l'emploi avec un vrai LLM compatible OpenAI : examples/llm (workflow identique à `init --template openai --provider scaleway`, script qui s'arrête proprement sans clé grâce à `doctor`) et test réel tests/test_real_llm.py (marqueur `real`, ignoré sans `PETRI_REAL_LLM=1`).
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
