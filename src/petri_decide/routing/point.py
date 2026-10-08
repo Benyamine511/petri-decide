@@ -16,6 +16,15 @@ FALLBACK = "fallback"
 """Valeur ``expect`` d'un exemple qui doit partir au repli."""
 
 
+def routes_automatically(probability: float, threshold: float) -> bool:
+    """Règle unique du seuil, partagée par la porte et :func:`sweep_tau`.
+
+    Une probabilité nulle ne route jamais automatiquement, même avec ``tau = 0`` : sans
+    aucune information, l'ordre de déclaration désignerait un label arbitraire.
+    """
+    return probability > 0.0 and probability >= threshold
+
+
 @dataclass(frozen=True)
 class Constraint:
     """Si le drapeau ``when`` est levé, les labels ``forbid`` ne peuvent pas sortir.
@@ -75,6 +84,14 @@ class DecisionPoint:
             if label.name == name:
                 return label
         raise KeyError(name)
+
+    def threshold(self, name: str, point_tau: float | None = None) -> float:
+        """Seuil appliqué au label ``name`` : son propre ``tau`` s'il en a un, sinon
+        ``point_tau`` (balayage) ou, à défaut, le ``tau`` du point."""
+        own = self.label(name).tau
+        if own is not None:
+            return own
+        return self.tau if point_tau is None else point_tau
 
     def site(self) -> DecisionSite:
         """Vue utilisée par le moteur et la preuve."""

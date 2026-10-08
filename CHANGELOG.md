@@ -207,6 +207,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   exemples d'évaluation figurent dans le jeu de calibration (nouvelle fonction
   `shared_examples`). Le nombre affiché est celui des exemples exploitables, avec les
   entrées malformées ignorées (nouvelle fonction `usable_count`).
+- **Règles partagées au lieu de copies (P17).** La franchissabilité est définie une seule
+  fois (`net.model.has_tokens`, utilisée par `Net.enabled` et par le moteur pour
+  constituer les lots parallèles ; l'ancienne copie `engine._has_tokens` est supprimée).
+  Le choix du seuil (`DecisionPoint.threshold(label, point_tau=None)`) et la règle
+  « probabilité nulle ⇒ jamais de routage auto » (`routing.point.routes_automatically`)
+  sont partagés par la porte et `sweep_tau` : le balayage mesure exactement ce que la
+  porte décide (test d'équivalence sur plus de 300 cas). Comportement inchangé.
 
 ### Changements visibles
 

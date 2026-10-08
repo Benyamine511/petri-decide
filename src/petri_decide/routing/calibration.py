@@ -23,6 +23,7 @@ from .conformal import (
     fit_conformal,
 )
 from .gate import DecisionGate
+from .point import routes_automatically
 
 DEFAULT_TAUS = tuple(round(0.05 * i, 2) for i in range(1, 20))
 
@@ -126,9 +127,8 @@ def sweep_tau(
         routed = correct = 0
         for probabilities, truth in scored:
             best = max(gate.point.label_names, key=lambda n: probabilities[n])
-            own = gate.point.label(best).tau
-            # Même règle que la porte : une probabilité nulle ne route jamais.
-            if 0.0 < probabilities[best] >= (own if own is not None else tau):
+            # Même règle et même seuil que la porte (fonctions partagées).
+            if routes_automatically(probabilities[best], gate.point.threshold(best, tau)):
                 routed += 1
                 correct += best == truth
         n = len(scored)

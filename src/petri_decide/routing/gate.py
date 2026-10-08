@@ -32,7 +32,7 @@ from ..audit.hashing import sha256_text
 from ..errors import ConfigError, ContractViolation, MalformedInput
 from .detectors import Detector
 from .labels import Router
-from .point import DecisionPoint
+from .point import DecisionPoint, routes_automatically
 
 # Raisons de décision, tracées dans l'audit.
 CONFIDENT = "confident"
@@ -275,10 +275,7 @@ class DecisionGate:
         # max() garde le premier en cas d'égalité : l'ordre de déclaration départage.
         best = max(allowed, key=lambda n: probabilities[n])
         label = point.label(best)
-        tau = label.tau if label.tau is not None else point.tau
-        # Une probabilité nulle ne route jamais automatiquement, même avec tau = 0 :
-        # sans aucune information, l'ordre de déclaration désignerait un label arbitraire.
-        if probabilities[best] <= 0.0 or probabilities[best] < tau:
+        if not routes_automatically(probabilities[best], point.threshold(best)):
             return Decision(
                 point.name,
                 point.fallback,

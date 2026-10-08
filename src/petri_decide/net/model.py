@@ -39,6 +39,15 @@ class Kind(StrEnum):
 SELECTABLE = frozenset({Kind.PLAIN, Kind.EXECUTE, Kind.APPROVE})
 
 
+def has_tokens(marking: Mapping[str, int], pre: Mapping[str, int]) -> bool:
+    """Vrai si ``marking`` contient au moins les jetons demandés par ``pre``.
+
+    Règle unique de franchissabilité, partagée par :meth:`Net.enabled`, le moteur
+    (constitution des lots parallèles) et l'exploration.
+    """
+    return all(marking.get(p, 0) >= w for p, w in pre.items())
+
+
 @dataclass(frozen=True)
 class Transition:
     """Une transition du réseau.
@@ -144,7 +153,7 @@ class Net:
 
     def enabled(self, marking: Mapping[str, int], transition: Transition) -> bool:
         """Vrai si le marquage contient assez de jetons pour tirer ``transition``."""
-        return all(marking.get(p, 0) >= w for p, w in transition.pre.items())
+        return has_tokens(marking, transition.pre)
 
     def is_final(self, marking: Mapping[str, int]) -> bool:
         """Fin propre : un seul jeton terminal et aucun jeton hors ressources."""

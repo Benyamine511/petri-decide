@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .model import DecisionSite, Kind, Marking, Net, Transition
+from .model import DecisionSite, Kind, Marking, Net, Transition, has_tokens
 
 
 @dataclass(frozen=True)
@@ -50,10 +50,6 @@ def produce(marking: Mapping[str, int], post: Mapping[str, int]) -> Marking:
     return result
 
 
-def _has_tokens(marking: Mapping[str, int], pre: Mapping[str, int]) -> bool:
-    return all(marking.get(p, 0) >= w for p, w in pre.items())
-
-
 def next_step(net: Net, marking: Mapping[str, int]) -> Step | None:
     """Pas suivant pour ce marquage, ou ``None`` si le run est terminé."""
     for site in net.sites:
@@ -71,7 +67,7 @@ def next_step(net: Net, marking: Mapping[str, int]) -> Step | None:
         inputs = set(first.pre)
         for other in candidates[1:]:
             independent = inputs.isdisjoint(other.pre)
-            if other.kind is Kind.EXECUTE and independent and _has_tokens(remaining, other.pre):
+            if other.kind is Kind.EXECUTE and independent and has_tokens(remaining, other.pre):
                 batch.append(other)
                 remaining = consume(remaining, other.pre)
                 inputs.update(other.pre)
