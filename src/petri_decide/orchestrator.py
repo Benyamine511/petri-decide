@@ -415,7 +415,8 @@ class Orchestrator:
         """Preuve formelle du réseau, plus les exemples de contrôle de chaque point."""
         if self._report is None:
             report = verify_net(self.net)
-            self._report = replace(report, warnings=report.warnings + self._reviewer_warnings())
+            extra = self._reviewer_warnings() + self._length_warnings()
+            self._report = replace(report, warnings=report.warnings + extra)
         if not smoke:
             return self._report
         results: list[SmokeResult] = []
@@ -429,6 +430,11 @@ class Orchestrator:
                     SmokeResult(name, example.text, example.expect, got, got == example.expect)
                 )
         return replace(self._report, smoke=tuple(results))
+
+    def _length_warnings(self) -> tuple[str, ...]:
+        """``verify`` warnings for GLiNER points that accept long inputs (0.5.0)."""
+        found = (gate.point.long_input_warning() for gate in self.gates.values())
+        return tuple(warning for warning in found if warning is not None)
 
     def _reviewer_warnings(self) -> tuple[str, ...]:
         """Avertissements de ``verify`` pour chaque relecteur en approbation automatique."""

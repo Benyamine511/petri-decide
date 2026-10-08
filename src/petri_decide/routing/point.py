@@ -13,6 +13,13 @@ from .conformal import ConformalCalibration
 from .labels import LabelSpec
 
 FALLBACK = "fallback"
+
+DEFAULT_MAX_CHARS = 20_000
+"""Default ``max_chars`` of a point (abuse guard)."""
+GLINER_MAX_CHARS = 2_000
+"""Default ``max_chars`` of a GLiNER point loaded from a configuration (0.5.0), and the
+value above which ``verify`` warns: the model reads the whole text, so a long input is
+slow (13.6 s measured at ~2,500 tokens) and can change the decision."""
 """Valeur ``expect`` d'un exemple qui doit partir au repli."""
 
 
@@ -70,7 +77,7 @@ class DecisionPoint:
     )
     examples: tuple[Example, ...] = ()
     whitespace_is_corruption: bool = False
-    max_chars: int = 20_000
+    max_chars: int = DEFAULT_MAX_CHARS
     conformal: ConformalCalibration | None = None
     temperature: float = 1.0
     """Opt-in (0.5.0): ``T`` applied to the router probabilities, see :mod:`.adjust`."""
@@ -99,6 +106,17 @@ class DecisionPoint:
         if own is not None:
             return own
         return self.tau if point_tau is None else point_tau
+
+    def long_input_warning(self) -> str | None:
+        """Warning when a GLiNER point accepts inputs longer than :data:`GLINER_MAX_CHARS`."""
+        kind = self.router.get("type")
+        if kind not in ("gliner", "gliner-onnx") or self.max_chars <= GLINER_MAX_CHARS:
+            return None
+        return (
+            f"point {self.name!r}: max_chars {self.max_chars} on a {kind} router; the model "
+            f"reads the whole text (slow and less accurate on long inputs): keep it at "
+            f"{GLINER_MAX_CHARS} or less, and extract the request from long documents first"
+        )
 
     def site(self) -> DecisionSite:
         """Vue utilisée par le moteur et la preuve."""

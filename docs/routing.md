@@ -303,11 +303,14 @@ description, puis le texte (mis en minuscules). Conséquences :
 ### Longueur des textes : baissez `max_chars`
 
 Le modèle juge **le texte entier**. Une demande courte noyée dans 100 mots hors sujet
-(~300 jetons) a changé de décision ; à ~2 500 jetons, un message a coûté 13,6 s. Le
-défaut `max_chars: 20000` est un garde-fou contre les abus, pas un réglage : pour des
-demandes courtes, fixez une valeur basse (de l'ordre de 1 000 caractères) ; un texte plus
-long devient une entrée malformée (transition `error`, à envoyer en revue) ; pour des
-e-mails ou des documents, extrayez d'abord la demande.
+(~300 jetons) a changé de décision ; à ~2 500 jetons, un message a coûté 13,6 s.
+Since 0.5.0 a `gliner` or `gliner-onnx` point loaded from a configuration defaults to
+`max_chars: 2000` (20000 before, still the default of the other routers), and `verify`
+(hence `doctor`) warns when a GLiNER point accepts more than 2000 characters. For short
+requests, a lower value (around 1,000 characters) is better; a longer text becomes a
+malformed input (transition `error`, to send to review); for e-mails or documents,
+extract the request first. To keep the 0.4 limit, write `max_chars: 20000` on the point
+(the warning stays).
 
 ### INT8 : à éviter avec l'export multilingue
 

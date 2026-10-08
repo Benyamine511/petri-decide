@@ -11,6 +11,10 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   few-shot example texts (GUIDE point 12). gliner2 refused them at the first request, so
   every decision went to the fallback with `router_error`; the ONNX router sent them
   verbatim into the prompt.
+- GLiNER points loaded from a configuration default to `max_chars: 2000` (20000 before)
+  and `verify` / `doctor` warn when a GLiNER point accepts more (GUIDE point 7): the
+  model reads the whole text, which is slow (13.6 s measured at ~2,500 tokens) and less
+  accurate. Restore with `max_chars: 20000`. Other routers keep 20000.
 
 ### Added
 

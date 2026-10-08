@@ -30,7 +30,14 @@ from ..routing.conformal import ConformalCalibration
 from ..routing.gliner import check_prompt_text
 from ..routing.labels import LabelSpec
 from ..routing.plugins import parse_detector_spec
-from ..routing.point import FALLBACK, Constraint, DecisionPoint, Example
+from ..routing.point import (
+    DEFAULT_MAX_CHARS,
+    FALLBACK,
+    GLINER_MAX_CHARS,
+    Constraint,
+    DecisionPoint,
+    Example,
+)
 
 # Identifiant : lettre (y compris accentuée) ou « _ », puis lettres, chiffres, « _ » ou « - ».
 _NAME = re.compile(r"^[^\W\d][\w-]*$")
@@ -412,7 +419,7 @@ def _parse_point(
             entry.get("whitespace_is_corruption", False),
             f"{where}.whitespace_is_corruption",
         ),
-        max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
+        max_chars=_int(entry.get("max_chars", _default_max_chars(router)), f"{where}.max_chars", 1),
         conformal=conformal,
         temperature=_temperature(entry, where),
         bias=MappingProxyType(_load_bias(entry, where, name, labels, base_dir)),
@@ -423,6 +430,11 @@ def _parse_point(
 
 
 _GLINER_ROUTERS = ("gliner", "gliner-onnx")
+
+
+def _default_max_chars(router: Mapping[str, Any]) -> int:
+    """2,000 characters for a GLiNER point (0.5.0), 20,000 otherwise."""
+    return GLINER_MAX_CHARS if router.get("type") in _GLINER_ROUTERS else DEFAULT_MAX_CHARS
 
 
 def _check_gliner_prompt(point: DecisionPoint, where: str) -> None:

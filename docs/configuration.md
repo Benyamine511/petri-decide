@@ -66,7 +66,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` ou `python` + paramètres |
 | `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify` ; few-shot GLiNER seulement avec `router.few_shot: true` |
 | `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
-| `max_chars` | `20000` | au-delà, l'entrée est malformée |
+| `max_chars` | `20000` (`2000` for a `gliner` / `gliner-onnx` point, 0.5.0) | au-delà, l'entrée est malformée ; `verify` warns when a GLiNER point accepts more than 2000 |
 | `temperature` | `1.0` | 0.5.0, opt-in: `T` in ]0, 100] applied to the router probabilities (`< 1` sharpens); see [Calibration](calibration.md#optional-per-label-bias-and-temperature-050) |
 | `bias` | none | 0.5.0, opt-in: per-label offsets, inline `{label: number}` (every label) or a file written by `petri-decide fit-bias` |
 
