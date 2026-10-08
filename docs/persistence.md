@@ -76,8 +76,8 @@ sans rien réexécuter) : supprimez-les régulièrement.
 ```python
 from datetime import timedelta
 
-store.purge(timedelta(days=30))            # runs terminés, sauvegardés il y a plus de 30 jours
-store.purge(0, finished_only=False)        # tout, y compris les runs interrompus
+store.purge(timedelta(days=30))  # runs terminés, sauvegardés il y a plus de 30 jours
+store.purge(0, finished_only=False)  # tout, y compris les runs interrompus
 ```
 
 ```bash
@@ -88,7 +88,7 @@ Ou, sans cron, laissez l'orchestrateur purger lui-même (option `retention`, dé
 défaut) :
 
 ```python
-Orchestrator(cfg, checkpoints=store, retention="30d")   # ou 3600 (secondes), timedelta(...)
+Orchestrator(cfg, checkpoints=store, retention="30d")  # ou 3600 (secondes), timedelta(...)
 ```
 
 ```bash
