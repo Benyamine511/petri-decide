@@ -304,3 +304,25 @@ def test_every_cli_option_is_in_the_cli_table():
             if options and not any(o in row for o in options for row in rows):
                 missing.append(f"{name} {options[0]}")
     assert not missing, f"options absentes du tableau de docs/cli.md : {missing}"
+
+
+def test_every_configuration_key_is_in_the_reference():
+    from petri_decide.config import loader
+    from petri_decide.execution import factory as executors
+    from petri_decide.routing import factory as routers
+    from petri_decide.routing import plugins
+
+    text = (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8")
+    keys = (
+        loader._TOP_KEYS
+        | loader._NET_KEYS
+        | loader._TRANSITION_KEYS
+        | loader._POINT_KEYS
+        | loader._LABEL_KEYS
+        | {"when", "forbid", "redirect", "text", "expect"}
+        | plugins.DETECTOR_KEYS
+        | set().union(*routers._ALLOWED.values())
+        | set().union(*executors._ALLOWED.values())
+    )
+    missing = sorted(key for key in keys if f"`{key}`" not in text)
+    assert not missing, f"clés de configuration absentes de docs/configuration.md : {missing}"

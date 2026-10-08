@@ -70,7 +70,33 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 
 Chaque route doit consommer exactement 1 jeton de la source. Une route appartient à un
 seul point. Les caractères `(` et `)` sont interdits dans les noms et descriptions de
-labels (réservés par GLiNER2).
+labels (réservés par GLiNER2). Pour un routeur GLiNER, `instruction` et `max_chars` ont
+un effet mesuré sur la qualité et la latence : voir
+[Régler un routeur GLiNER](routing.md#régler-un-routeur-gliner--ce-quil-faut-savoir).
+
+### Label (`labels.<nom>`)
+
+| Clé | Défaut | Description |
+|---|---|---|
+| `transition` | — | route tirée quand ce label est choisi (obligatoire, transition existante) |
+| `description` | `""` | texte lu par les routeurs GLiNER (voir le [Guide de calibration](calibration.md)) |
+| `keywords` | `[]` | mots-clés du routeur `keyword` : préfixes de mots, insensibles à la casse |
+| `tau` | `tau` du point | seuil propre à ce label, dans [0, 1] |
+
+### Contrainte (`constraints[i]`)
+
+| Clé | Description |
+|---|---|
+| `when` | drapeau qui active la contrainte : un nom de la liste `detectors` du point (obligatoire) |
+| `forbid` | liste non vide de labels du point, interdits quand le drapeau est levé |
+| `redirect` | label qui reçoit la probabilité des labels interdits (facultatif ; ne peut viser aucun label interdit par une contrainte du point) |
+
+### Exemple de contrôle (`examples[i]`)
+
+| Clé | Description |
+|---|---|
+| `text` | texte de la demande |
+| `expect` | label attendu, ou `fallback` si la demande doit partir au repli |
 
 ### Routeurs
 
