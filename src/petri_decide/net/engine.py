@@ -129,12 +129,29 @@ def certain_store_conflicts(net: Net) -> list[str]:
     """
     if not net.parallel:
         return []
+    members = sorted(_exclusive_store_writers(net).values(), key=lambda t: t.order)
+    feeders: list[tuple[str | None, Mapping[str, int]]] = [(None, net.initial)]
+    feeders += [(t.name, t.post) for t in net.transitions.values()]
+    found: list[str] = []
+    for i, a in enumerate(members):
+        for b in members[i + 1 :]:
+            if a.store != b.store or not set(a.pre).isdisjoint(b.pre):
+                continue
+            needs = {**a.pre, **b.pre}
+            feeder = next((f for f in feeders if has_tokens(f[1], needs)), None)
+            if feeder is not None:
+                found.append(_store_conflict_message(a, b, feeder[0]))
+    return found
+
+
+def _exclusive_store_writers(net: Net) -> dict[str, Transition]:
+    """Executors with a ``store`` whose input places no other transition can consume."""
     choosers: dict[str, set[str]] = {}
     for t in net.transitions.values():
         if t.kind in SELECTABLE or t.kind is Kind.ROUTE:
             for place in t.pre:
                 choosers.setdefault(place, set()).add(t.name)
-    exclusive = {
+    return {
         t.name: t
         for t in net.selectable
         if t.kind is Kind.EXECUTE
@@ -142,27 +159,13 @@ def certain_store_conflicts(net: Net) -> list[str]:
         and t.pre
         and all(choosers.get(p) == {t.name} for p in t.pre)
     }
-    feeders: list[tuple[str | None, Mapping[str, int]]] = [(None, net.initial)]
-    feeders += [(t.name, t.post) for t in net.transitions.values()]
-    found: list[str] = []
-    seen: set[tuple[str, str]] = set()
-    members = sorted(exclusive.values(), key=lambda t: t.order)
-    for i, a in enumerate(members):
-        for b in members[i + 1 :]:
-            if a.store != b.store or (a.name, b.name) in seen:
-                continue
-            if not set(a.pre).isdisjoint(b.pre):
-                continue
-            needs = {**a.pre, **b.pre}
-            for feeder, produced in feeders:
-                if has_tokens(produced, needs):
-                    seen.add((a.name, b.name))
-                    when = "dès le départ" if feeder is None else f"dès que {feeder} est tirée"
-                    found.append(
-                        f"{a.name} et {b.name} écrivent la même clé store {a.store!r} et "
-                        f"seront exécutées dans le même lot parallèle {when} : la valeur "
-                        "gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes "
-                        "(ou net.parallel: false)"
-                    )
-                    break
-    return found
+
+
+def _store_conflict_message(a: Transition, b: Transition, feeder: str | None) -> str:
+    when = "dès le départ" if feeder is None else f"dès que {feeder} est tirée"
+    return (
+        f"{a.name} et {b.name} écrivent la même clé store {a.store!r} et "
+        f"seront exécutées dans le même lot parallèle {when} : la valeur "
+        "gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes "
+        "(ou net.parallel: false)"
+    )
