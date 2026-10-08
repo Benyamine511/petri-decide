@@ -1,4 +1,17 @@
-# Migrer de 0.3.0 vers 0.4.0
+# Migrer vers 0.4
+
+Deux étapes : de 0.4.0 à 0.4.1 (correctifs), puis, si vous venez de 0.3.0, de 0.3.0 à 0.4.0.
+
+## De 0.4.0 à 0.4.1
+
+0.4.1 corrige quatre défauts trouvés par un benchmark réel. API Python conservée ; un
+seul changement demande une action :
+
+| Changement | Que faire |
+|---|---|
+| La calibration (`calibrate`, `--conformal`, `--eval`, `calibrate_conformal`, `sweep_tau`, `evaluate_gate`) mesure le **routeur seul** : détecteurs et contraintes ne sont plus appliqués aux exemples étiquetés | **recalibrer** : relancez `petri-decide calibrate … --conformal` (et le balayage de `tau`) sur un point qui a des `constraints` ; les seuils changent (un fichier calibré en 0.4.0 pouvait avoir `qhat = 1`, donc tout au repli). Sans contrainte, les résultats sont identiques |
+
+## De 0.3.0 à 0.4.0
 
 0.4.0 regroupe les corrections de 0.3.1 (jamais publiée) et la phase « facilité
 d'usage ». L'API Python publique est conservée : aucun nom n'a été retiré, les anciens

@@ -150,16 +150,26 @@ class DecisionGate:
             for label in constraint.forbid
         )
 
-    def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
-        """Probabilités après contrat et contraintes, et drapeaux levés.
+    def raw_probabilities(self, text: str) -> dict[str, float]:
+        """Probabilités du **routeur seul**, contrat vérifié, sans détecteur ni contrainte.
 
-        C'est aussi ce que la calibration utilise : on calibre exactement ce que la
-        porte voit en production.
+        C'est ce que la calibration mesure (:mod:`petri_decide.routing.calibration`) : la
+        garantie conforme porte sur le routeur (« le label vrai est dans l'ensemble
+        prédit ») ; les contraintes sont une règle déterministe appliquée ensuite, en
+        production, par :meth:`decide`. Calibrer après contraintes donnait une probabilité
+        nulle au label vrai des exemples signalés, donc un seuil faussé (0.4.0).
         """
-        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
         with self._lock:
             raw = self.router.probabilities(text, self.point.labels, self.point.instruction)
-        return self._constrained(self._checked(raw), flags), flags
+        return self._checked(raw)
+
+    def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
+        """Probabilités après contrat **et contraintes**, et drapeaux levés (production).
+
+        Ce n'est pas ce que la calibration utilise : voir :meth:`raw_probabilities`.
+        """
+        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
+        return self._constrained(self.raw_probabilities(text), flags), flags
 
     def _constrained(self, checked: Mapping[str, float], flags: Sequence[str]) -> dict[str, float]:
         """Applique toutes les contraintes actives **ensemble** (indépendamment de leur ordre).

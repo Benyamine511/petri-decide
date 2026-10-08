@@ -72,6 +72,26 @@ tau recommandé : 0.35 (routage auto 100.0%, exactitude 93.3% ≥ 90%)
 - `tau` ne corrige pas une confusion : il échange de la couverture contre de
   l'exactitude. Si l'exactitude plafonne, retravaillez les descriptions ou les labels.
 
+### Ce que mesure la calibration : le routeur seul
+
+`calibrate` (balayage de `tau` comme `--conformal`, et `--eval`) mesure les
+probabilités **brutes du routeur** : les détecteurs (`pii`…) ne sont pas exécutés et les
+contraintes (`forbid`, `redirect`) ne sont pas appliquées. C'est le sens statistique
+correct : la garantie conforme dit « le label vrai est dans l'ensemble prédit avec une
+probabilité ≥ 1 − α », elle porte sur le routeur. Les contraintes sont une règle
+déterministe appliquée **ensuite**, à chaque décision en production : un texte signalé
+dont la route est interdite part au repli (raison `all_forbidden` si toutes ses routes
+le sont) ou au `redirect`, quel que soit le seuil.
+
+En 0.4.0, la calibration appliquait les contraintes : le label vrai d'un exemple signalé
+recevait une probabilité nulle (score de non-conformité 1). Dès que plus d'`alpha` des
+exemples étaient signalés, le seuil devenait nul (`qhat = 1`, tous les labels
+sous-calibrés, tout au repli) ; le balayage de `tau` comptait ces exemples comme des
+replis ou des erreurs. Gardez donc dans vos jeux étiquetés les demandes qui contiennent
+des données personnelles, avec leur vraie intention : elles comptent pour le routeur.
+**Recalibrez** toute calibration produite par 0.4.0 sur un point qui a des contraintes
+(voir [Migration](migration-0.4.md#de-040-à-041)).
+
 ## 4. Contrôler sur le jeu séparé
 
 ```bash

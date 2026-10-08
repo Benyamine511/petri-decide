@@ -100,6 +100,10 @@ Les labels interdits par une contrainte active sont retirés de l'ensemble préd
 présence d'un label sous-calibré est vérifiée **avant** ce retrait : un label sous-calibré
 est toujours inclus, il envoie donc au repli même quand il est interdit pour ce texte.
 
+La calibration mesure le **routeur seul** (probabilités brutes, sans détecteur ni
+contrainte) : la garantie porte sur le routeur, et les contraintes restent appliquées à
+chaque décision. Voir [Guide de calibration](calibration.md#ce-que-mesure-la-calibration--le-routeur-seul).
+
 ```bash
 petri-decide calibrate workflow.yaml calibration.jsonl --conformal --alpha 0.05 \
     --mode mondrian --out tri.json --eval evaluation.jsonl

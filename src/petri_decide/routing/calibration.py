@@ -6,6 +6,18 @@ Format des exemples (JSON Lines) : une ligne ``{"text": "...", "label": "..."}``
   (*couverture*), l'exactitude sur cette part et le taux de repli ;
 * :func:`calibrate_conformal` produit une :class:`ConformalCalibration` avec garantie
   de couverture, à évaluer ensuite sur un jeu séparé avec :func:`evaluate_gate`.
+
+**Ce qui est mesuré : le routeur seul.** Ces trois fonctions utilisent les probabilités
+brutes du routeur (:meth:`DecisionGate.raw_probabilities` : contrat vérifié, **sans
+détecteur ni contrainte**). La garantie conforme porte sur le routeur : « le label vrai
+est dans l'ensemble prédit avec une probabilité ≥ 1 - alpha ». Les contraintes sont une
+règle déterministe appliquée **après**, en production : un texte signalé dont la route
+est interdite part au repli (ou au ``redirect``) quel que soit le seuil. Les appliquer
+pendant la calibration (0.4.0) donnait une probabilité nulle au label vrai des exemples
+signalés, donc un score de non-conformité de 1 : dès que plus d'``alpha`` des exemples
+étaient signalés, le seuil devenait nul (``qhat = 1``, tous les labels sous-calibrés,
+tout au repli), et le balayage de ``tau`` comptait ces exemples comme des erreurs ou des
+replis. Les détecteurs ne sont pas exécutés pendant la calibration.
 """
 
 from __future__ import annotations
@@ -107,8 +119,8 @@ def _scored(
             raise ValueError(f"label inconnu pour le point {gate.point.name!r} : {sample.label!r}")
         if gate.problem(sample.text) is not None:
             continue  # une entrée malformée ne sera jamais routée : hors calibration
-        probabilities, _ = gate.score(sample.text)
-        scored.append((probabilities, sample.label))
+        # Routeur seul : ni détecteur ni contrainte (voir la docstring du module).
+        scored.append((gate.raw_probabilities(sample.text), sample.label))
     if not scored:
         raise ValueError("aucun exemple exploitable")
     return scored
@@ -117,9 +129,11 @@ def _scored(
 def sweep_tau(
     gate: DecisionGate, samples: Iterable[LabeledSample], taus: Sequence[float] = DEFAULT_TAUS
 ) -> list[TauRow]:
-    """Couverture, exactitude et taux de repli pour chaque ``tau``.
+    """Couverture, exactitude et taux de repli pour chaque ``tau``, routeur seul.
 
-    Les labels qui ont leur propre ``tau`` gardent ce seuil pendant le balayage.
+    Les labels qui ont leur propre ``tau`` gardent ce seuil pendant le balayage. Les
+    contraintes ne sont pas appliquées (voir la docstring du module) : en production, les
+    textes signalés dont la route est interdite iront en plus au repli.
     """
     scored = _scored(gate, samples)
     rows: list[TauRow] = []
@@ -171,7 +185,11 @@ def calibrate_conformal(
     alpha: float = 0.1,
     mode: Mode = "mondrian",
 ) -> ConformalCalibration:
-    """Calibre les seuils conformes d'un point à partir de ses propres probabilités."""
+    """Calibre les seuils conformes d'un point sur les probabilités **brutes** de son routeur.
+
+    Détecteurs et contraintes ne sont pas appliqués : la garantie de couverture porte
+    sur le routeur, les contraintes restent appliquées à chaque décision en production.
+    """
     return fit_conformal(
         _scored(gate, samples),
         gate.point.label_names,
@@ -184,5 +202,9 @@ def calibrate_conformal(
 def evaluate_gate(
     gate: DecisionGate, calibration: ConformalCalibration, samples: Iterable[LabeledSample]
 ) -> ConformalReport:
-    """Évalue une calibration sur un jeu **séparé** de celui qui a servi à la calibrer."""
+    """Évalue une calibration sur un jeu **séparé** de celui qui a servi à la calibrer.
+
+    Comme la calibration, mesure le routeur seul (sans contrainte) : la couverture
+    obtenue est celle que garantit la méthode conforme.
+    """
     return evaluate_conformal(calibration, _scored(gate, samples))
