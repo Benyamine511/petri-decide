@@ -1,6 +1,6 @@
 """Persistance : checkpoints de runs et reprise après crash."""
 
-from .codec import decode, encode
+from .codec import decode, encode, model_registry
 from .store import (
     CheckpointStore,
     FileCheckpointStore,
@@ -17,4 +17,5 @@ __all__ = [
     "check_run_id",
     "decode",
     "encode",
+    "model_registry",
 ]

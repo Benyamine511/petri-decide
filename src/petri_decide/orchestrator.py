@@ -58,7 +58,7 @@ from .execution.task import Outcome, Task
 from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
 from .net.engine import consume, next_step, produce
 from .net.model import DecisionSite, Kind, Marking, Transition
-from .persistence.codec import decode, encode
+from .persistence.codec import decode, encode, model_registry, to_json
 from .persistence.store import CheckpointStore, SupportsClaims, check_run_id, locked_message
 from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
@@ -110,7 +110,7 @@ class Result:
 
         def safe(value: Any) -> Any:
             try:
-                return encode(value)
+                return to_json(value)
             except CheckpointError:
                 return repr(value)
 
@@ -187,6 +187,9 @@ class Orchestrator:
             (chaînage SHA-256 simple). La clé n'est jamais journalisée.
         audit_key_env: variable lue pour la clé d'audit (``PETRI_AUDIT_KEY`` ; ``None`` : aucune).
         checkpoints: stockage de checkpoints pour la reprise après crash.
+        checkpoint_models: classes Pydantic supplémentaires que la reprise peut restaurer
+            depuis un checkpoint. Les classes ``output_model`` / ``output_type`` des
+            exécutants sont autorisées d'office ; un checkpoint n'importe jamais de code.
         require_verified: refuse de démarrer si la preuve formelle échoue (défaut).
         max_workers: parallélisme maximal d'un lot d'exécutants indépendants.
     """
@@ -202,6 +205,7 @@ class Orchestrator:
         hooks: Mapping[str, Hook] | None = None,
         audit: AuditSink | Sequence[AuditSink] = (),
         checkpoints: CheckpointStore | None = None,
+        checkpoint_models: Iterable[type] = (),
         audit_key: str | Secret | None = None,
         audit_key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
         require_verified: bool = True,
@@ -223,6 +227,16 @@ class Orchestrator:
 
         self.gates = self._build_gates(router, detectors)
         self.executors = self._build_executors(executors)
+        self._models = model_registry(
+            [
+                *(
+                    getattr(e, attr, None)
+                    for e in self.executors.values()
+                    for attr in ("output_model", "output_type")
+                ),
+                *checkpoint_models,
+            ]
+        )
         self.humans = self._build_humans(human)
         self.hooks = self._build_hooks(hooks)
 
@@ -730,9 +744,9 @@ class Orchestrator:
                 "run_id": state.run_id,
                 "marking": dict(state.marking),
                 "text": task.text,
-                "data": encode(task.data),
-                "output": encode(task.output),
-                "outputs": encode(task.outputs),
+                "data": encode(task.data, models=self._models),
+                "output": encode(task.output, models=self._models),
+                "outputs": encode(task.outputs, models=self._models),
                 "errors": list(task.errors),
                 "path": list(state.path),
                 "decisions": [d.to_dict() for d in state.decisions],
@@ -792,9 +806,9 @@ class Orchestrator:
             task = Task(
                 run_id=str(saved["run_id"]),
                 text=str(saved["text"]),
-                data=dict(decode(saved["data"])),
-                output=decode(saved["output"]),
-                outputs=dict(decode(saved["outputs"])),
+                data=dict(decode(saved["data"], models=self._models)),
+                output=decode(saved["output"], models=self._models),
+                outputs=dict(decode(saved["outputs"], models=self._models)),
                 errors=[str(e) for e in saved["errors"]],
             )
             return _RunState(

@@ -32,9 +32,17 @@ En ligne de commande : `petri-decide run ... --checkpoints DOSSIER`, puis
   avoir un **saut de numéros** juste avant `run_resumed`, jamais de doublon. Le tout
   premier checkpoint est écrit avant `run_started` : si cette sauvegarde échoue, rien
   n'est émis et le même `run_id` peut être relancé.
-- Les sorties doivent être sérialisables en JSON ou être des `BaseModel` Pydantic
-  (restaurés à l'identique si leur classe est importable). Sinon, l'erreur arrive **à la
-  sauvegarde**, pas à la reprise.
+- Les sorties et `data` doivent être des valeurs JSON, des `tuple`, `set`/`frozenset`,
+  des dictionnaires (clés quelconques : `{1: "a"}` revient `{1: "a"}`) ou des
+  `BaseModel` Pydantic. Le codage est **réversible** : la reprise retrouve exactement
+  les mêmes types. Sinon, l'erreur arrive **à la sauvegarde**, pas à la reprise.
+- **Un checkpoint n'importe jamais de code.** Un modèle Pydantic n'est restauré que si
+  sa classe est autorisée : celles des `output_model` / `output_type` des exécutants le
+  sont d'office (ainsi que celles déjà sauvegardées par le même processus) ; pour une
+  autre classe (par exemple un modèle placé dans `data` par votre code), passez-la à
+  `Orchestrator(..., checkpoint_models=[MaClasse])`. Sinon, `resume` lève
+  `CheckpointError` avec ce conseil, au lieu d'importer le module désigné par le
+  fichier. Les checkpoints 0.3.0 restent lisibles (mêmes règles pour leurs modèles).
 
 ## Une seule exécution à la fois par `run_id`
 

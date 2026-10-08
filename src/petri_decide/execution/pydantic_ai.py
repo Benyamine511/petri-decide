@@ -108,6 +108,7 @@ class PydanticAIExecutor:
             # Modèle de référence de l'agent ; chaque appel le remplace par un modèle
             # construit avec la clé lue à ce moment-là (voir _call).
             model = self._build_model(self._openai.AsyncOpenAI(base_url=base_url, api_key="-"))
+        self.output_type = output_type
         self._agent = pydantic_ai.Agent(
             model,
             output_type=output_type,

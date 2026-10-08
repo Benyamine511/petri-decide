@@ -92,6 +92,16 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   avec un message qui renvoie vers `store`), les ensembles des `frozenset`, et les autres
   objets (modèles Pydantic…) des copies propres à la vue. Coût : une copie de `data` et
   des sorties par exécution.
+- **Checkpoints réversibles et sans import de code (P2, P3).** Le codage perdait des
+  types (`{1: "a"}` revenait `{"1": "a"}`, un tuple revenait liste, un ensemble était
+  refusé), et un checkpoint pouvait faire importer **n'importe quel module** désigné par
+  le fichier (`{"__pydantic__": "module:Classe"}`), donc exécuter du code à la reprise.
+  Le codage est désormais typé et réversible (`{"__petri__": "tuple" | "set" |
+  "frozenset" | "dict" | "model", ...}`, un dictionnaire ordinaire reste un objet JSON),
+  et un modèle n'est restauré que depuis une liste blanche : classes `output_model` /
+  `output_type` des exécutants, classes de `Orchestrator(checkpoint_models=[...])`,
+  classes sauvegardées par le processus. Classe inconnue : `CheckpointError` clair, sans
+  import. Les checkpoints 0.3.0 restent lisibles.
 
 ### Changements visibles
 
@@ -147,6 +157,16 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `task.outputs` échoue désormais (`TypeError`, donc `on_failure`) au lieu de modifier
   silencieusement l'état ; `copy.deepcopy(valeur)`, `dict(valeur)` ou `list(valeur)`
   donnent une copie modifiable. Un modèle Pydantic lu dans la vue est une copie.
+- Checkpoints : nouveau paramètre `Orchestrator(checkpoint_models=[...])`, nouvelle
+  fonction `persistence.model_registry`, paramètre `models=` de `persistence.encode` /
+  `decode`. `decode` **sans registre refuse les modèles** et une classe inconnue lève
+  `CheckpointError` (avant : import du module, ou `dict` si introuvable). Conséquence :
+  reprendre **dans un nouveau processus** un run dont `data` contient un modèle Pydantic
+  qui n'est la sortie déclarée d'aucun exécutant demande `checkpoint_models=[Classe]`
+  (message d'erreur explicite). Les nouveaux checkpoints marquent tuples, ensembles et
+  dictionnaires à clés non textuelles (`__petri__`) : un lecteur 0.3.0 ne les relit pas
+  correctement. `Result.to_dict()` garde sa forme 0.3.0 (les ensembles y deviennent des
+  listes triées au lieu de leur `repr`).
 
 ## 0.3.0
 

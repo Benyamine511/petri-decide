@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 from helpers import TEMPLATE, load_yaml
 from petri_decide import CheckpointError, FileCheckpointStore, MemoryCheckpointStore, Orchestrator
-from petri_decide.persistence import decode, encode
+from petri_decide.persistence import decode, encode, model_registry
 
 COMPLEX = "Compare les offres A et B et recommande la meilleure."
 
@@ -30,15 +30,19 @@ def crashing_llm(task):
 
 
 def test_codec_roundtrip():
+    # 0.3.1 : le tuple est restauré (était une liste) ; le modèle n'est restauré que
+    # s'il est dans le registre ; une classe inconnue est refusée (était un dict).
     value = {"m": Model(x=1), "l": [1, (2, 3)], "s": "a"}
-    assert decode(json.loads(json.dumps(encode(value)))) == {
+    models = model_registry([Model])
+    assert decode(json.loads(json.dumps(encode(value))), models=models) == {
         "m": Model(x=1),
-        "l": [1, [2, 3]],
+        "l": [1, (2, 3)],
         "s": "a",
     }
     with pytest.raises(CheckpointError):
         encode(object())
-    assert decode({"__pydantic__": "module_absent:Classe", "data": {"x": 1}}) == {"x": 1}
+    with pytest.raises(CheckpointError, match="non autorisé"):
+        decode({"__pydantic__": "module_absent:Classe", "data": {"x": 1}})
 
 
 def test_file_store(tmp_path):
