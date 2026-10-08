@@ -35,7 +35,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 |---|---|
 | `pre`, `post` | jetons consommés / produits (`{place: poids}`, poids ≥ 1) ; `pre` non vide |
 | `priority` | entier, plus grand = choisi d'abord (défaut 0) |
-| `hook` | appelé après le tir : intégré (`normalize_whitespace`), fourni en Python, ou `module:fonction` |
+| `hook` | appelé après le tir : intégré (`normalize_whitespace`), fourni en Python, ou `module:fonction`. S'il lève une exception, le run continue : événement d'audit `hook_failed` (type et empreinte de l'erreur) et message dans `result.errors` |
 | `executor` | nom d'un exécutant → transition `execute` |
 | `max_calls` | appels de modèle autorisés par exécution (défaut 1 ; 0 pour du code pur) |
 | `store` | clé de `task.data` où écrire la sortie |

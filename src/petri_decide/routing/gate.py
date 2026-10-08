@@ -48,6 +48,8 @@ ALL_FORBIDDEN = "all_forbidden"
 """Tous les labels sont interdits par les contraintes actives : repli."""
 FORBIDDEN_LABEL = "forbidden_label"
 """Garde-fou final : la sélection a désigné un label interdit, la décision part au repli."""
+ROUTER_ERROR = "router_error"
+"""Le routeur a levé une exception ou violé son contrat pendant un run : repli."""
 
 _SUM_TOLERANCE = 1e-6
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")

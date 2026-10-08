@@ -3,7 +3,7 @@
 ## Audit sans données brutes
 
 Chaque run produit une suite d'événements : `run_started`, `decision`, `fired`,
-`execution_failed`, `human_review`, `run_resumed`, `run_finished`. Un événement ne
+`execution_failed`, `human_review`, `hook_failed`, `run_resumed`, `run_finished`. Un événement ne
 contient **jamais** le texte d'une demande ni la sortie d'un modèle : seulement des noms,
 des scores, des raisons et des empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit).
 

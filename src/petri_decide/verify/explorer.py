@@ -169,6 +169,12 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
         for t in net.transitions.values()
         if t.kind is Kind.EXECUTE and t.on_failure is None
     ]
+    warnings += [
+        f"point {site.name!r} sans transition error : une entrée malformée (vide, caractères "
+        "de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+        for site in net.sites
+        if site.error is None
+    ]
     ordered_finals = tuple(p for p in places if p in finals)
     return VerificationReport(
         states=len(parent),

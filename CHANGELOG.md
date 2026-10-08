@@ -71,6 +71,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   après coup, rien ne l'arrêtait. Chaque exécution reçoit désormais au plus le budget
   restant du run ; budget épuisé : exécutant non appelé (`BudgetExceeded`, `on_failure`) ;
   dépassement déclaré après coup : `RunError`.
+- **Routeur en panne et hook en échec n'arrêtent plus le run ; `verify` signale les
+  points sans `error` (I5 c).** `verify` répondait `ok` sans avertissement alors qu'une
+  entrée malformée arrêtait le run (`MalformedInput`) ; un routeur hors contrat
+  (`ContractViolation`) ou un hook qui lève faisaient planter le run. Désormais : nouvel
+  avertissement de `verify` ; échec du routeur pendant un run → repli du point (raison
+  `router_error`, `error_type`/`error_hash` dans l'audit) ; exception d'un hook → événement
+  `hook_failed`, message dans `result.errors`, le run continue.
 
 ### Changements visibles
 
@@ -100,6 +107,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   requêtes des tentatives en échec.
 - `task.max_calls` vu par un exécutant peut être inférieur au `max_calls` de la transition
   quand le budget du run (`net.max_calls`) est presque épuisé (réseaux vérifiés : jamais).
+- Un routeur qui lève pendant un run ne propage plus l'exception : décision `router_error`
+  vers le repli (`Orchestrator.decide()` lève toujours). Un hook qui lève ne propage plus
+  l'exception : nouvel événement `hook_failed` (`HOOK_FAILED`). Nouvel avertissement de
+  `verify` pour un point sans transition `error`.
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),

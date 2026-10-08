@@ -7,6 +7,7 @@ import pytest
 from helpers import CLAIMS, CLAIMS_DIR, TEMPLATE, FixedRouter, base_config, cycle_config, load_yaml
 from petri_decide import (
     ConfigError,
+    ContractViolation,
     ExecutionError,
     MalformedInput,
     Orchestrator,
@@ -116,8 +117,14 @@ def test_router_overrides():
     router = FixedRouter(
         {"express": 0.0, "complet": 0.0, "atypique": 1.0, "indemniser": 1.0, "enquete": 0.0}
     )
-    with pytest.raises(Exception):  # labels d'un autre point : contrat violé au premier appel
-        Orchestrator(CLAIMS, router=router).run("x", data={"montant": 1})
+    # Labels d'un autre point : contrat violé au premier appel. Depuis 0.3.1 (I5 c), le run
+    # ne s'arrête plus : la décision part au repli, avec l'erreur tracée.
+    with pytest.raises(ContractViolation):
+        Orchestrator(CLAIMS, router=router).decide("x")
+    violated = Orchestrator(CLAIMS, router=router).run("x", data={"montant": 1})
+    assert violated.decisions[0].reason == "router_error"
+    assert violated.path[0] == "route_atypique"  # repli du point « tri »
+    assert any("ContractViolation" in e for e in violated.errors)
     tri = FixedRouter({"express": 1.0, "complet": 0.0, "atypique": 0.0})
     result = Orchestrator(CLAIMS, router={"tri": tri}).run("n'importe quoi", data={"montant": 1})
     assert result.path[0] == "route_express" and tri.calls == ["n'importe quoi"]

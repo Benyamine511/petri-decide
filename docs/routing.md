@@ -145,3 +145,17 @@ produite après un fan-in (`examples/claims/claims.yaml`) :
 
 Si `field` est absent de `task.data`, l'entrée est malformée (transition `error` du
 point, sinon `MalformedInput`).
+
+## Entrée malformée, routeur en panne
+
+- **Entrée malformée** (vide, caractères de contrôle, trop longue, `field` absent) : la
+  décision prend la transition `error` du point. Sans `error`, le run s'arrête avec
+  `MalformedInput` ; `verify` le signale par un avertissement (« point … sans transition
+  error »). Déclarez `error` pour que tout run se termine dans un état final.
+- **Routeur en panne ou hors contrat** pendant un run (exception, probabilités hors
+  `[0, 1]`, somme > 1, labels manquants : `ContractViolation`) : le run ne s'arrête plus.
+  La décision part au **repli** du point (`fallback`, raison `router_error`) : la demande
+  n'y est pour rien, elle est confiée à la voie prudente (souvent un humain) plutôt que
+  rejetée. L'événement `decision` porte `error_type` et `error_hash` (jamais le message),
+  et le message est ajouté à `result.errors`. `Orchestrator.decide()` (et `petri-decide
+  try`) lève toujours l'exception, pour diagnostiquer le routeur.

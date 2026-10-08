@@ -32,6 +32,7 @@ from .audit.events import (
     DECISION,
     EXECUTION_FAILED,
     FIRED,
+    HOOK_FAILED,
     HUMAN_REVIEW,
     RUN_FINISHED,
     RUN_RESUMED,
@@ -45,6 +46,7 @@ from .errors import (
     CheckpointError,
     ConfigError,
     ExecutionError,
+    MalformedInput,
     RunError,
     RunLockedError,
     VerificationError,
@@ -60,7 +62,7 @@ from .persistence.codec import decode, encode
 from .persistence.store import CheckpointStore, SupportsClaims, check_run_id, locked_message
 from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
-from .routing.gate import NOT_ENABLED, Decision, DecisionGate
+from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision, DecisionGate
 from .routing.labels import Router, describe_component
 from .routing.point import FALLBACK
 from .verify.explorer import verify_net
@@ -497,9 +499,20 @@ class Orchestrator:
         gate = self.gates[site.name]
         point = gate.point
         value = state.task.text if point.field is None else state.task.data.get(point.field)
-        decision = gate.decide(value)
-        if self._hasher.keyed:  # empreinte de contenu non attaquable par dictionnaire
-            routed = value if isinstance(value, str) else repr(value)
+        routed = value if isinstance(value, str) else repr(value)
+        failure: Exception | None = None
+        try:
+            decision = gate.decide(value)
+        except MalformedInput:
+            raise  # pas de transition error : signalé par verify
+        except Exception as exc:  # routeur en panne ou hors contrat : repli, tracé
+            failure = exc
+            decision = Decision(
+                point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
+            )
+            state.task.errors.append(f"{point.name}: routeur : {type(exc).__name__}: {exc}")
+        if self._hasher.keyed or failure is not None:
+            # Empreinte HMAC avec une clé (pas d'attaque par dictionnaire).
             decision = replace(decision, content_hash=self._hasher.text(routed))
         transition = self.net.transitions[decision.transition]
         if not self.net.enabled(state.marking, transition):
@@ -516,6 +529,8 @@ class Orchestrator:
             reason=decision.reason,
             flags=decision.flags,
             content_hash=decision.content_hash,
+            error_type=None if failure is None else type(failure).__name__,
+            error_hash=None if failure is None else self._hasher.text(str(failure)),
         )
         state.marking = consume(state.marking, transition.pre)
         self._commit(state, _Execution(transition, transition.name))
@@ -662,7 +677,20 @@ class Orchestrator:
                 f"(dont {outcome.calls} par {representative.name}, au-delà de son budget)"
             )
         if chosen.hook:
-            self.hooks[chosen.hook](task)
+            try:
+                self.hooks[chosen.hook](task)
+            except Exception as exc:  # le run continue ; l'échec est tracé
+                task.errors.append(
+                    f"{chosen.name}: hook {chosen.hook} : {type(exc).__name__}: {exc}"
+                )
+                self._emit(
+                    state,
+                    HOOK_FAILED,
+                    transition=chosen.name,
+                    error_type=type(exc).__name__,
+                    error_hash=self._hasher.text(str(exc)),
+                    extra={"hook": chosen.hook},
+                )
 
     # -- audit, checkpoints, résultat ------------------------------------------------
 

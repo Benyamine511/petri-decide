@@ -21,6 +21,7 @@ FIRED = "fired"
 EXECUTION_FAILED = "execution_failed"
 HUMAN_REVIEW = "human_review"
 RUN_FINISHED = "run_finished"
+HOOK_FAILED = "hook_failed"
 
 
 @dataclass(frozen=True)
