@@ -149,10 +149,14 @@ Python.
 
 - `keyword` : sans dépendance, pour prototyper et tester. Les mots-clés sont des préfixes
   de mots insensibles à la casse (`compar` reconnaît « comparer », « comparaison »).
-- `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement. Les
-  `examples` du point servent de few-shot.
+- `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement
+  (`pip install "petri-decide[gliner]"`, qui installe `gliner2[local]` : PyTorch,
+  `transformers` < 5, `peft`). Les `examples` du point servent de few-shot.
 - `gliner-onnx` : export ONNX, onnxruntime sans PyTorch ; INT8 environ deux fois plus
-  rapide sur CPU mais avec une perte : **recalibrez**.
+  rapide sur CPU mais avec une perte : **recalibrez** (`pip install "petri-decide[onnx]"`).
+
+Une dépendance absente lève une `ConfigError` qui nomme le module manquant et l'extra à
+installer.
 - Votre routeur : tout objet qui a `probabilities(text, labels, instruction)`.
 
 ```python

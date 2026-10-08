@@ -43,10 +43,13 @@ class GlinerRouter:
         threads: int | None = None,
         examples: Sequence[tuple[str, str]] = (),
     ) -> None:
-        if threads:
-            torch: Any = importlib.import_module("torch")
-            torch.set_num_threads(threads)
-        classification: Any = importlib.import_module("gliner2.classification")
+        try:
+            if threads:
+                torch: Any = importlib.import_module("torch")
+                torch.set_num_threads(threads)
+            classification: Any = importlib.import_module("gliner2.classification")
+        except ModuleNotFoundError as exc:
+            raise _missing(exc, "gliner", "gliner2[local] : PyTorch, transformers") from None
         self._schema_cls = classification.ClassificationSchema
         self._classifier = classification.Classifier.from_pretrained(model, device=device).eval()
         self.model = model
@@ -80,6 +83,15 @@ class GlinerRouter:
         return {"type": "gliner", "model": self.model, "device": self.device}
 
 
+def _missing(exc: ModuleNotFoundError, extra: str, content: str) -> ConfigError:
+    """Dépendance optionnelle absente → message qui dit quoi installer."""
+    name = exc.name or str(exc)
+    return ConfigError(
+        f"routeur {'gliner-onnx' if extra == 'onnx' else 'gliner'} : module {name!r} "
+        f'introuvable ; installez l\'extra : pip install "petri-decide[{extra}]" ({content})'
+    )
+
+
 class GlinerOnnxRouter:
     """GLiNER2 exporté en ONNX, sans PyTorch (optimisé CPU).
 
@@ -102,7 +114,10 @@ class GlinerOnnxRouter:
                 f"export GLiNER ONNX incomplet : {runtime_file} introuvable (le runtime "
                 "gliner_onnx.py est fourni avec l'export)"
             )
-        runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
+        try:
+            runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
+        except ModuleNotFoundError as exc:
+            raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
         self._task_cls = runtime.Task
         self._model = runtime.GlinerOnnx(
             str(directory / model_file), str(directory / "tokenizer.json")

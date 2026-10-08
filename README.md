@@ -47,7 +47,7 @@ se *mesurent* (`calibrate`, prédiction conforme), elles ne se prouvent pas.
 ```bash
 pip install petri-decide                      # cœur, aucune dépendance
 pip install "petri-decide[yaml]"              # configurations YAML
-pip install "petri-decide[gliner]"            # GLiNER2 via PyTorch
+pip install "petri-decide[gliner]"            # GLiNER2 local (gliner2[local] : PyTorch, transformers)
 pip install "petri-decide[onnx]"              # GLiNER2 exporté ONNX, CPU sans PyTorch
 pip install "petri-decide[pydantic-ai]"       # exécutants Pydantic AI
 pip install "petri-decide[otel]"              # export OpenTelemetry

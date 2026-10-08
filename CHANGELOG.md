@@ -243,6 +243,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   signé HMAC-SHA256, signatures NON vérifiées (aucune clé fournie) » (code 1 inchangé),
   et « vérifié avec clé » / « vérifié sans clé » dans les autres cas. Nouveaux champs
   `AuditVerification.file_mode` et `key_missing` (aussi dans `--json`).
+- **Extra `[gliner]` complet, dépendances manquantes expliquées (P18).** L'extra
+  installait `gliner2` sans son extra `local` (ni `transformers` ni `peft`) :
+  `GlinerRouter` échouait sur un `ModuleNotFoundError` brut. Il dépend désormais de
+  `gliner2[local]>=2,<3` et de `transformers>=4.38,<5`. Une dépendance absente
+  (`gliner` ou `gliner-onnx`) lève une `ConfigError` qui nomme le module et la commande
+  `pip install "petri-decide[…]"`. `hypothesis` n'est pas ajouté aux dépendances de dev
+  (aucun test ne l'utilise ; un test vérifie cette cohérence).
 
 ### Changements visibles
 
