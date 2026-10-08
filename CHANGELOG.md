@@ -30,6 +30,12 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
   avertissement sous 30 exemples routés. **`--json`** pour `calibrate` (balayage et
   conforme) et `purge`. `--eval` sans `--conformal` est signalé au lieu d'être ignoré.
 
+- **Modèles de sortie enregistrés d'office pour la reprise.** En plus de `output_type`,
+  l'annotation de retour des exécutants (`def analyser(t) -> Analyse`, `Analyse | None`,
+  `list[Analyse]`…, fonctions `type: python` et objets appelables compris) autorise la
+  classe dans les checkpoints : plus besoin de `checkpoint_models` dans ce cas
+  (fonction `persistence.codec.executor_models`).
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance

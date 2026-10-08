@@ -59,7 +59,7 @@ from .execution.task import Outcome, Task
 from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
 from .net.engine import consume, next_step, produce
 from .net.model import DecisionSite, Kind, Marking, Transition
-from .persistence.codec import decode, encode, model_registry, to_json
+from .persistence.codec import decode, encode, executor_models, model_registry, to_json
 from .persistence.store import CheckpointStore, SupportsClaims, check_run_id, locked_message
 from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
@@ -240,13 +240,11 @@ class Orchestrator:
 
         self.gates = self._build_gates(router, detectors)
         self.executors = self._build_executors(executors)
+        # Classes restaurables depuis un checkpoint : sorties déclarées ou annotées des
+        # exécutants (enregistrement automatique), plus checkpoint_models.
         self._models = model_registry(
             [
-                *(
-                    getattr(e, attr, None)
-                    for e in self.executors.values()
-                    for attr in ("output_model", "output_type")
-                ),
+                *(cls for e in self.executors.values() for cls in executor_models(e)),
                 *checkpoint_models,
             ]
         )

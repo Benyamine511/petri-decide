@@ -20,7 +20,9 @@ textes) restent lisibles, avec les mêmes pertes qu'avant pour ces deux derniers
 
 from __future__ import annotations
 
+import inspect
 import json
+import typing
 from collections.abc import Iterable, Mapping, MutableMapping
 from typing import Any
 
@@ -34,6 +36,39 @@ _RESERVED = (_TAG, _LEGACY_MODEL_TAG)
 def model_key(cls: type) -> str:
     """Identifiant ``"module:Classe"`` d'une classe (clé du registre de modèles)."""
     return f"{cls.__module__}:{cls.__qualname__}"
+
+
+def _annotation_classes(annotation: Any, found: list[Any], depth: int = 0) -> None:
+    """Classes contenues dans une annotation (``X | None``, ``list[X]``, ``Annotated``...)."""
+    if depth > 6 or annotation is None:
+        return
+    if isinstance(annotation, type) and not typing.get_args(annotation):
+        found.append(annotation)
+        return
+    for argument in typing.get_args(annotation):
+        _annotation_classes(argument, found, depth + 1)
+
+
+def executor_models(executor: Any) -> list[Any]:
+    """Classes de sortie d'un exécutant, pour la reprise depuis un checkpoint.
+
+    ``output_type`` / ``output_model`` (exécutants LLM), puis l'annotation de retour de la
+    fonction (``PythonExecutor``, fonction ou objet appelable passé à l'orchestrateur) :
+    ``def f(t) -> Analyse``, ``-> Analyse | None``, ``-> list[Analyse]``... Seules les
+    classes Pydantic sont retenues ensuite par :func:`model_registry`.
+    """
+    found: list[Any] = [getattr(executor, name, None) for name in ("output_model", "output_type")]
+    target = getattr(executor, "_function", executor)
+    function = target if inspect.isfunction(target) or inspect.ismethod(target) else None
+    if function is None and callable(target):
+        function = getattr(target, "__call__", None)  # noqa: B004 - objet appelable
+    if function is not None:
+        try:
+            hints = typing.get_type_hints(function)
+        except Exception:  # annotation non résoluble : rien à découvrir
+            hints = {}
+        _annotation_classes(hints.get("return"), found)
+    return found
 
 
 def model_registry(classes: Iterable[Any]) -> dict[str, type]:

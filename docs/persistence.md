@@ -38,8 +38,11 @@ En ligne de commande : `petri-decide run ... --checkpoints DOSSIER`, puis
   `BaseModel` Pydantic. Le codage est **réversible** : la reprise retrouve exactement
   les mêmes types. Sinon, l'erreur arrive **à la sauvegarde**, pas à la reprise.
 - **Un checkpoint n'importe jamais de code.** Un modèle Pydantic n'est restauré que si
-  sa classe est autorisée : celles des `output_model` / `output_type` des exécutants le
-  sont d'office (ainsi que celles déjà sauvegardées par le même processus) ; pour une
+  sa classe est autorisée : sont enregistrées **d'office** les classes `output_type` /
+  `output_model` des exécutants, celles de l'annotation de retour de vos fonctions
+  (`def analyser(t) -> Analyse`, `-> Analyse | None`, `-> list[Analyse]`, y compris
+  `type: python` et les objets appelables) et celles déjà sauvegardées par le même
+  processus ; pour une
   autre classe (par exemple un modèle placé dans `data` par votre code), passez-la à
   `Orchestrator(..., checkpoint_models=[MaClasse])`. Sinon, `resume` lève
   `CheckpointError` avec ce conseil, au lieu d'importer le module désigné par le
