@@ -71,7 +71,9 @@ def test_timeout_is_a_total_deadline(server, mode):
     start = time.perf_counter()
     with pytest.raises(ExecutionError, match=r"délai total dépassé \(1 s\)"):
         executor(_view())
-    assert time.perf_counter() - start < 1.8
+    # Bound below the server's 2.5 s (slow-headers) and well below the drip duration, with
+    # margin for a loaded machine (1.8 s failed 2 times out of ~9 parallel suite runs).
+    assert time.perf_counter() - start < 2.3
 
 
 @pytest.mark.parametrize("mode", ["big", "big-no-length"])
