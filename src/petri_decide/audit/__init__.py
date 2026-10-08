@@ -10,6 +10,7 @@ from .chain import (
 from .events import (
     DECISION,
     EXECUTION_FAILED,
+    EXECUTION_STARTED,
     FIRED,
     HOOK_FAILED,
     HUMAN_REVIEW,
@@ -27,6 +28,7 @@ __all__ = [
     "DECISION",
     "DEFAULT_AUDIT_KEY_ENV",
     "EXECUTION_FAILED",
+    "EXECUTION_STARTED",
     "FIRED",
     "HOOK_FAILED",
     "HUMAN_REVIEW",

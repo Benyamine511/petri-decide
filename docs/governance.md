@@ -2,9 +2,9 @@
 
 ## Audit sans données brutes
 
-Chaque run produit une suite d'événements : `run_started`, `decision`, `fired`,
-`execution_failed`, `human_review`, `hook_failed`, `run_resumed`, `run_finished`. Un événement ne
-contient **jamais** le texte d'une demande ni la sortie d'un modèle : seulement des noms,
+Chaque run produit une suite d'événements : `run_started`, `decision`,
+`execution_started`, `fired`, `execution_failed`, `human_review`, `hook_failed`,
+`run_resumed`, `run_finished`. Un événement ne contient **jamais** le texte d'une demande ni la sortie d'un modèle : seulement des noms,
 des scores, des raisons et des empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit).
 
 | Champ | Contenu |
@@ -102,7 +102,13 @@ Orchestrator(
 ```
 
 L'audit est **fail-closed** : si une destination échoue, le run s'arrête. Aucun
-traitement n'a lieu sans trace.
+traitement n'a lieu sans trace : avant d'appeler un exécutant ou un relecteur,
+l'orchestrateur émet `execution_started` (transition, `extra.kind`, `extra.budget` pour un
+exécutant ou `extra.reviewer` pour une revue) ; si cet événement ne peut pas être écrit,
+l'exécutant n'est **pas** appelé. Un `execution_started` sans `fired` /
+`execution_failed` correspondant signale une exécution interrompue (arrêt brutal, audit
+devenu indisponible) : son effet de bord a pu avoir lieu. Un exécutant non appelé faute
+de budget n'a pas d'`execution_started` (seulement `execution_failed`).
 
 `JsonlAuditSink` est **durable par défaut** : chaque `emit` attend que la ligne soit sur
 le disque (`os.fsync`, et le dossier à la création du fichier). Pour un gros volume où

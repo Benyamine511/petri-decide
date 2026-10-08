@@ -31,6 +31,7 @@ from .audit.chain import DEFAULT_AUDIT_KEY_ENV, AuditHasher, resolve_audit_key
 from .audit.events import (
     DECISION,
     EXECUTION_FAILED,
+    EXECUTION_STARTED,
     FIRED,
     HOOK_FAILED,
     HUMAN_REVIEW,
@@ -222,8 +223,9 @@ class Orchestrator:
         self._checkpoints = checkpoints
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
-        # événements d'un pas (au plus 3 par transition du lot) plus fin et reprise.
-        self._seq_block = 4 * len(self.config.net.transitions) + 4
+        # événements d'un pas (au plus 4 par transition du lot : début, échec ou revue,
+        # tir, échec de hook) plus fin et reprise.
+        self._seq_block = 5 * len(self.config.net.transitions) + 4
 
         self.gates = self._build_gates(router, detectors)
         self.executors = self._build_executors(executors)
@@ -553,6 +555,23 @@ class Orchestrator:
         for representative in batch:
             state.marking = consume(state.marking, representative.pre)
         budgets = self._allocate_calls(state, batch)
+        # « Aucun traitement sans trace » : le début de chaque exécution (exécutant ou
+        # relecteur) est tracé AVANT l'appel ; si l'audit échoue, rien n'est exécuté.
+        for transition, budget in zip(batch, budgets, strict=True):
+            if self._will_call(transition, budget):
+                self._emit(
+                    state,
+                    EXECUTION_STARTED,
+                    transition=transition.name,
+                    extra={
+                        "kind": str(transition.kind),
+                        **(
+                            {"budget": budget}
+                            if transition.kind is Kind.EXECUTE
+                            else {"reviewer": transition.reviewer}
+                        ),
+                    },
+                )
         if len(batch) == 1:
             outcomes = [self._play(state, batch[0], budgets[0])]
         else:  # uniquement des exécutants indépendants : exécution parallèle
@@ -565,6 +584,13 @@ class Orchestrator:
             )
         for outcome in outcomes:
             self._commit(state, outcome)
+
+    @staticmethod
+    def _will_call(transition: Transition, budget: int) -> bool:
+        """Vrai si jouer la transition appelle du code externe (exécutant, relecteur)."""
+        if transition.kind is Kind.APPROVE:
+            return True
+        return transition.kind is Kind.EXECUTE and not (budget == 0 and transition.max_calls > 0)
 
     def _allocate_calls(self, state: _RunState, batch: tuple[Transition, ...]) -> list[int]:
         """Budget d'appels de chaque exécution du lot : ``max_calls`` de la transition,

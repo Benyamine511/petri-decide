@@ -136,6 +136,14 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   nouveau paramètre `max_response_bytes` (défaut 10 Mio, contrôlé sur `Content-Length`
   puis pendant la lecture). Pas de délai global dans l'orchestrateur (un thread ne
   s'interrompt pas proprement) : documenté.
+- **Début d'exécution tracé avant l'appel (P9).** L'exécutant tournait avant toute
+  trace de son tir : si l'audit échouait sur `fired`, l'effet de bord avait eu lieu sans
+  trace (r15), contrairement à « aucun traitement n'a lieu sans trace ». Nouvel
+  événement `execution_started` (constante `EXECUTION_STARTED`), émis dans le thread
+  principal avant chaque appel d'exécutant ou de relecteur (lot parallèle : tous les
+  débuts avant le premier appel) ; s'il ne peut être écrit, rien n'est appelé. Chaînage
+  (I1) et réserve de `seq` (I2, bloc porté à 5 × transitions + 4) inchangés dans leur
+  principe.
 
 ### Changements visibles
 
@@ -214,6 +222,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   serveur lent qui finissait par répondre peut maintenant échouer) ; nouveau paramètre
   `max_response_bytes` (10 Mio) ; `timeout <= 0` ou `max_response_bytes < 1` lèvent
   `ValueError` à la construction.
+- Nouvel événement d'audit `execution_started` avant chaque exécution et chaque revue
+  humaine : un run produit davantage d'événements (les `seq` suivants sont décalés) ;
+  les outils qui comptent les événements doivent en tenir compte.
 
 ## 0.3.0
 
