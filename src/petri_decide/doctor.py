@@ -1,0 +1,309 @@
+"""Diagnostic de l'installation et d'un workflow (``petri-decide doctor``).
+
+Aucun appel réseau ni requête LLM : le diagnostic lit l'environnement (version de
+Python, extras installés, variables de clés **présentes ou non**, jamais leur valeur),
+charge et vérifie le workflow, et contrôle l'accès aux modèles GLiNER (fichiers d'export,
+cache local ; chargement réel seulement avec ``load_models=True``).
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any, Literal
+from urllib.parse import urlparse
+
+from ._version import __version__
+from .audit.chain import DEFAULT_AUDIT_KEY_ENV, MIN_KEY_LENGTH
+from .errors import PetriDecideError
+
+Status = Literal["ok", "info", "warn", "error"]
+
+MIN_PYTHON = (3, 11)
+
+# extra → (modules requis, usage)
+EXTRAS: Mapping[str, tuple[tuple[str, ...], str]] = {
+    "yaml": (("yaml",), "configurations YAML"),
+    "pydantic": (("pydantic",), "sorties typées (output_type)"),
+    "pydantic-ai": (("pydantic_ai", "openai"), "exécutant type: pydantic-ai"),
+    "gliner": (("gliner2", "torch", "transformers"), "routeur type: gliner"),
+    "onnx": (("onnxruntime", "tokenizers", "numpy"), "routeur type: gliner-onnx"),
+    "otel": (("opentelemetry",), "traces OpenTelemetry"),
+}
+_ROUTER_EXTRAS = {"gliner": "gliner", "gliner-onnx": "onnx"}
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+
+
+@dataclass(frozen=True)
+class Check:
+    """Un contrôle : ``status`` vaut ``ok``, ``info``, ``warn`` ou ``error``."""
+
+    name: str
+    status: Status
+    message: str
+
+
+@dataclass
+class DoctorReport:
+    """Résultat de :func:`diagnose` ; ``ok`` est faux dès qu'un contrôle est en erreur."""
+
+    version: str = __version__
+    config: str | None = None
+    checks: list[Check] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not any(c.status == "error" for c in self.checks)
+
+    def count(self, status: Status) -> int:
+        return sum(1 for c in self.checks if c.status == status)
+
+    def add(self, name: str, status: Status, message: str) -> None:
+        self.checks.append(Check(name, status, message))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "version": self.version,
+            "config": self.config,
+            "ok": self.ok,
+            "errors": self.count("error"),
+            "warnings": self.count("warn"),
+            "checks": [asdict(c) for c in self.checks],
+        }
+
+
+def _installed(module: str) -> bool:
+    try:
+        return importlib.util.find_spec(module) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def _missing_modules(extra: str) -> list[str]:
+    return [m for m in EXTRAS[extra][0] if not _installed(m)]
+
+
+def diagnose(config: str | Path | None = None, *, load_models: bool = False) -> DoctorReport:
+    """Diagnostic complet ; ``config`` : chemin d'un workflow à contrôler (facultatif)."""
+    report = DoctorReport(config=None if config is None else str(config))
+    _check_python(report)
+    workflow = DoctorReport()
+    needed = _check_config(workflow, config, load_models) if config is not None else set()
+    _check_extras(report, needed)
+    report.checks += workflow.checks
+    _check_audit_key(report)
+    return report
+
+
+def _check_python(report: DoctorReport) -> None:
+    version = ".".join(map(str, sys.version_info[:3]))
+    required = ".".join(map(str, MIN_PYTHON))
+    if sys.version_info[:2] >= MIN_PYTHON:
+        report.add("python", "ok", f"Python {version} (≥ {required} requis)")
+    else:
+        report.add("python", "error", f"Python {version} : petri-decide demande ≥ {required}")
+
+
+def _check_extras(report: DoctorReport, needed: set[str]) -> None:
+    for extra, (_, usage) in EXTRAS.items():
+        missing = _missing_modules(extra)
+        if not missing:
+            report.add(f"extra {extra}", "ok", f"installé ({usage})")
+            continue
+        hint = f'pip install "petri-decide[{extra}]"'
+        if extra in needed:
+            report.add(
+                f"extra {extra}",
+                "error",
+                f"requis par le workflow ({usage}) mais absent ({', '.join(missing)}) : {hint}",
+            )
+        else:
+            report.add(f"extra {extra}", "info", f"absent, utile pour : {usage} ({hint})")
+
+
+def _check_audit_key(report: DoctorReport) -> None:
+    value = os.environ.get(DEFAULT_AUDIT_KEY_ENV)
+    if not value:
+        report.add(
+            "clé d'audit",
+            "warn",
+            f"{DEFAULT_AUDIT_KEY_ENV} non définie : l'audit est chaîné (SHA-256) mais non "
+            "signé ; en production, définissez une clé aléatoire (voir docs/production.md)",
+        )
+    elif len(value) < MIN_KEY_LENGTH:
+        report.add(
+            "clé d'audit",
+            "error",
+            f"{DEFAULT_AUDIT_KEY_ENV} trop courte : au moins {MIN_KEY_LENGTH} caractères "
+            "aléatoires",
+        )
+    else:
+        report.add("clé d'audit", "ok", f"{DEFAULT_AUDIT_KEY_ENV} définie : audit signé (HMAC)")
+
+
+def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -> set[str]:
+    from .config.loader import load_config
+    from .orchestrator import Orchestrator
+
+    needed: set[str] = set()
+    if str(config).endswith((".yaml", ".yml")) and not _installed("yaml"):
+        needed.add("yaml")
+        report.add("workflow", "error", f"{config} : YAML demande l'extra yaml")
+        return needed
+    try:
+        cfg = load_config(config)
+    except (PetriDecideError, OSError) as exc:
+        report.add("workflow", "error", f"{config} : {exc}")
+        return needed
+    report.add("workflow", "ok", f"{config} chargé")
+
+    for name, spec in sorted(cfg.executors.items()):
+        kind = spec.get("type")
+        if kind == "pydantic-ai":
+            needed.add("pydantic-ai")
+        if spec.get("output_type") or spec.get("output_model"):
+            needed.add("pydantic")
+        if kind in ("openai", "pydantic-ai"):
+            _check_key(report, name, spec)
+    gliner_points = []
+    for point in cfg.points:
+        router_type = point.router.get("type", "keyword")
+        if router_type in _ROUTER_EXTRAS:
+            needed.add(_ROUTER_EXTRAS[router_type])
+            gliner_points.append((point, router_type))
+    if any(_missing_modules(extra) for extra in needed):
+        report.add("orchestrateur", "error", "non construit : extra(s) manquant(s), voir plus haut")
+        return needed
+
+    try:
+        orchestrator = Orchestrator(cfg, require_verified=False)
+    except (PetriDecideError, OSError) as exc:
+        report.add("orchestrateur", "error", str(exc))
+        return needed
+    loaded = all(
+        _check_gliner(report, point, router_type, orchestrator, load_models)
+        for point, router_type in gliner_points
+    )
+    # Les exemples de contrôle appellent les routeurs : seulement si les modèles sont
+    # légers (mots-clés) ou effectivement chargés.
+    smoke = not gliner_points or (load_models and loaded)
+    try:
+        verification = orchestrator.verify(smoke=smoke)
+    except Exception as exc:  # diagnostic : un exemple qui plante est rapporté
+        report.add("vérification", "error", f"{type(exc).__name__}: {exc}")
+        return needed
+    if verification.ok:
+        report.add("vérification", "ok", "preuve formelle réussie")
+    else:
+        kinds = sorted({v.kind for v in verification.violations})
+        report.add(
+            "vérification",
+            "error",
+            f"preuve formelle en échec ({', '.join(kinds)}) : petri-decide verify {config}",
+        )
+    for warning in verification.warnings:
+        report.add("vérification", "warn", warning)
+    if smoke and verification.smoke:
+        failed = [s for s in verification.smoke if not s.ok]
+        status: Status = "ok" if not failed else "warn"
+        report.add(
+            "exemples de contrôle",
+            status,
+            f"{len(verification.smoke) - len(failed)}/{len(verification.smoke)} conformes"
+            + ("" if not failed else " : voir petri-decide verify"),
+        )
+    return needed
+
+
+def _check_key(report: DoctorReport, name: str, spec: Mapping[str, Any]) -> None:
+    where = f"exécutant {name}"
+    env = spec.get("api_key_env")
+    model = str(spec.get("model", ""))
+    if not env and spec.get("type") == "pydantic-ai" and model.startswith("openai:"):
+        env = "OPENAI_API_KEY"
+    if env:
+        if os.environ.get(env):
+            report.add(where, "ok", f"variable {env} présente (valeur non affichée)")
+        else:
+            report.add(
+                where,
+                "error",
+                f"variable {env} absente ou vide : définissez-la (voir .env.example) avant "
+                "run ; aucune requête ne partira sans elle",
+            )
+        return
+    host = urlparse(str(spec.get("base_url") or "http://localhost")).hostname or ""
+    if host in _LOCAL_HOSTS:
+        report.add(where, "ok", f"sans clé (serveur local {host})")
+    elif spec.get("type") == "pydantic-ai" and not spec.get("base_url"):
+        report.add(where, "info", f"modèle {model!r} : clé lue par le fournisseur lui-même")
+    else:
+        report.add(
+            where,
+            "warn",
+            f"aucune api_key_env pour {host} : le serveur refusera probablement la requête "
+            "(HTTP 401)",
+        )
+
+
+def _check_gliner(
+    report: DoctorReport, point: Any, router_type: str, orchestrator: Any, load_models: bool
+) -> bool:
+    """Contrôle d'un routeur GLiNER ; faux si le chargement demandé a échoué."""
+    where = f"routeur {point.name}"
+    router = orchestrator.gates[point.name].router
+    if load_models:
+        try:
+            router.load()
+        except Exception as exc:  # diagnostic : toute erreur de chargement est rapportée
+            report.add(where, "error", f"chargement du modèle impossible : {exc}")
+            return False
+        report.add(where, "ok", f"modèle {router_type} chargé")
+        return True
+    if router_type == "gliner-onnx":
+        report.add(where, "ok", "export ONNX complet (chargement : doctor --load-models)")
+        return True
+    model = getattr(router, "model", "?")
+    cached = _hf_cached(str(model))
+    if cached is None:
+        report.add(where, "info", f"modèle {model} : cache non vérifiable (huggingface_hub)")
+    elif cached:
+        report.add(where, "ok", f"modèle {model} présent dans le cache local")
+    else:
+        report.add(
+            where,
+            "warn",
+            f"modèle {model} absent du cache local : téléchargé au premier appel (réseau "
+            "requis) ; préchargez-le avec doctor --load-models",
+        )
+    return True
+
+
+def _hf_cached(model: str) -> bool | None:
+    if Path(model).exists():
+        return True
+    try:
+        from huggingface_hub import scan_cache_dir
+    except ImportError:
+        return None
+    try:
+        return any(repo.repo_id == model for repo in scan_cache_dir().repos)
+    except Exception:  # cache absent ou illisible
+        return False
+
+
+_SYMBOLS = {"ok": "✓", "info": "·", "warn": "⚠", "error": "✗"}
+
+
+def render(report: DoctorReport) -> list[str]:
+    """Lignes de la sortie texte de ``petri-decide doctor``."""
+    lines = [f"petri-decide {report.version} — diagnostic"]
+    lines += [f"{_SYMBOLS[c.status]} {c.name} : {c.message}" for c in report.checks]
+    errors, warnings = report.count("error"), report.count("warn")
+    verdict = "prêt" if report.ok else "à corriger"
+    lines.append(f"bilan : {errors} erreur(s), {warnings} avertissement(s) — {verdict}")
+    return lines

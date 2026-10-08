@@ -29,6 +29,7 @@ from typing import Any, TextIO
 from ._version import __version__
 from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
+from .doctor import diagnose, render
 from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
 from .persistence.store import FileCheckpointStore, check_run_id, parse_duration
@@ -138,6 +139,15 @@ def _parser() -> argparse.ArgumentParser:
         help="inclut les runs non terminés (ils ne pourront plus être repris)",
     )
     purge.add_argument("--json", action="store_true", help="résultat en JSON")
+
+    doctor = sub.add_parser(
+        "doctor", help="diagnostic : Python, extras, clés (sans valeur), workflow, modèles"
+    )
+    doctor.add_argument("config", nargs="?", help="workflow à contrôler (facultatif)")
+    doctor.add_argument("--json", action="store_true", help="rapport en JSON")
+    doctor.add_argument(
+        "--load-models", action="store_true", help="charge réellement les modèles GLiNER"
+    )
     return parser
 
 
@@ -544,8 +554,19 @@ def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def _cmd_doctor(args: argparse.Namespace, out: TextIO) -> int:
+    report = diagnose(args.config, load_models=args.load_models)
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
+    else:
+        for line in render(report):
+            print(line, file=out)
+    return 0 if report.ok else 1
+
+
 _COMMANDS = {
     "init": _cmd_init,
+    "doctor": _cmd_doctor,
     "verify": _cmd_verify,
     "try": _cmd_try,
     "run": _cmd_run,

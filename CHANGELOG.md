@@ -38,6 +38,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Rétention automatique optionnelle : `Orchestrator(..., retention="30d")` et `petri-decide run/resume --retention 30d` purgent, après chaque run (au plus une fois par minute), les checkpoints des runs terminés plus vieux que la durée ; un échec de purge n'est qu'un `RuntimeWarning`. Nouvelle fonction `parse_duration` (`30d`, `12h`, `45m`, `3600s`, secondes, `timedelta`).
 
+- `petri-decide doctor [CONFIG] [--json] [--load-models]` : diagnostic sans réseau ni requête LLM (Python, extras, variables de clés déclarées par le workflow — présence seulement, jamais la valeur —, `PETRI_AUDIT_KEY`, chargement, construction et preuve du workflow, export ONNX ou cache Hugging Face des modèles GLiNER) ; sortie texte lisible ou JSON, code 1 en cas d'erreur. API : `petri_decide.doctor.diagnose()`.
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
