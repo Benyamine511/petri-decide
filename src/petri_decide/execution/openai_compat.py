@@ -9,6 +9,11 @@ décide alors de la suite (``on_failure``, nouvelle tentative dans le budget...)
 Une exécution = **un** appel au modèle, compté dans ``max_calls``. Il n'y a aucune
 nouvelle tentative cachée : toutes les reprises passent par le réseau, donc par la preuve.
 
+Réglages optionnels (défauts inchangés) : ``temperature`` (0.0 ; ``None`` = ne pas
+l'envoyer, pour les modèles qui la refusent), ``max_tokens`` (``None`` = pas de limite
+envoyée) et ``extra_body`` (champs ajoutés tels quels à la requête : ``top_p``,
+``seed``...).
+
 ``timeout`` est une **échéance totale** (connexion, envoi, attente et lecture de la
 réponse) : un serveur qui envoie sa réponse au goutte-à-goutte ne retient pas
 l'exécution au-delà. La réponse est aussi bornée en taille (``max_response_bytes``).
@@ -29,6 +34,7 @@ from typing import Any
 from ..errors import ExecutionError
 from .feedback import summarize_errors
 from .secrets import Secret, redact, require_secret
+from .settings import check_generation_settings
 from .task import TaskView
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -36,6 +42,9 @@ _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 Opener = Callable[..., Any]
 
 DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+_RESERVED_BODY = frozenset(
+    {"model", "messages", "temperature", "max_tokens", "response_format", "stream"}
+)
 _CHUNK = 64 * 1024
 
 
@@ -70,7 +79,9 @@ class OpenAICompatible:
         api_key_env: str | None = None,
         system: str | None = None,
         output_model: type[Any] | None = None,
-        temperature: float = 0.0,
+        temperature: float | None = 0.0,
+        max_tokens: int | None = None,
+        extra_body: Mapping[str, Any] | None = None,
         timeout: float = 60.0,
         json_mode: bool = False,
         headers: Mapping[str, str] | None = None,
@@ -83,6 +94,12 @@ class OpenAICompatible:
             raise ValueError("timeout doit être un nombre de secondes > 0")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes doit être >= 1")
+        check_generation_settings(temperature, max_tokens)
+        reserved = sorted(set(extra_body or {}) & _RESERVED_BODY)
+        if reserved:
+            raise ValueError(
+                f"extra_body ne peut pas redéfinir {reserved} : utilisez les paramètres dédiés"
+            )
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else api_key
@@ -90,6 +107,8 @@ class OpenAICompatible:
         self.system = system
         self.output_model = output_model
         self.temperature = temperature
+        self.max_tokens = max_tokens
+        self.extra_body = dict(extra_body or {})
         self.timeout = timeout
         self.json_mode = json_mode
         self._headers = dict(headers or {})
@@ -186,11 +205,12 @@ class OpenAICompatible:
         # erreur claire sans rien envoyer (ni requête anonyme, ni appel compté).
         key = require_secret(self._api_key, self._api_key_env, self.model)
         task.charge(1)
-        payload: dict[str, Any] = {
-            "model": self.model,
-            "messages": self._messages(task),
-            "temperature": self.temperature,
-        }
+        payload: dict[str, Any] = {**self.extra_body, "model": self.model}
+        payload["messages"] = self._messages(task)
+        if self.temperature is not None:
+            payload["temperature"] = self.temperature
+        if self.max_tokens is not None:
+            payload["max_tokens"] = self.max_tokens
         if self.json_mode:
             payload["response_format"] = {"type": "json_object"}
         headers = {"Content-Type": "application/json", **self._headers}

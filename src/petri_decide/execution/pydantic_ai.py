@@ -17,6 +17,11 @@ il compte les requêtes rapportées par Pydantic AI (requêtes abouties, y compr
 le run échoue ensuite) ; les nouvelles tentatives internes du SDK de ce fournisseur ne
 sont ni désactivées ni comptées.
 
+Réglages optionnels, tous absents par défaut (comportement inchangé) : ``temperature``,
+``max_tokens``, ``timeout`` (secondes, par requête au modèle) et ``settings`` (tout
+autre réglage ``ModelSettings`` de Pydantic AI : ``top_p``, ``seed``, ``extra_body``...).
+Un délai dépassé ou un serveur injoignable lève :class:`ExecutionError`.
+
 Le modèle peut tourner en local : passez ``base_url`` (Ollama, vLLM...) et le nom du
 modèle, ou directement un objet modèle Pydantic AI.
 """
@@ -26,12 +31,13 @@ from __future__ import annotations
 import asyncio
 import importlib
 import os
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
 from .feedback import summarize_errors
 from .secrets import Secret, missing_key_error
+from .settings import check_generation_settings
 from .task import TaskView
 
 _OPENAI_PREFIXES = ("openai:", "openai-chat:")
@@ -43,6 +49,31 @@ def _openai_model_name(model: str) -> str | None:
         if model.startswith(prefix):
             return model[len(prefix) :]
     return None if ":" in model else model
+
+
+def _model_settings(
+    temperature: float | None,
+    max_tokens: int | None,
+    timeout: float | None,
+    settings: Mapping[str, Any] | None,
+) -> dict[str, Any] | None:
+    """Fusionne les réglages dédiés et ``settings`` ; ``None`` si rien n'est réglé."""
+    check_generation_settings(temperature, max_tokens)
+    if timeout is not None and (
+        isinstance(timeout, bool) or not isinstance(timeout, int | float) or not timeout > 0
+    ):
+        raise ValueError(f"timeout doit être un nombre de secondes > 0 (reçu {timeout!r})")
+    if settings is not None and not isinstance(settings, Mapping):
+        raise TypeError("settings doit être un dictionnaire de réglages Pydantic AI")
+    merged = dict(settings or {})
+    dedicated = {"temperature": temperature, "max_tokens": max_tokens, "timeout": timeout}
+    for name, value in dedicated.items():
+        if value is None:
+            continue
+        if name in merged:
+            raise ValueError(f"{name} est donné deux fois (paramètre et settings)")
+        merged[name] = value
+    return merged or None
 
 
 class PydanticAIExecutor:
@@ -66,7 +97,12 @@ class PydanticAIExecutor:
         output_type: Any = str,
         instructions: str | None = None,
         tools: Sequence[Any] = (),
+        temperature: float | None = None,
+        max_tokens: int | None = None,
+        timeout: float | None = None,
+        settings: Mapping[str, Any] | None = None,
     ) -> None:
+        self.model_settings = _model_settings(temperature, max_tokens, timeout, settings)
         pydantic_ai: Any = importlib.import_module("pydantic_ai")
         self._usage_limits = pydantic_ai.UsageLimits
         self._run_usage = importlib.import_module("pydantic_ai.usage").RunUsage
@@ -181,7 +217,9 @@ class PydanticAIExecutor:
 
     async def _call(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
         if self._openai_name is None:
-            return await self._agent.run(prompt, usage_limits=limits, usage=usage)
+            return await self._agent.run(
+                prompt, usage_limits=limits, usage=usage, model_settings=self.model_settings
+            )
         key = self._current_key()
 
         async def count(request: Any) -> None:
@@ -193,9 +231,35 @@ class PydanticAIExecutor:
         async with self._openai.AsyncOpenAI(
             base_url=self.base_url, api_key=key, max_retries=0, http_client=http_client
         ) as client:
-            return await self._agent.run(
-                prompt, model=self._build_model(client), usage_limits=limits, usage=usage
-            )
+            try:
+                return await self._agent.run(
+                    prompt,
+                    model=self._build_model(client),
+                    usage_limits=limits,
+                    usage=usage,
+                    model_settings=self.model_settings,
+                )
+            except Exception as exc:
+                network = self._network_error(exc)
+                if network is None:
+                    raise
+                raise network from None
+
+    def _network_error(self, exc: BaseException) -> ExecutionError | None:
+        """Délai dépassé ou serveur injoignable (erreur du SDK, éventuellement enveloppée
+        par Pydantic AI) → message clair ; ``None`` pour toute autre erreur."""
+        seen: BaseException | None = exc
+        for _ in range(4):
+            if seen is None:
+                return None
+            if isinstance(seen, self._openai.APITimeoutError):
+                limit = (self.model_settings or {}).get("timeout")
+                detail = f" ({limit:g} s)" if isinstance(limit, int | float) else ""
+                return ExecutionError(f"délai dépassé{detail} en attendant le modèle")
+            if isinstance(seen, self._openai.APIConnectionError):
+                return ExecutionError(f"serveur injoignable ({self.base_url or 'API OpenAI'})")
+            seen = seen.__cause__
+        return None
 
 
 class _Sent:

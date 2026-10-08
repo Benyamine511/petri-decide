@@ -4,14 +4,17 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class FakeOpenAI:
     """``/v1/chat/completions`` : 401 si la clé n'est pas dans ``valid_keys`` (si fourni),
-    sinon ``status`` (200 par défaut) avec la réponse ``content``."""
+    sinon ``status`` (200 par défaut) avec la réponse ``content``, après ``delay``
+    secondes."""
 
-    def __init__(self, *, valid_keys=None, status=200, content="ok"):
+    def __init__(self, *, valid_keys=None, status=200, content="ok", delay=0.0):
+        self.delay = delay
         self.valid_keys = valid_keys
         self.status = status
         self.content = content
@@ -27,6 +30,8 @@ class FakeOpenAI:
                 body = json.loads(self.rfile.read(length) or b"{}")
                 auth = self.headers.get("Authorization")
                 fake.requests.append({"path": self.path, "auth": auth, "body": body})
+                if fake.delay:
+                    time.sleep(fake.delay)
                 key = (auth or "").removeprefix("Bearer ")
                 if fake.valid_keys is not None and key not in fake.valid_keys:
                     status, payload = 401, {"error": {"message": "invalid api key"}}

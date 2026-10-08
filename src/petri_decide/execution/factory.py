@@ -22,12 +22,49 @@ _ALLOWED: dict[str, set[str]] = {
         "system",
         "output_model",
         "temperature",
+        "max_tokens",
+        "extra_body",
         "timeout",
         "json_mode",
         "headers",
     },
-    "pydantic-ai": {"type", "model", "base_url", "api_key_env", "output_type", "instructions"},
+    "pydantic-ai": {
+        "type",
+        "model",
+        "base_url",
+        "api_key_env",
+        "output_type",
+        "instructions",
+        "temperature",
+        "max_tokens",
+        "timeout",
+        "settings",
+    },
 }
+
+
+def _number(spec: Mapping[str, Any], key: str, where: str, default: Any = None) -> Any:
+    """Nombre optionnel de la configuration (``ConfigError`` claire sinon)."""
+    value = spec.get(key, default)
+    if value is None:
+        return None
+    if isinstance(value, str):  # « "30" » était accepté avant 0.3.1 (float())
+        try:
+            number = float(value)
+        except ValueError:
+            pass
+        else:
+            return int(number) if number.is_integer() and key == "max_tokens" else number
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ConfigError(f"{where}.{key} : nombre attendu (reçu {value!r})")
+    return value
+
+
+def _mapping(spec: Mapping[str, Any], key: str, where: str) -> Mapping[str, Any] | None:
+    value = spec.get(key)
+    if value is not None and not isinstance(value, Mapping):
+        raise ConfigError(f"{where}.{key} : dictionnaire attendu")
+    return value
 
 
 def _model_class(path: Any, where: str, base_dir: Path) -> Any:
@@ -62,25 +99,39 @@ def build_executor(name: str, spec: Mapping[str, Any], base_dir: Path) -> Execut
     if kind == "openai":
         from .openai_compat import OpenAICompatible
 
-        return OpenAICompatible(
-            str(spec["model"]),
-            base_url=str(spec.get("base_url", "http://localhost:11434/v1")),
-            api_key_env=spec.get("api_key_env"),
-            system=spec.get("system"),
-            output_model=_model_class(spec.get("output_model"), f"{where}.output_model", base_dir),
-            temperature=float(spec.get("temperature", 0.0)),
-            timeout=float(spec.get("timeout", 60.0)),
-            json_mode=bool(spec.get("json_mode", False)),
-            headers=spec.get("headers"),
-        )
+        try:
+            return OpenAICompatible(
+                str(spec["model"]),
+                base_url=str(spec.get("base_url", "http://localhost:11434/v1")),
+                api_key_env=spec.get("api_key_env"),
+                system=spec.get("system"),
+                output_model=_model_class(
+                    spec.get("output_model"), f"{where}.output_model", base_dir
+                ),
+                temperature=_number(spec, "temperature", where, 0.0),
+                max_tokens=_number(spec, "max_tokens", where),
+                extra_body=_mapping(spec, "extra_body", where),
+                timeout=float(_number(spec, "timeout", where, 60.0)),
+                json_mode=bool(spec.get("json_mode", False)),
+                headers=spec.get("headers"),
+            )
+        except (TypeError, ValueError) as exc:
+            raise ConfigError(f"{where} : {exc}") from None
 
     from .pydantic_ai import PydanticAIExecutor
 
     output_type = _model_class(spec.get("output_type"), f"{where}.output_type", base_dir) or str
-    return PydanticAIExecutor(
-        str(spec["model"]),
-        base_url=spec.get("base_url"),
-        api_key_env=spec.get("api_key_env"),
-        output_type=output_type,
-        instructions=spec.get("instructions"),
-    )
+    try:
+        return PydanticAIExecutor(
+            str(spec["model"]),
+            base_url=spec.get("base_url"),
+            api_key_env=spec.get("api_key_env"),
+            output_type=output_type,
+            instructions=spec.get("instructions"),
+            temperature=_number(spec, "temperature", where),
+            max_tokens=_number(spec, "max_tokens", where),
+            timeout=_number(spec, "timeout", where),
+            settings=_mapping(spec, "settings", where),
+        )
+    except (TypeError, ValueError) as exc:
+        raise ConfigError(f"{where} : {exc}") from None

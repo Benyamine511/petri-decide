@@ -225,6 +225,17 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   et `output_model=`, la consigne « Réponds uniquement par un objet JSON… » était collée
   au texte de l'utilisateur (« Sois bref.Réponds… ») ; elle forme maintenant un
   paragraphe distinct (`\n\n`).
+- **Réglages de génération optionnels dans les deux exécutants (P18).**
+  `OpenAICompatible` accepte `max_tokens`, `extra_body` et `temperature=None` (ne pas
+  envoyer la température) ; `PydanticAIExecutor` accepte `temperature`, `max_tokens`,
+  `timeout` et `settings` (réglages `ModelSettings`). Le réglage
+  `settings={"timeout": ...}` annoncé par la documentation n'existait pas. Les mêmes clés
+  sont disponibles dans le YAML (`executors`), validées avec une `ConfigError` claire.
+  Pour un modèle OpenAI ou compatible donné par son nom, un délai dépassé ou un serveur
+  injoignable donne maintenant un message en français (« délai dépassé (30 s) en
+  attendant le modèle », « serveur injoignable (URL) ») au lieu de « ModelAPIError:
+  Request timed out. ». Défauts inchangés : rien de nouveau n'est envoyé si rien n'est
+  réglé.
 
 ### Changements visibles
 
