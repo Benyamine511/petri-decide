@@ -36,7 +36,32 @@ En ligne de commande : `petri-decide run ... --checkpoints DOSSIER`, puis
   (restaurés à l'identique si leur classe est importable). Sinon, l'erreur arrive **à la
   sauvegarde**, pas à la reprise.
 
+## Une seule exécution à la fois par `run_id`
+
+`run` et `resume` **réservent** le `run_id` avant tout traitement et le libèrent à la
+fin (succès ou erreur). Un second lancement simultané du même run (autre thread,
+`run_many` avec un doublon, autre processus sur le même dossier de checkpoints) échoue
+aussitôt avec `RunLockedError` (sous-classe de `CheckpointError`), **sans rien
+exécuter**, avec un message qui dit quoi faire (attendre, ou `resume` si l'autre
+exécution a été interrompue). Rien à configurer.
+
+- `FileCheckpointStore` : verrou de fichier du système sur `<run_id>.lock` (le fichier
+  indique le processus, l'hôte et l'heure, pour le diagnostic). Le système rend le verrou
+  si le processus meurt, même brutalement : un `.lock` restant après un crash ne bloque
+  pas la reprise, aucune intervention manuelle n'est nécessaire. Le verrou est tenu par
+  l'objet `FileCheckpointStore` : gardez-le vivant pendant le run (c'est le cas quand il
+  est passé à `Orchestrator`). Sur un dossier réseau, l'exclusivité dépend du support des
+  verrous par le système de fichiers (NFSv4 : oui ; certains montages SMB : non).
+- `MemoryCheckpointStore`, et l'orchestrateur sans stockage : exclusivité dans le
+  processus.
+
 ## Stockage maison
 
 Tout objet qui implémente `save`, `load`, `delete` et `list_runs`
 (`petri_decide.persistence.CheckpointStore`) convient : Redis, base SQL, stockage objet.
+
+Pour l'exclusivité entre machines, ajoutez `claim(run_id)` et `release(run_id)`
+(`petri_decide.persistence.SupportsClaims`) : `claim` lève `RunLockedError` si le run est
+pris, et doit reprendre une réservation dont le détenteur a disparu (par exemple un bail
+Redis `SET NX PX` renouvelé, ou un verrou consultatif PostgreSQL de session). Sans ces
+méthodes, l'exclusivité n'est garantie que dans le processus.

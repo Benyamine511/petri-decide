@@ -15,10 +15,12 @@ checkpoint après chaque pas si un stockage est fourni.
 
 from __future__ import annotations
 
+import threading
 import time
 import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import MappingProxyType
@@ -38,7 +40,14 @@ from .audit.events import (
     AuditSink,
 )
 from .config.loader import WorkflowConfig, load_config
-from .errors import CheckpointError, ConfigError, ExecutionError, RunError, VerificationError
+from .errors import (
+    CheckpointError,
+    ConfigError,
+    ExecutionError,
+    RunError,
+    RunLockedError,
+    VerificationError,
+)
 from .execution.builtin import Executor, import_callable
 from .execution.factory import build_executor
 from .execution.secrets import Secret
@@ -47,7 +56,7 @@ from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_pol
 from .net.engine import consume, next_step, produce
 from .net.model import DecisionSite, Kind, Marking, Transition
 from .persistence.codec import decode, encode
-from .persistence.store import CheckpointStore, check_run_id
+from .persistence.store import CheckpointStore, SupportsClaims, check_run_id, locked_message
 from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
 from .routing.gate import NOT_ENABLED, Decision, DecisionGate
@@ -57,6 +66,10 @@ from .verify.explorer import verify_net
 from .verify.report import SmokeResult, VerificationReport
 
 Hook = Callable[[Task], None]
+
+# Runs en cours dans ce processus, par stockage de checkpoints (None : sans stockage).
+_ACTIVE_RUNS: set[tuple[int | None, str]] = set()
+_ACTIVE_RUNS_LOCK = threading.Lock()
 _CHECKPOINT_FORMAT = "petri-decide/checkpoint@1"
 
 
@@ -354,6 +367,10 @@ class Orchestrator:
         if not isinstance(text, str):
             raise TypeError("text doit être une chaîne")
         run_id = check_run_id(run_id or uuid.uuid4().hex)
+        with self._claim(run_id):
+            return self._run(run_id, text, data)
+
+    def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
         if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
             raise CheckpointError(f"run {run_id!r} déjà enregistré : utilisez resume()")
         state = _RunState(
@@ -402,7 +419,35 @@ class Orchestrator:
         """
         if self._checkpoints is None:
             raise CheckpointError("aucun stockage de checkpoints configuré")
-        saved = self._checkpoints.load(check_run_id(run_id))
+        with self._claim(check_run_id(run_id)):
+            return self._resume(run_id, force)
+
+    @contextmanager
+    def _claim(self, run_id: str) -> Iterator[None]:
+        """Réserve ``run_id`` pendant le run : une seconde exécution simultanée échoue
+        (``RunLockedError``) avant tout traitement."""
+        store = self._checkpoints
+        key = (None if store is None else id(store), run_id)
+        with _ACTIVE_RUNS_LOCK:
+            if key in _ACTIVE_RUNS:
+                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+            _ACTIVE_RUNS.add(key)
+        try:
+            claims = store if isinstance(store, SupportsClaims) else None
+            if claims is not None:
+                claims.claim(run_id)
+            try:
+                yield
+            finally:
+                if claims is not None:
+                    claims.release(run_id)
+        finally:
+            with _ACTIVE_RUNS_LOCK:
+                _ACTIVE_RUNS.discard(key)
+
+    def _resume(self, run_id: str, force: bool) -> Result:
+        assert self._checkpoints is not None
+        saved = self._checkpoints.load(run_id)
         if saved is None:
             raise CheckpointError(f"run inconnu {run_id!r}")
         if saved.get("format") != _CHECKPOINT_FORMAT:

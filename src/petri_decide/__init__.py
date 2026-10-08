@@ -36,6 +36,7 @@ from .errors import (
     MalformedInput,
     PetriDecideError,
     RunError,
+    RunLockedError,
     VerificationError,
 )
 from .execution import (
@@ -111,6 +112,7 @@ __all__ = [
     "Result",
     "Router",
     "RunError",
+    "RunLockedError",
     "Secret",
     "Task",
     "TaskView",

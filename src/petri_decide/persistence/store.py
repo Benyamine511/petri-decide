@@ -7,19 +7,36 @@ interrompu (crash, redémarrage) reprend au dernier pas validé avec
 
 Sémantique *au moins une fois* : le pas en cours au moment du crash est rejoué ;
 un exécutant qui produit un effet de bord externe doit donc être idempotent.
+
+**Exclusivité.** Un même ``run_id`` ne s'exécute qu'une fois à la fois : l'orchestrateur
+le *réserve* (``claim``) avant tout traitement et le libère (``release``) à la fin.
+``FileCheckpointStore`` utilise un verrou de fichier du système (``<run_id>.lock``),
+libéré automatiquement par le système si le processus meurt : pas de verrou orphelin
+après un crash, la reprise reste possible. Un stockage maison peut implémenter
+``claim``/``release`` (:class:`SupportsClaims`) pour une exclusivité entre machines ;
+sinon, l'exclusivité est garantie dans le processus seulement.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
+import socket
+import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import IO, Any, Protocol, runtime_checkable
 
-from ..errors import CheckpointError
+from ..errors import CheckpointError, RunLockedError
+
+if sys.platform == "win32":  # pragma: no cover - Windows
+    import msvcrt
+else:
+    import fcntl
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
 
@@ -52,12 +69,51 @@ class CheckpointStore(Protocol):
         ...
 
 
+@runtime_checkable
+class SupportsClaims(Protocol):
+    """Réservation exclusive d'un ``run_id`` (facultative pour un stockage maison)."""
+
+    def claim(self, run_id: str) -> None:
+        """Réserve le run ou lève :class:`~petri_decide.errors.RunLockedError` s'il est pris.
+
+        Une réservation dont le détenteur a disparu (processus arrêté) doit être reprise.
+        """
+        ...
+
+    def release(self, run_id: str) -> None:
+        """Libère la réservation (sans erreur si elle n'est pas détenue)."""
+        ...
+
+
+def locked_message(run_id: str, holder: str = "") -> str:
+    """Message d'erreur d'un run déjà en cours, avec la marche à suivre."""
+    where = f" ({holder})" if holder else ""
+    return (
+        f"run {run_id!r} déjà en cours d'exécution{where} : rien n'a été exécuté. "
+        "Attendez la fin de l'autre exécution ; si elle a été interrompue, reprenez le run "
+        "avec resume() (ou `petri-decide resume`)"
+    )
+
+
 class MemoryCheckpointStore:
     """Checkpoints en mémoire (tests)."""
 
     def __init__(self) -> None:
         self._states: dict[str, str] = {}
+        self._claims: set[str] = set()
         self._lock = threading.Lock()
+
+    def claim(self, run_id: str) -> None:
+        """Réserve le run dans ce stockage (exclusif entre threads)."""
+        with self._lock:
+            if check_run_id(run_id) in self._claims:
+                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+            self._claims.add(run_id)
+
+    def release(self, run_id: str) -> None:
+        """Libère la réservation."""
+        with self._lock:
+            self._claims.discard(run_id)
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
         """Copie profonde via JSON : l'état stocké ne bouge plus ensuite."""
@@ -88,9 +144,70 @@ class FileCheckpointStore:
     def __init__(self, directory: str | Path) -> None:
         self.directory = Path(directory)
         self.directory.mkdir(parents=True, exist_ok=True)
+        self._held: dict[str, IO[str]] = {}
+        self._held_lock = threading.Lock()
 
     def _path(self, run_id: str) -> Path:
         return self.directory / f"{check_run_id(run_id)}.json"
+
+    # -- réservation exclusive -------------------------------------------------------
+
+    def _lock_path(self, run_id: str) -> Path:
+        return self.directory / f"{check_run_id(run_id)}.lock"
+
+    def claim(self, run_id: str) -> None:
+        """Réserve le run par un verrou de fichier du système (``<run_id>.lock``).
+
+        Exclusif entre threads et entre processus partageant le dossier. Le système
+        libère le verrou si le processus meurt : un fichier ``.lock`` restant après un
+        crash n'empêche donc pas la reprise.
+        """
+        path = self._lock_path(run_id)
+        with self._held_lock:
+            if run_id in self._held:
+                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+            while True:
+                stream = path.open("a+", encoding="utf-8")
+                try:
+                    _try_lock(stream)
+                except BlockingIOError:
+                    holder = _read_holder(path)
+                    stream.close()
+                    raise RunLockedError(locked_message(run_id, holder)) from None
+                except BaseException:
+                    stream.close()
+                    raise
+                # Le fichier a pu être supprimé (libération) entre l'ouverture et le verrou.
+                try:
+                    same = os.fstat(stream.fileno()).st_ino == os.stat(path).st_ino
+                except FileNotFoundError:
+                    same = False
+                if same:
+                    break
+                stream.close()
+            stream.seek(0)
+            stream.truncate()
+            stream.write(
+                json.dumps(
+                    {
+                        "pid": os.getpid(),
+                        "host": socket.gethostname(),
+                        "since": time.strftime("%Y-%m-%d %H:%M:%S %z"),
+                    }
+                )
+            )
+            stream.flush()
+            self._held[run_id] = stream
+
+    def release(self, run_id: str) -> None:
+        """Libère la réservation (supprime le fichier ``.lock`` puis rend le verrou)."""
+        with self._held_lock:
+            stream = self._held.pop(run_id, None)
+            if stream is None:
+                return
+            with contextlib.suppress(OSError):
+                self._lock_path(run_id).unlink()
+            stream.close()  # rend le verrou du système
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
         """Écrit l'état sans jamais laisser un fichier à moitié écrit."""
@@ -127,3 +244,24 @@ class FileCheckpointStore:
         return sorted(
             p.stem for p in self.directory.glob("*.json") if not p.name.startswith(".tmp-")
         )
+
+
+def _try_lock(stream: IO[str]) -> None:
+    """Verrou exclusif non bloquant ; ``BlockingIOError`` s'il est déjà pris."""
+    if sys.platform == "win32":  # pragma: no cover - Windows
+        try:
+            stream.seek(0)
+            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError as exc:
+            raise BlockingIOError(str(exc)) from None
+    else:
+        fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _read_holder(path: Path) -> str:
+    """Détenteur d'un verrou, d'après le contenu du fichier (diagnostic seulement)."""
+    try:
+        info = json.loads(path.read_text(encoding="utf-8"))
+        return f"processus {info['pid']} sur l'hôte {info['host']}, depuis {info['since']}"
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""

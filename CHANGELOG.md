@@ -46,6 +46,14 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `verify_audit` / `AuditVerification` et commande `petri-decide audit-verify FICHIER`
   (suppression, modification, réordonnancement, duplication, troncature). Sans clé :
   SHA-256 simple, avec avertissement (ne protège pas d'une réécriture complète du fichier).
+- **Un `run_id` ne s'exécute qu'une fois à la fois (I4).** `run` vérifiait l'absence
+  de checkpoint puis démarrait : des lancements simultanés du même `run_id` exécutaient
+  tous l'exécutant (5 sur 8 avec `FileCheckpointStore`). Le run est désormais réservé
+  avant tout traitement : verrou de fichier du système (`<run_id>.lock`, rendu
+  automatiquement si le processus meurt, donc pas de verrou orphelin) pour
+  `FileCheckpointStore`, réservation en mémoire pour `MemoryCheckpointStore` et sans
+  stockage. Un second lancement lève `RunLockedError` sans rien exécuter. Interface
+  facultative `SupportsClaims` (`claim`/`release`) pour les stockages maison.
 
 ### Changements visibles
 
@@ -63,6 +71,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   empreintes de l'audit (et `Decision.content_hash` du résultat) deviennent des HMAC
   (préfixe `hmac-sha256:`) ; une valeur de moins de 16 caractères est refusée au
   démarrage ; `resume` refuse une clé différente de celle du run.
+- Nouvelle exception `RunLockedError` (sous-classe de `CheckpointError`) : un lancement
+  simultané du même `run_id` échoue au lieu de s'exécuter en double ; `FileCheckpointStore`
+  crée un fichier `<run_id>.lock` pendant le run (supprimé à la fin).
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),

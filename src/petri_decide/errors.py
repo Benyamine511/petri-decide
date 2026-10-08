@@ -50,6 +50,14 @@ class CheckpointError(PetriDecideError):
     """Checkpoint illisible, incompatible avec la configuration ou non sérialisable."""
 
 
+class RunLockedError(CheckpointError):
+    """Le run est déjà en cours d'exécution (même ``run_id``, ici ou dans un autre processus).
+
+    Rien n'a été exécuté. Attendez la fin de l'autre exécution ; si elle a été
+    interrompue, reprenez le run avec ``resume``.
+    """
+
+
 class VerificationError(PetriDecideError):
     """La preuve formelle a échoué alors que ``require_verified`` est actif.
 
