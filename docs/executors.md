@@ -20,6 +20,18 @@ l'état partagé. Pour écrire dans `task.data`, déclarez `store: cle` sur la t
 Chaque exécution a un budget d'appels de modèle (`max_calls`, défaut 1). `verify` en
 déduit une borne prouvée sur tout le run, comparée à `net.max_calls`.
 
+`net.max_calls` est **aussi appliqué à l'exécution** (utile si la preuve n'est pas
+exigée, `require_verified=False`, ou après une reprise forcée) : chaque exécution reçoit
+au plus ce qui reste du budget du run (`task.max_calls` peut donc être inférieur au
+`max_calls` de la transition ; dans un lot parallèle, le reste est réparti dans l'ordre
+du lot). Budget épuisé : l'exécutant **n'est pas appelé**, l'exécution échoue avec
+`BudgetExceeded` et le réseau prend `on_failure`. Si un exécutant déclare après coup
+plus d'appels que son budget (`task.record`), le run s'arrête (`RunError`).
+
+Seuls les appels **comptés** entrent dans ces bornes : ceux des exécutants fournis, et
+ceux qu'un exécutant maison déclare avec `task.charge()` / `task.record()`. Un appel de
+modèle fait par du code maison sans le déclarer échappe à la borne.
+
 - `OpenAICompatible` : exactement un appel par exécution ;
 - `PydanticAIExecutor` : `UsageLimits(request_limit=max_calls)` ; un agent avec outils
   ne peut pas dépasser la borne. Pour un modèle OpenAI ou compatible donné par son nom

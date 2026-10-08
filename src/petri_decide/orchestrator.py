@@ -41,6 +41,7 @@ from .audit.events import (
 )
 from .config.loader import WorkflowConfig, load_config
 from .errors import (
+    BudgetExceeded,
     CheckpointError,
     ConfigError,
     ExecutionError,
@@ -522,11 +523,12 @@ class Orchestrator:
     def _batch_step(self, state: _RunState, batch: tuple[Transition, ...]) -> None:
         for representative in batch:
             state.marking = consume(state.marking, representative.pre)
+        budgets = self._allocate_calls(state, batch)
         if len(batch) == 1:
-            outcomes = [self._play(state, batch[0])]
+            outcomes = [self._play(state, batch[0], budgets[0])]
         else:  # uniquement des exécutants indépendants : exécution parallèle
             with ThreadPoolExecutor(max_workers=min(len(batch), self._max_workers)) as pool:
-                outcomes = list(pool.map(lambda t: self._play(state, t), batch))
+                outcomes = list(pool.map(lambda t, b: self._play(state, t, b), batch, budgets))
         fatal = next((o for o in outcomes if o.failed and not o.representative.on_failure), None)
         if fatal is not None:
             raise RunError(
@@ -535,7 +537,20 @@ class Orchestrator:
         for outcome in outcomes:
             self._commit(state, outcome)
 
-    def _play(self, state: _RunState, transition: Transition) -> _Execution:
+    def _allocate_calls(self, state: _RunState, batch: tuple[Transition, ...]) -> list[int]:
+        """Budget d'appels de chaque exécution du lot : ``max_calls`` de la transition,
+        dans la limite de ce qui reste de ``net.max_calls`` (dans l'ordre du lot)."""
+        remaining = None if self.net.max_calls is None else self.net.max_calls - state.calls
+        budgets: list[int] = []
+        for transition in batch:
+            budget = transition.max_calls if transition.kind is Kind.EXECUTE else 0
+            if remaining is not None:
+                budget = max(0, min(budget, remaining))
+                remaining -= budget
+            budgets.append(budget)
+        return budgets
+
+    def _play(self, state: _RunState, transition: Transition, budget: int) -> _Execution:
         """Joue un représentant de lot ; ne modifie pas l'état (exécutable en parallèle)."""
         if transition.kind is Kind.APPROVE:
             view, _ = state.task.view(transition.name, 0)
@@ -549,8 +564,19 @@ class Orchestrator:
             return _Execution(transition, transition.name)
 
         assert transition.executor is not None
+        if budget == 0 and transition.max_calls > 0:  # budget du run épuisé : on n'appelle pas
+            return _Execution(
+                transition,
+                transition.on_failure or transition.name,
+                failed=True,
+                error_type=BudgetExceeded.__name__,
+                error_message=(
+                    f"budget d'appels du run épuisé (net.max_calls = {self.net.max_calls}) : "
+                    "exécutant non appelé"
+                ),
+            )
         executor = self.executors[transition.executor]
-        view, counter = state.task.view(transition.name, transition.max_calls)
+        view, counter = state.task.view(transition.name, budget)
         started = time.perf_counter()
         try:
             output = executor(view)
@@ -628,6 +654,13 @@ class Orchestrator:
                 **({"from": representative.name} if chosen is not representative else {}),
             },
         )
+        if self.net.max_calls is not None and state.calls > self.net.max_calls:
+            # Un exécutant a fait plus d'appels que son budget (compte après coup) : on
+            # arrête le run avant tout nouvel appel.
+            raise RunError(
+                f"net.max_calls ({self.net.max_calls}) dépassé : {state.calls} appels "
+                f"(dont {outcome.calls} par {representative.name}, au-delà de son budget)"
+            )
         if chosen.hook:
             self.hooks[chosen.hook](task)
 

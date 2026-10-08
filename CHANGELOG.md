@@ -66,6 +66,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   requêtes HTTP par requête modèle). Le client est désormais créé avec `max_retries=0` et
   chaque requête HTTP envoyée est comptée ; avec un objet modèle, l'usage rapporté par
   Pydantic AI est compté aussi en cas d'échec. Nouvelle méthode `TaskView.record(n)`.
+- **`net.max_calls` appliqué à l'exécution (I5 b).** La borne n'était que prouvée par
+  `verify` : sans preuve exigée, après une reprise forcée ou avec un exécutant qui compte
+  après coup, rien ne l'arrêtait. Chaque exécution reçoit désormais au plus le budget
+  restant du run ; budget épuisé : exécutant non appelé (`BudgetExceeded`, `on_failure`) ;
+  dépassement déclaré après coup : `RunError`.
 
 ### Changements visibles
 
@@ -93,6 +98,8 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   appel (variable absente : `ExecutionError` à l'appel au lieu de `UserError` à la
   construction) ; `result.calls` et `execution_failed.calls` incluent désormais les
   requêtes des tentatives en échec.
+- `task.max_calls` vu par un exécutant peut être inférieur au `max_calls` de la transition
+  quand le budget du run (`net.max_calls`) est presque épuisé (réseaux vérifiés : jamais).
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),
