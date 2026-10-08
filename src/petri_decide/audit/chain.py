@@ -303,134 +303,166 @@ def verify_audit(
         True
     """
     secret = resolve_audit_key(key, key_env)
-    hasher = AuditHasher(secret)
-    plain = AuditHasher(None)
-    errors: list[str] = []
-    warnings: list[str] = []
-    tracks: dict[str, _RunTrack] = {}
-    count = 0
-    missing_key_reported = False
-    signed_events = plain_events = 0
+    state = _AuditCheck(AuditHasher(secret), key_env)
+    for where, data in _iter_source(source, state.errors):
+        state.check_event(where, data)
+    return state.result(allow_incomplete)
 
-    for where, data in _iter_source(source, errors):
-        count += 1
+
+@dataclass
+class _AuditCheck:
+    """State of one :func:`verify_audit` pass: per-run tracks, counters, findings."""
+
+    hasher: AuditHasher
+    key_env: str | None
+    plain: AuditHasher = field(default_factory=AuditHasher)
+    errors: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    tracks: dict[str, _RunTrack] = field(default_factory=dict)
+    count: int = 0
+    missing_key_reported: bool = False
+    signed_events: int = 0
+    plain_events: int = 0
+
+    def check_event(self, where: str, data: Mapping[str, Any]) -> None:
+        """Checks one event: fields, hash, then order and links within its run."""
+        self.count += 1
         run_id = data.get("run_id")
         seq = data.get("seq")
         kind = data.get("kind")
         if not isinstance(run_id, str) or not isinstance(seq, int) or not isinstance(kind, str):
-            errors.append(f"{where} : champs run_id, seq ou kind absents ou invalides")
-            continue
+            self.errors.append(f"{where} : champs run_id, seq ou kind absents ou invalides")
+            return
         label = f"{where} (run {run_id!r}, seq {seq})"
-        track = tracks.setdefault(run_id, _RunTrack())
+        track = self.tracks.setdefault(run_id, _RunTrack())
         claimed = data.get("hash")
-        prev = data.get("prev_hash")
-
-        # 1. Empreinte de l'événement.
         if not isinstance(claimed, str):
-            errors.append(
+            self.errors.append(
                 f"{label} : événement non chaîné (pas de hash ; audit antérieur à 0.4.0 ?)"
             )
-            continue
-        if claimed.startswith(_KEYED):
-            signed_events += 1
-            if not hasher.keyed:
-                if not missing_key_reported:
-                    errors.append(
-                        f"audit signé HMAC mais aucune clé fournie : définissez "
-                        f"{key_env or DEFAULT_AUDIT_KEY_ENV} (ou --key-env) pour l'authentifier"
-                    )
-                    missing_key_reported = True
-            elif not hmac.compare_digest(claimed, hasher.event_hash(data)):
-                errors.append(f"{label} : signature invalide (événement modifié ou autre clé)")
-        elif claimed.startswith(_PLAIN):
-            plain_events += 1
-            if hasher.keyed:
-                errors.append(
-                    f"{label} : événement non signé alors qu'une clé est fournie (rétrogradation ?)"
-                )
-            elif not hmac.compare_digest(claimed, plain.event_hash(data)):
-                errors.append(f"{label} : empreinte invalide (événement modifié)")
-        else:
-            errors.append(f"{label} : format d'empreinte inconnu")
-
-        # 2. Ordre, continuité et liens.
-        first = not track.seen and track.last_seq == 0
-        if claimed in track.seen:
-            errors.append(f"{label} : événement dupliqué")
-        if first:
-            if kind == RUN_STARTED:
-                if seq != 1 or prev is not None:
-                    errors.append(f"{label} : run_started doit ouvrir la chaîne (seq 1, sans prev)")
-            elif not (kind == RUN_RESUMED and prev is None):
-                errors.append(f"{label} : début du run manquant (run_started supprimé ?)")
-        elif seq <= track.last_seq:
-            errors.append(f"{label} : ordre invalide (seq précédent {track.last_seq})")
-        elif kind == RUN_RESUMED:
-            if prev is not None and prev not in track.seen:
-                errors.append(f"{label} : run_resumed rattaché à un événement inconnu")
-            elif prev != track.last_hash:
-                # Reprise depuis un checkpoint antérieur : le pas interrompu est rejoué.
-                anchor = -1 if prev is None else track.seen[prev]
-                track.interrupted += sum(1 for s in track.seen.values() if s > anchor)
-        else:
-            if seq != track.last_seq + 1:
-                errors.append(
-                    f"{label} : seq attendu {track.last_seq + 1} (événement(s) supprimé(s) ?)"
-                )
-            if prev != track.last_hash:
-                errors.append(f"{label} : prev_hash ne correspond pas à l'événement précédent")
-
+            return
+        self._check_hash(label, claimed, data)
+        self._check_links(label, track, claimed, data.get("prev_hash"), seq, kind)
         input_hash = data.get("input_hash")
         if track.input_hash is None:
             track.input_hash = input_hash
         elif input_hash != track.input_hash:
-            errors.append(f"{label} : input_hash différent du reste du run")
-
+            self.errors.append(f"{label} : input_hash différent du reste du run")
         track.seen[claimed] = seq
         track.last_hash = claimed
         track.last_seq = max(track.last_seq, seq)
         track.last_kind = kind
 
-    runs: dict[str, str] = {}
-    interrupted: dict[str, int] = {}
-    for run_id, track in tracks.items():
-        done = track.last_kind == RUN_FINISHED
-        runs[run_id] = "terminé" if done else "incomplet"
-        if track.interrupted:
-            interrupted[run_id] = track.interrupted
-            warnings.append(
-                f"run {run_id!r} : {track.interrupted} événement(s) d'un pas interrompu puis "
-                "rejoué à la reprise (leur fin éventuelle n'est pas vérifiable)"
-            )
-        if not done:
-            message = f"run {run_id!r} incomplet (dernier événement : {track.last_kind or '-'})"
-            if allow_incomplete:
-                warnings.append(message)
-            else:
-                errors.append(message + " : fichier tronqué ou run en cours/interrompu")
-    if count == 0:
-        errors.append("aucun événement")
-    if not hasher.keyed and plain_events:
-        # Avertissement réservé aux fichiers réellement chaînés sans clé (un fichier signé
-        # vérifié sans clé est déjà une erreur explicite).
-        warnings.append(_UNKEYED_WARNING)
-    warnings.append(_LIMITS_WARNING)
-    if signed_events and plain_events:
-        file_mode = "mixte"
-    elif signed_events:
-        file_mode = "hmac-sha256"
-    elif plain_events:
-        file_mode = "sha256"
-    else:
-        file_mode = "inconnu"
-    return AuditVerification(
-        ok=not errors,
-        keyed=hasher.keyed,
-        events=count,
-        runs=runs,
-        errors=tuple(errors),
-        warnings=tuple(warnings),
-        interrupted=interrupted,
-        file_mode=file_mode,
-        key_missing=missing_key_reported,
-    )
+    def _check_hash(self, label: str, claimed: str, data: Mapping[str, Any]) -> None:
+        """1. The event hash: signed (HMAC) or plain (SHA-256), and consistent with the key."""
+        if claimed.startswith(_KEYED):
+            self.signed_events += 1
+            if not self.hasher.keyed:
+                if not self.missing_key_reported:
+                    self.errors.append(
+                        f"audit signé HMAC mais aucune clé fournie : définissez "
+                        f"{self.key_env or DEFAULT_AUDIT_KEY_ENV} (ou --key-env) pour "
+                        "l'authentifier"
+                    )
+                    self.missing_key_reported = True
+            elif not hmac.compare_digest(claimed, self.hasher.event_hash(data)):
+                self.errors.append(f"{label} : signature invalide (événement modifié ou autre clé)")
+        elif claimed.startswith(_PLAIN):
+            self.plain_events += 1
+            if self.hasher.keyed:
+                self.errors.append(
+                    f"{label} : événement non signé alors qu'une clé est fournie (rétrogradation ?)"
+                )
+            elif not hmac.compare_digest(claimed, self.plain.event_hash(data)):
+                self.errors.append(f"{label} : empreinte invalide (événement modifié)")
+        else:
+            self.errors.append(f"{label} : format d'empreinte inconnu")
+
+    def _check_links(
+        self, label: str, track: _RunTrack, claimed: str, prev: Any, seq: int, kind: str
+    ) -> None:
+        """2. Order, continuity and links with the previous event of the same run."""
+        first = not track.seen and track.last_seq == 0
+        if claimed in track.seen:
+            self.errors.append(f"{label} : événement dupliqué")
+        if first:
+            self._check_first(label, prev, seq, kind)
+        elif seq <= track.last_seq:
+            self.errors.append(f"{label} : ordre invalide (seq précédent {track.last_seq})")
+        elif kind == RUN_RESUMED:
+            self._check_resumed(label, track, prev)
+        else:
+            if seq != track.last_seq + 1:
+                self.errors.append(
+                    f"{label} : seq attendu {track.last_seq + 1} (événement(s) supprimé(s) ?)"
+                )
+            if prev != track.last_hash:
+                self.errors.append(f"{label} : prev_hash ne correspond pas à l'événement précédent")
+
+    def _check_first(self, label: str, prev: Any, seq: int, kind: str) -> None:
+        if kind == RUN_STARTED:
+            if seq != 1 or prev is not None:
+                self.errors.append(
+                    f"{label} : run_started doit ouvrir la chaîne (seq 1, sans prev)"
+                )
+        elif not (kind == RUN_RESUMED and prev is None):
+            self.errors.append(f"{label} : début du run manquant (run_started supprimé ?)")
+
+    def _check_resumed(self, label: str, track: _RunTrack, prev: Any) -> None:
+        if prev is not None and prev not in track.seen:
+            self.errors.append(f"{label} : run_resumed rattaché à un événement inconnu")
+        elif prev != track.last_hash:
+            # Resumed from an earlier checkpoint: the interrupted step is replayed.
+            anchor = -1 if prev is None else track.seen[prev]
+            track.interrupted += sum(1 for s in track.seen.values() if s > anchor)
+
+    def _summarize_runs(self, allow_incomplete: bool) -> tuple[dict[str, str], dict[str, int]]:
+        runs: dict[str, str] = {}
+        interrupted: dict[str, int] = {}
+        for run_id, track in self.tracks.items():
+            done = track.last_kind == RUN_FINISHED
+            runs[run_id] = "terminé" if done else "incomplet"
+            if track.interrupted:
+                interrupted[run_id] = track.interrupted
+                self.warnings.append(
+                    f"run {run_id!r} : {track.interrupted} événement(s) d'un pas interrompu puis "
+                    "rejoué à la reprise (leur fin éventuelle n'est pas vérifiable)"
+                )
+            if not done:
+                message = f"run {run_id!r} incomplet (dernier événement : {track.last_kind or '-'})"
+                if allow_incomplete:
+                    self.warnings.append(message)
+                else:
+                    self.errors.append(message + " : fichier tronqué ou run en cours/interrompu")
+        return runs, interrupted
+
+    def _file_mode(self) -> str:
+        if self.signed_events and self.plain_events:
+            return "mixte"
+        if self.signed_events:
+            return "hmac-sha256"
+        if self.plain_events:
+            return "sha256"
+        return "inconnu"
+
+    def result(self, allow_incomplete: bool) -> AuditVerification:
+        """Final checks (complete runs, warnings) and the verification result."""
+        runs, interrupted = self._summarize_runs(allow_incomplete)
+        if self.count == 0:
+            self.errors.append("aucun événement")
+        if not self.hasher.keyed and self.plain_events:
+            # Only for files really chained without a key (a signed file checked without a
+            # key is already an explicit error).
+            self.warnings.append(_UNKEYED_WARNING)
+        self.warnings.append(_LIMITS_WARNING)
+        return AuditVerification(
+            ok=not self.errors,
+            keyed=self.hasher.keyed,
+            events=self.count,
+            runs=runs,
+            errors=tuple(self.errors),
+            warnings=tuple(self.warnings),
+            interrupted=interrupted,
+            file_mode=self._file_mode(),
+            key_missing=self.missing_key_reported,
+        )
