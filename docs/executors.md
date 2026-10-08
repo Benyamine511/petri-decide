@@ -72,6 +72,18 @@ OpenAICompatible(
 Sans dépendance (`urllib`). Avec `output_model` (un `BaseModel` Pydantic), la réponse est
 validée ; une sortie non conforme lève `ExecutionError` avec les champs fautifs.
 
+`timeout` (défaut 60 s) est une **échéance totale** : connexion, envoi, attente et
+lecture de la réponse compris. Un serveur lent ou qui répond au goutte-à-goutte fait
+échouer l'appel (`ExecutionError` « délai total dépassé »), donc `on_failure`. La réponse
+est bornée à `max_response_bytes` (défaut 10 Mio, `ExecutionError` « réponse trop
+volumineuse » au-delà).
+
+> **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
+> qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
+> incohérent : chaque exécutant borne lui-même sa durée (`timeout` ici ; pour vos
+> fonctions Python, utilisez les délais de vos clients HTTP/SQL). `PydanticAIExecutor`
+> accepte `settings={"timeout": ...}` (voir plus bas).
+
 ## Pydantic AI
 
 ```python

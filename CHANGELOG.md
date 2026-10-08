@@ -128,6 +128,14 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `fsync` (défaut `True` : `os.fsync` à chaque événement et du dossier à la création ;
   `False` : `flush` seul, documenté). `FileCheckpointStore.save` synchronise désormais
   aussi le dossier après `os.replace` (le renommage pouvait être perdu).
+- **`OpenAICompatible` : échéance totale et taille bornée (P8).** `timeout` était un
+  délai par opération de socket : un serveur envoyant 5 octets toutes les 0,4 s retenait
+  un appel `timeout=1` plus de 10 s (r14), et une réponse de taille quelconque était lue
+  en mémoire. `timeout` est désormais une échéance totale (connexion, envoi, attente,
+  lecture ; thread de travail interrompu à l'échéance), et la réponse est bornée par le
+  nouveau paramètre `max_response_bytes` (défaut 10 Mio, contrôlé sur `Content-Length`
+  puis pendant la lecture). Pas de délai global dans l'orchestrateur (un thread ne
+  s'interrompt pas proprement) : documenté.
 
 ### Changements visibles
 
@@ -202,6 +210,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   (`ConfigError`) ; il était accepté avec la dernière valeur.
 - `JsonlAuditSink` fait un `fsync` par événement par défaut (plus lent sur disque lent ;
   `fsync=False` retrouve le comportement 0.3.0, désormais documenté exactement).
+- `OpenAICompatible` : `timeout` borne désormais la durée **totale** de l'appel (un
+  serveur lent qui finissait par répondre peut maintenant échouer) ; nouveau paramètre
+  `max_response_bytes` (10 Mio) ; `timeout <= 0` ou `max_response_bytes < 1` lèvent
+  `ValueError` à la construction.
 
 ## 0.3.0
 

@@ -8,12 +8,19 @@ décide alors de la suite (``on_failure``, nouvelle tentative dans le budget...)
 
 Une exécution = **un** appel au modèle, compté dans ``max_calls``. Il n'y a aucune
 nouvelle tentative cachée : toutes les reprises passent par le réseau, donc par la preuve.
+
+``timeout`` est une **échéance totale** (connexion, envoi, attente et lecture de la
+réponse) : un serveur qui envoie sa réponse au goutte-à-goutte ne retient pas
+l'exécution au-delà. La réponse est aussi bornée en taille (``max_response_bytes``).
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -26,6 +33,17 @@ from .task import TaskView
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 
 Opener = Callable[..., Any]
+
+DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+_CHUNK = 64 * 1024
+
+
+class _TooLarge(Exception):
+    pass
+
+
+class _Cancelled(Exception):
+    pass
 
 
 def extract_json(content: str) -> str:
@@ -56,9 +74,14 @@ class OpenAICompatible:
         json_mode: bool = False,
         headers: Mapping[str, str] | None = None,
         opener: Opener | None = None,
+        max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
     ) -> None:
         if output_model is not None and not hasattr(output_model, "model_validate_json"):
             raise TypeError("output_model doit être une classe pydantic.BaseModel")
+        if not timeout > 0:
+            raise ValueError("timeout doit être un nombre de secondes > 0")
+        if max_response_bytes < 1:
+            raise ValueError("max_response_bytes doit être >= 1")
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else api_key
@@ -70,6 +93,7 @@ class OpenAICompatible:
         self.json_mode = json_mode
         self._headers = dict(headers or {})
         self._opener: Opener = opener or urllib.request.urlopen
+        self.max_response_bytes = max_response_bytes
 
     def __repr__(self) -> str:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
@@ -95,6 +119,66 @@ class OpenAICompatible:
         messages.append({"role": "user", "content": user})
         return messages
 
+    def _read(self, response: Any, cancelled: threading.Event) -> bytes:
+        headers = getattr(response, "headers", None)
+        length = headers.get("Content-Length") if headers is not None else None
+        if length is not None and str(length).isdigit() and int(length) > self.max_response_bytes:
+            raise _TooLarge
+        read = getattr(response, "read1", None) or response.read
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            if cancelled.is_set():
+                raise _Cancelled
+            chunk = read(_CHUNK)
+            if not chunk:
+                return b"".join(chunks)
+            size += len(chunk)
+            if size > self.max_response_bytes:
+                raise _TooLarge
+            chunks.append(chunk)
+
+    def _send(self, request: urllib.request.Request, key: Secret | None) -> bytes:
+        """Envoie la requête et lit la réponse dans l'échéance totale ``timeout``."""
+        outcome: dict[str, Any] = {}
+        cancelled = threading.Event()
+        opened: list[Any] = []
+
+        def work() -> None:
+            try:
+                with self._opener(request, timeout=self.timeout) as response:
+                    opened.append(response)
+                    outcome["body"] = self._read(response, cancelled)
+            except BaseException as exc:  # relevée dans le thread appelant
+                outcome["error"] = exc
+
+        deadline = time.monotonic() + self.timeout
+        worker = threading.Thread(target=work, name="petri-openai-call", daemon=True)
+        worker.start()
+        worker.join(max(0.0, deadline - time.monotonic()))
+        if worker.is_alive():
+            cancelled.set()
+            for response in opened:  # interrompt une lecture en cours si possible
+                with contextlib.suppress(Exception):
+                    response.close()
+            raise ExecutionError(
+                f"délai total dépassé ({self.timeout:g} s) en attendant {self.base_url}"
+            )
+        error = outcome.get("error")
+        if error is None:
+            return bytes(outcome["body"])
+        if isinstance(error, _TooLarge):
+            raise ExecutionError(
+                f"réponse trop volumineuse (plus de {self.max_response_bytes} octets) "
+                f"depuis {self.base_url}"
+            )
+        if isinstance(error, urllib.error.HTTPError):
+            raise ExecutionError(f"HTTP {error.code} depuis {self.base_url}")
+        if isinstance(error, urllib.error.URLError | TimeoutError | OSError):
+            reason = redact(str(getattr(error, "reason", error)), key)
+            raise ExecutionError(f"serveur injoignable ({type(error).__name__}: {reason})")
+        raise error
+
     def __call__(self, task: TaskView) -> Any:
         """Un appel au modèle ; renvoie le texte ou l'objet ``output_model`` validé."""
         task.charge(1)
@@ -115,15 +199,10 @@ class OpenAICompatible:
             headers=headers,
             method="POST",
         )
+        raw = self._send(request, key)
         try:
-            with self._opener(request, timeout=self.timeout) as response:
-                body = json.loads(response.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            raise ExecutionError(f"HTTP {exc.code} depuis {self.base_url}") from None
-        except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            reason = redact(str(getattr(exc, "reason", exc)), key)
-            raise ExecutionError(f"serveur injoignable ({type(exc).__name__}: {reason})") from None
-        except json.JSONDecodeError:
+            body = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
             raise ExecutionError("réponse du serveur non JSON") from None
 
         try:
