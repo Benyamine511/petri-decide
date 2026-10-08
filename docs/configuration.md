@@ -67,6 +67,8 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify` ; few-shot GLiNER seulement avec `router.few_shot: true` |
 | `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
 | `max_chars` | `20000` | au-delà, l'entrée est malformée |
+| `temperature` | `1.0` | 0.5.0, opt-in: `T` in ]0, 100] applied to the router probabilities (`< 1` sharpens); see [Calibration](calibration.md#optional-per-label-bias-and-temperature-050) |
+| `bias` | none | 0.5.0, opt-in: per-label offsets, inline `{label: number}` (every label) or a file written by `petri-decide fit-bias` |
 
 Chaque route doit consommer exactement 1 jeton de la source. Une route appartient à un
 seul point. Les caractères `(` et `)` sont interdits dans les noms et descriptions de

@@ -1,11 +1,16 @@
 """Routage : labels, porte de décision, routeurs fournis et calibration."""
 
+from .adjust import LabelBias, adjust_probabilities
 from .calibration import (
     LabeledSample,
     TauRow,
+    TemperatureFit,
     calibrate_conformal,
     evaluate_gate,
+    fit_label_bias,
+    fit_temperature,
     load_labeled,
+    load_texts,
     sweep_tau,
 )
 from .conformal import (
@@ -37,10 +42,13 @@ __all__ = [
     "GlinerOnnxRouter",
     "GlinerRouter",
     "KeywordRouter",
+    "LabelBias",
     "LabelSpec",
     "LabeledSample",
     "Router",
     "TauRow",
+    "TemperatureFit",
+    "adjust_probabilities",
     "build_router",
     "calibrate_conformal",
     "clear_shared_models",
@@ -49,6 +57,9 @@ __all__ = [
     "evaluate_conformal",
     "evaluate_gate",
     "fit_conformal",
+    "fit_label_bias",
+    "fit_temperature",
     "load_labeled",
+    "load_texts",
     "sweep_tau",
 ]

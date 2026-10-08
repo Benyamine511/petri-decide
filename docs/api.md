@@ -155,7 +155,7 @@ Applique le pipeline de décision d'un `DecisionPoint` avec un routeur.
 *classe* — `petri_decide.DecisionPoint`
 
 ```text
-DecisionPoint(name: str, source: str, labels: tuple[LabelSpec, ...], fallback: str, error: str | None = None, field: str | None = None, tau: float = 0.75, instruction: str = '', detectors: tuple[str, ...] = ('pii',), constraints: tuple[Constraint, ...] = (), router: Mapping[str, Any] = <factory>, examples: tuple[Example, ...] = (), whitespace_is_corruption: bool = False, max_chars: int = 20000, conformal: ConformalCalibration | None = None)
+DecisionPoint(name: str, source: str, labels: tuple[LabelSpec, ...], fallback: str, error: str | None = None, field: str | None = None, tau: float = 0.75, instruction: str = '', detectors: tuple[str, ...] = ('pii',), constraints: tuple[Constraint, ...] = (), router: Mapping[str, Any] = <factory>, examples: tuple[Example, ...] = (), whitespace_is_corruption: bool = False, max_chars: int = 20000, conformal: ConformalCalibration | None = None, temperature: float = 1.0, bias: Mapping[str, float] = <factory>)
 ```
 
 Configuration complète d'un point de décision.
@@ -222,6 +222,16 @@ fit_conformal(samples: Iterable[tuple[Mapping[str, float], str]], labels: Sequen
 
 Calibre les seuils à partir de `(probabilités, label vrai)`.
 
+### `fit_label_bias`
+
+*fonction* — `petri_decide.fit_label_bias`
+
+```text
+fit_label_bias(gate: DecisionGate, texts: Iterable[str]) -> LabelBias
+```
+
+Per-label offsets that remove the router's systematic preference, without labels.
+
 ### `GlinerOnnxRouter`
 
 *classe* — `petri_decide.GlinerOnnxRouter`
@@ -277,6 +287,16 @@ KeywordRouter(*, prior: Mapping[str, float] | None = None, weight: float = 3.0, 
 ```
 
 Routeur à mots-clés (voir le module pour la formule).
+
+### `LabelBias`
+
+*classe* — `petri_decide.LabelBias`
+
+```text
+LabelBias(offsets: Mapping[str, float], point: str = '', samples: int = 0)
+```
+
+Per-label offsets fitted on unlabeled texts (JSON file read by the `bias` key).
 
 ### `LabelSpec`
 
@@ -958,6 +978,16 @@ Routage : labels, porte de décision, routeurs fournis et calibration.
 
 Noms propres à ce sous-paquet (les autres sont repris par `petri_decide`).
 
+### `adjust_probabilities`
+
+*fonction* — `petri_decide.routing.adjust_probabilities`
+
+```text
+adjust_probabilities(probabilities: Mapping[str, float], *, temperature: float = 1.0, bias: Mapping[str, float] | None = None) -> dict[str, float]
+```
+
+`p'_i = S * w_i / sum(w)` with `log w_i = (log p_i - b_i) / T` and `S = sum(p)`.
+
 ### `build_router`
 
 *fonction* — `petri_decide.routing.build_router`
@@ -1058,6 +1088,16 @@ Exemple de contrôle : `verify` vérifie que `text` part sur `expect`.
 
 Valeur : `'fallback'`
 
+### `fit_temperature`
+
+*fonction* — `petri_decide.routing.fit_temperature`
+
+```text
+fit_temperature(gate: DecisionGate, samples: Iterable[LabeledSample], grid: Sequence[float] = (0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5, 1.55, 1.6, 1.65, 1.7, 1.75, 1.8, 1.85, 1.9, 1.95, 2.0, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3, 2.35, 2.4, 2.45, 2.5, 2.55, 2.6, 2.65, 2.7, 2.75, 2.8, 2.85, 2.9, 2.95, 3.0)) -> TemperatureFit
+```
+
+Temperature that minimizes the negative log-likelihood of the true labels.
+
 ### `LabeledSample`
 
 *classe* — `petri_decide.routing.LabeledSample`
@@ -1078,6 +1118,16 @@ load_labeled(path: str | Path) -> list[LabeledSample]
 
 Lit un fichier JSON Lines `{"text", "label"}`.
 
+### `load_texts`
+
+*fonction* — `petri_decide.routing.load_texts`
+
+```text
+load_texts(path: str | Path) -> list[str]
+```
+
+Read the `text` of each line of a JSON Lines file (any `label` is ignored).
+
 ### `TauRow`
 
 *classe* — `petri_decide.routing.TauRow`
@@ -1087,6 +1137,16 @@ TauRow(tau: float, coverage: float, accuracy: float, fallback_rate: float)
 ```
 
 Mesures pour un seuil donné.
+
+### `TemperatureFit`
+
+*classe* — `petri_decide.routing.TemperatureFit`
+
+```text
+TemperatureFit(temperature: float, nll: float, nll_at_1: float, samples: int)
+```
+
+Result of `fit_temperature`.
 
 ## `petri_decide.verify`
 

@@ -331,6 +331,27 @@ values do not share a session.
 router: {type: gliner-onnx, export_dir: ./export_multi, threads: 3}
 ```
 
+### Label bias and temperature
+
+Since 0.5.0 two opt-in point keys correct the probabilities of any router before the
+gate uses them: `bias` (per-label offsets fitted on unlabeled texts with
+`petri-decide fit-bias`) and `temperature` (`softmax(z / T)`, fitted with
+`petri-decide calibrate --fit-temperature`). On the study's sample, the bias fitted
+without labels raised the accuracy of French names with descriptions from 59.4 % to
+75.6 %, and the fitted temperature was below 1 (under-confident softmax). Details,
+measurements and limits: [Calibration](calibration.md#optional-per-label-bias-and-temperature-050).
+
+### Why there is no multi-label mode
+
+GLiNER2 can score labels independently (a sigmoid per label, several labels per text).
+petri-decide does not expose it, on purpose: a decision point consumes **one** token
+and fires **one** route, the gate's contract is "probabilities in [0, 1], sum ≤ 1", and
+both the `tau` threshold and the conformal guarantee are defined for one true label per
+text. Independent scores would break the sum contract and the guarantee. When a text
+can carry several intents, model them as separate decision points (each with its own
+labels and fallback), or route to a human review when the conformal set has several
+labels (`conformal_ambiguous`).
+
 ## Plusieurs points de décision
 
 `routing` accepte une liste. Exemple : tri à l'entrée, puis décision sur la synthèse

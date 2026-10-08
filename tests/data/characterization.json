@@ -81,6 +81,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [],
       "detectors": [],
       "error": "route_error",
@@ -138,9 +139,11 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      },
      {
+      "bias": {},
       "constraints": [],
       "detectors": [],
       "error": null,
@@ -176,6 +179,7 @@
       },
       "source": "decision",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -727,6 +731,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [
        {
         "forbid": [
@@ -805,6 +810,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -1117,6 +1123,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [
        {
         "forbid": [
@@ -1195,6 +1202,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -1507,6 +1515,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [
        {
         "forbid": [
@@ -1585,6 +1594,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -2180,6 +2190,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [],
       "detectors": [
        "pii"
@@ -2216,6 +2227,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -2425,6 +2437,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [
        {
         "forbid": [
@@ -2479,6 +2492,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": true
      }
     ],
@@ -2710,6 +2724,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [],
       "detectors": [
        "pii"
@@ -2746,6 +2761,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -2954,6 +2970,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [],
       "detectors": [
        "pii"
@@ -2990,6 +3007,7 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],
@@ -3417,6 +3435,7 @@
     ],
     "points": [
      {
+      "bias": {},
       "constraints": [],
       "detectors": [
        "pii"
@@ -3453,9 +3472,11 @@
       },
       "source": "request",
       "tau": 0.6,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      },
      {
+      "bias": {},
       "constraints": [],
       "detectors": [
        "pii"
@@ -3481,6 +3502,7 @@
       },
       "source": "inbox",
       "tau": 0.75,
+      "temperature": 1.0,
       "whitespace_is_corruption": false
      }
     ],

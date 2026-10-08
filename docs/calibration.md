@@ -120,6 +120,57 @@ des données personnelles, avec leur vraie intention : elles comptent pour le ro
 **Recalibrez** toute calibration produite par 0.4.0 sur un point qui a des contraintes
 (voir [Migration](migration-0.4.md#de-040-à-041)).
 
+### Optional: per-label bias and temperature (0.5.0)
+
+A zero-shot router often prefers some labels whatever the text (a generic name, a long
+description), and its softmax is rarely calibrated. Two opt-in point keys correct the
+router probabilities **before** detectors, constraints, the conformal set and `tau`:
+
+```bash
+# 1. bias: fitted on UNLABELED texts that look like production traffic
+petri-decide fit-bias workflow.yaml traffic.jsonl --out label_bias.json
+# 2. temperature: fitted on a labeled set (negative log-likelihood, grid 0.10 to 3.00)
+petri-decide calibrate workflow.yaml labeled.jsonl --fit-temperature
+```
+
+```yaml
+routing:
+  name: tri
+  bias: label_bias.json     # or inline: {simple: 0.4, complexe: -0.1, humain: -0.3}
+  temperature: 0.55         # < 1 sharpens, > 1 flattens; 1 = unchanged (default)
+```
+
+- `bias` subtracts one offset per label in log space. `fit-bias` sets it to the mean of
+  `log p` of each label over the texts, centered; for a softmax router this is the same
+  as centering each label's logit on its mean. No label is needed (a `label` field in the
+  file is ignored); malformed inputs are skipped;
+- `temperature` divides the log-probabilities: `softmax(z / T)` for a softmax router. It
+  never changes the best label, only how confident the gate thinks it is;
+- for any router the total mass is kept (the "sum ≤ 1" contract still holds) and a label
+  at 0 stays at 0. Without these keys the router output is used unchanged;
+- **recalibrate afterwards** (`tau` sweep or `--conformal`): both change the
+  probabilities the thresholds were computed on. `calibrate` and `fit-bias` measure the
+  router through the point's adjustments: `calibrate` uses the configured `bias` and
+  `temperature`; `fit-bias` and `--fit-temperature` start from the raw router output (the
+  temperature fit keeps the configured `bias`).
+
+What to expect, measured offline on the cached GLiNER2 scores of the internal study
+(French MASSIVE sample, 12 intents, 180 sentences, 2 folds: fitted on one half,
+measured on the other; the replay through `fit_label_bias` gives the same counts as the
+study for all 19 configurations):
+
+| Label wording | Raw accuracy | With `bias` |
+|---|---|---|
+| French name + description (list of nouns) | 107/180 (59.4 %) | 136/180 (75.6 %) |
+| neutral name (`option_1`...) + same description | 85/180 (47.2 %) | 124/180 (68.9 %) |
+| English intent identifier, no description | 120/180 (66.7 %) | 124/180 (68.9 %) |
+| French name, no description | 139/180 (77.2 %) | 135/180 (75.0 %) |
+
+The correction helps most when the labels are poorly worded and can cost a little when
+they are already good: compare on your own separate labeled set before adopting it. On
+the same data, the fitted temperature was below 1 (0.45 to 0.95 depending on the label
+wording), i.e. the raw softmax was under-confident.
+
 ## 4. Contrôler sur le jeu séparé
 
 ```bash

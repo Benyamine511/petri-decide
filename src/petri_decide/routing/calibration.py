@@ -23,10 +23,12 @@ replis. Les détecteurs ne sont pas exécutés pendant la calibration.
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from .adjust import LOG_FLOOR, LabelBias, adjust_probabilities
 from .conformal import (
     ConformalCalibration,
     ConformalReport,
@@ -38,6 +40,8 @@ from .gate import DecisionGate
 from .point import routes_automatically
 
 DEFAULT_TAUS = tuple(round(0.05 * i, 2) for i in range(1, 20))
+DEFAULT_TEMPERATURES = tuple(round(0.05 * i, 2) for i in range(2, 61))
+"""Grid searched by :func:`fit_temperature`: 0.10 to 3.00 by steps of 0.05."""
 
 
 @dataclass(frozen=True)
@@ -66,6 +70,119 @@ def load_labeled(path: str | Path) -> list[LabeledSample]:
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
             raise ValueError(f"{path}:{number} : ligne invalide ({type(exc).__name__})") from None
     return samples
+
+
+def load_texts(path: str | Path) -> list[str]:
+    """Read the ``text`` of each line of a JSON Lines file (any ``label`` is ignored).
+
+    Raises ``ValueError`` (with the line number) if a line is invalid.
+
+    Args:
+        path: ``.jsonl`` file of ``{"text": ...}`` lines, labeled or not.
+    """
+    texts: list[str] = []
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            texts.append(str(json.loads(line)["text"]))
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise ValueError(f"{path}:{number}: invalid line ({type(exc).__name__})") from None
+    return texts
+
+
+def fit_label_bias(gate: DecisionGate, texts: Iterable[str]) -> LabelBias:
+    """Per-label offsets that remove the router's systematic preference, without labels.
+
+    ``b_i`` is the mean of ``log p_i`` (clamped at ``1e-12``) over the usable texts, as
+    returned by :meth:`DecisionGate.router_probabilities` (before any bias or
+    temperature already configured), then centered so that the offsets sum to zero
+    (softmax is invariant to a common shift). For a softmax router, subtracting ``b_i``
+    is the same as centering each label's logit on its mean over the texts.
+
+    Use texts that look like production traffic; labels are not needed, and any label in
+    the file is ignored. Malformed inputs are skipped. Raises ``ValueError`` if no text
+    is usable.
+
+    Args:
+        gate: gate of the point (its router produces the probabilities).
+        texts: unlabeled texts.
+    """
+    names = gate.point.label_names
+    sums = dict.fromkeys(names, 0.0)
+    count = 0
+    for text in texts:
+        if gate.problem(text) is not None:
+            continue
+        probabilities = gate.router_probabilities(text)
+        for name in names:
+            sums[name] += math.log(max(probabilities[name], LOG_FLOOR))
+        count += 1
+    if count == 0:
+        raise ValueError("no usable text")
+    means = {name: total / count for name, total in sums.items()}
+    center = sum(means.values()) / len(means)
+    return LabelBias(
+        offsets={name: means[name] - center for name in names},
+        point=gate.point.name,
+        samples=count,
+    )
+
+
+@dataclass(frozen=True)
+class TemperatureFit:
+    """Result of :func:`fit_temperature`."""
+
+    temperature: float
+    """Grid value with the lowest negative log-likelihood."""
+    nll: float
+    """Mean negative log-likelihood of the true label at ``temperature``."""
+    nll_at_1: float
+    """Same measure at ``T = 1`` (no temperature), for comparison."""
+    samples: int
+
+
+def fit_temperature(
+    gate: DecisionGate,
+    samples: Iterable[LabeledSample],
+    grid: Sequence[float] = DEFAULT_TEMPERATURES,
+) -> TemperatureFit:
+    """Temperature that minimizes the negative log-likelihood of the true labels.
+
+    Measured on the router alone (:meth:`DecisionGate.router_probabilities`), with the
+    point's ``bias`` applied when it has one, and the ``temperature`` already configured
+    ignored. Fit it on a labeled set **separate** from the one used to check the result,
+    then recalibrate ``tau`` or the conformal thresholds with the new value: the
+    temperature changes the probabilities, not the ranking of the labels.
+
+    Args:
+        gate: gate of the point.
+        samples: labeled examples (malformed inputs are skipped).
+        grid: candidate temperatures (each in ``]0, 100]``).
+    """
+    if not grid:
+        raise ValueError("empty temperature grid")
+    names = set(gate.point.label_names)
+    bias = gate.point.bias or None
+    rows: list[tuple[dict[str, float], str]] = []
+    for sample in samples:
+        if sample.label not in names:
+            raise ValueError(f"label inconnu pour le point {gate.point.name!r} : {sample.label!r}")
+        if gate.problem(sample.text) is None:
+            rows.append((gate.router_probabilities(sample.text), sample.label))
+    if not rows:
+        raise ValueError("aucun exemple exploitable")
+
+    def nll(temperature: float) -> float:
+        total = 0.0
+        for probabilities, label in rows:
+            adjusted = adjust_probabilities(probabilities, temperature=temperature, bias=bias)
+            total -= math.log(max(adjusted[label], LOG_FLOOR))
+        return total / len(rows)
+
+    scores = {temperature: nll(temperature) for temperature in grid}
+    best = min(grid, key=scores.__getitem__)
+    return TemperatureFit(best, scores[best], nll(1.0), len(rows))
 
 
 @dataclass(frozen=True)

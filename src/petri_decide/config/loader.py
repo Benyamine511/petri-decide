@@ -25,6 +25,7 @@ from ..errors import ConfigError
 from ..human.policies import DEFAULT_REVIEWER
 from ..net.engine import certain_store_conflicts
 from ..net.model import BudgetPair, Kind, Net, Transition
+from ..routing.adjust import LabelBias, check_bias, check_temperature
 from ..routing.conformal import ConformalCalibration
 from ..routing.gliner import check_prompt_text
 from ..routing.labels import LabelSpec
@@ -84,6 +85,8 @@ _POINT_KEYS = {
     "whitespace_is_corruption",
     "max_chars",
     "conformal",
+    "temperature",
+    "bias",
 }
 _LABEL_KEYS = {"transition", "description", "keywords", "tau"}
 
@@ -411,6 +414,8 @@ def _parse_point(
         ),
         max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
         conformal=conformal,
+        temperature=_temperature(entry, where),
+        bias=MappingProxyType(_load_bias(entry, where, name, labels, base_dir)),
     )
     if router.get("type") in _GLINER_ROUTERS:
         _check_gliner_prompt(point, where)
@@ -524,6 +529,41 @@ def _load_conformal(
     if conformal.point and conformal.point != name:
         raise ConfigError(f"{where}.conformal : calibration du point {conformal.point!r}")
     return conformal
+
+
+def _temperature(entry: Mapping[str, Any], where: str) -> float:
+    try:
+        return check_temperature(entry.get("temperature", 1.0), f"{where}.temperature")
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
+
+
+def _load_bias(
+    entry: Mapping[str, Any], where: str, name: str, labels: list[LabelSpec], base_dir: Path
+) -> dict[str, float]:
+    """``bias``: inline ``{label: offset}`` or a file written by ``petri-decide fit-bias``."""
+    raw = entry.get("bias")
+    if raw is None:
+        return {}
+    names = [label.name for label in labels]
+    if isinstance(raw, Mapping):
+        values: Mapping[str, Any] = raw
+    else:
+        path = Path(_text(raw, f"{where}.bias"))
+        path = path if path.is_absolute() else base_dir / path
+        try:
+            bias = LabelBias.load(path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise ConfigError(
+                f"{where}.bias : unreadable label bias file ({type(exc).__name__}: {exc})"
+            ) from None
+        if bias.point and bias.point != name:
+            raise ConfigError(f"{where}.bias : label bias fitted for point {bias.point!r}")
+        values = bias.offsets
+    try:
+        return check_bias(values, names, f"{where}.bias")
+    except ValueError as exc:
+        raise ConfigError(str(exc)) from None
 
 
 def _check_unique_points(points: list[DecisionPoint]) -> None:
@@ -843,13 +883,16 @@ def _parse_actors(
 
 
 def _fingerprint(raw: Mapping[str, Any], points: list[DecisionPoint]) -> str:
+    payload: dict[str, Any] = {
+        "config": raw,
+        "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
+    }
+    biased = {p.name: dict(p.bias) for p in points if p.bias}
+    if biased:
+        # Only when used: fingerprints of configurations without bias are unchanged.
+        payload["bias"] = biased
     try:
-        return stable_hash(
-            {
-                "config": raw,
-                "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
-            }
-        )
+        return stable_hash(payload)
     except TypeError as exc:
         raise ConfigError(
             f"configuration : {exc} ; une configuration ne contient que des valeurs "

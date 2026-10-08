@@ -32,6 +32,7 @@ from typing import Any
 
 from ..audit.hashing import sha256_text
 from ..errors import ConfigError, ContractViolation, MalformedInput
+from .adjust import adjust_probabilities, check_bias, check_temperature
 from .detectors import Detector
 from .labels import Router
 from .point import DecisionPoint, routes_automatically
@@ -109,6 +110,12 @@ class DecisionGate:
                 f"({missing[0]}: {{class: 'module:Classe', options: {{...}}}} ou "
                 "{callable: 'module:fonction'}), ou passez Orchestrator(detectors=...)"
             )
+        try:
+            check_temperature(point.temperature, f"routing.{point.name}.temperature")
+            if point.bias:
+                check_bias(point.bias, point.label_names, f"routing.{point.name}.bias")
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from None
         self.point = point
         self.router = router
         self._detectors = {name: detectors[name] for name in point.detectors}
@@ -166,8 +173,21 @@ class DecisionGate:
             for label in constraint.forbid
         )
 
+    def router_probabilities(self, text: str) -> dict[str, float]:
+        """Router output with its contract checked, **before** bias and temperature.
+
+        This is what :func:`~petri_decide.routing.calibration.fit_label_bias` measures.
+        """
+        with self._lock:
+            raw = self.router.probabilities(text, self.point.labels, self.point.instruction)
+        return self._checked(raw)
+
     def raw_probabilities(self, text: str) -> dict[str, float]:
         """Probabilités du **routeur seul**, contrat vérifié, sans détecteur ni contrainte.
+
+        The optional ``bias`` and ``temperature`` of the point (0.5.0, see
+        :mod:`petri_decide.routing.adjust`) are applied; without them the router output
+        is returned unchanged.
 
         C'est ce que la calibration mesure (:mod:`petri_decide.routing.calibration`) : la
         garantie conforme porte sur le routeur (« le label vrai est dans l'ensemble
@@ -175,9 +195,11 @@ class DecisionGate:
         production, par :meth:`decide`. Calibrer après contraintes donnait une probabilité
         nulle au label vrai des exemples signalés, donc un seuil faussé (0.4.0).
         """
-        with self._lock:
-            raw = self.router.probabilities(text, self.point.labels, self.point.instruction)
-        return self._checked(raw)
+        checked = self.router_probabilities(text)
+        point = self.point
+        if point.temperature == 1.0 and not point.bias:
+            return checked
+        return adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
 
     def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
         """Probabilités après contrat **et contraintes**, et drapeaux levés (production).

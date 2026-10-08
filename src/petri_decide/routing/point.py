@@ -72,6 +72,10 @@ class DecisionPoint:
     whitespace_is_corruption: bool = False
     max_chars: int = 20_000
     conformal: ConformalCalibration | None = None
+    temperature: float = 1.0
+    """Opt-in (0.5.0): ``T`` applied to the router probabilities, see :mod:`.adjust`."""
+    bias: Mapping[str, float] = dc_field(default_factory=lambda: MappingProxyType({}))
+    """Opt-in (0.5.0): per-label offsets ``{label: b}``, see :mod:`.adjust`; empty = none."""
 
     @property
     def label_names(self) -> tuple[str, ...]:

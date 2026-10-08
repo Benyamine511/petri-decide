@@ -8,6 +8,7 @@ Commandes :
 * ``run CONFIG ENTRÉE`` : exécute un texte ou un fichier JSON Lines ;
 * ``resume CONFIG RUN_ID --checkpoints DOSSIER`` : reprend un run interrompu ;
 * ``calibrate CONFIG ÉTIQUETÉS`` : balayage de ``tau`` ou calibration conforme ;
+* ``fit-bias CONFIG TEXTS`` : per-label bias fitted on unlabeled texts (``bias`` key) ;
 * ``audit-verify FICHIER`` : vérifie la chaîne d'un fichier d'audit JSON Lines ;
 * ``purge DOSSIER --older-than 30d`` : supprime les checkpoints des runs terminés.
 
@@ -37,7 +38,10 @@ from .routing.calibration import (
     MIN_RELIABLE_ROUTED,
     calibrate_conformal,
     evaluate_gate,
+    fit_label_bias,
+    fit_temperature,
     load_labeled,
+    load_texts,
     recommend_tau,
     shared_examples,
     sweep_tau,
@@ -128,7 +132,21 @@ def _parser() -> argparse.ArgumentParser:
         type=_fraction,
         help="exactitude visée sur la part routée (0.9 ou 90) : recommande un tau",
     )
+    calibrate.add_argument(
+        "--fit-temperature",
+        action="store_true",
+        help="temperature minimizing the negative log-likelihood (value for the temperature key)",
+    )
     calibrate.add_argument("--json", action="store_true", help="résultat en JSON")
+
+    fit_bias = sub.add_parser(
+        "fit-bias", help="per-label bias correction fitted on unlabeled texts"
+    )
+    fit_bias.add_argument("config")
+    fit_bias.add_argument("texts", help=".jsonl file of {text} lines (labels are ignored)")
+    fit_bias.add_argument("--point", help="decision point (the first one by default)")
+    fit_bias.add_argument("--out", default="label_bias.json", help="bias file written")
+    fit_bias.add_argument("--json", action="store_true", help="result as JSON")
 
     audit_verify = sub.add_parser(
         "audit-verify", help="vérifie l'intégrité d'un fichier d'audit (chaînage, signatures)"
@@ -402,9 +420,63 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     samples = load_labeled(args.labeled)
     usable = usable_count(gate, samples)
     counts = {"usable": usable, "ignored": len(samples) - usable, "total": len(samples)}
+    if args.fit_temperature:
+        return _calibrate_temperature(args, out, name, gate, samples)
     if args.conformal:
         return _calibrate_conformal(args, out, name, gate, samples, counts)
     return _calibrate_sweep(args, out, name, gate, samples, counts)
+
+
+def _cmd_fit_bias(args: argparse.Namespace, out: TextIO) -> int:
+    orchestrator = Orchestrator(args.config, require_verified=False)
+    name = args.point or next(iter(orchestrator.gates), None)
+    if name is None or name not in orchestrator.gates:
+        raise PetriDecideError(f"point de décision inconnu : {name!r}")
+    texts = load_texts(args.texts)
+    bias = fit_label_bias(orchestrator.gates[name], texts)
+    bias.save(args.out)
+    ignored = len(texts) - bias.samples
+    if args.json:
+        payload = {**bias.to_dict(), "ignored": ignored, "out": args.out}
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
+    print(
+        f"Point {name!r}: bias fitted on {bias.samples} text(s)"
+        + (f" ({ignored} malformed input(s) ignored)" if ignored else ""),
+        file=out,
+    )
+    for label, offset in sorted(bias.offsets.items(), key=lambda item: -item[1]):
+        print(f"  {label:24s} {offset:+.3f}", file=out)
+    print(
+        f"Written to {args.out}. In the configuration, point {name!r}:  bias: {args.out}\n"
+        "Then recalibrate (tau sweep or --conformal): the probabilities change.",
+        file=out,
+    )
+    return 0
+
+
+def _calibrate_temperature(
+    args: argparse.Namespace, out: TextIO, name: str, gate: Any, samples: list[Any]
+) -> int:
+    fit = fit_temperature(gate, samples)
+    if args.json:
+        payload = {
+            "point": name,
+            "temperature": fit.temperature,
+            "nll": fit.nll,
+            "nll_at_1": fit.nll_at_1,
+            "samples": fit.samples,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
+    print(
+        f"Point {name!r}: temperature {fit.temperature:.2f} on {fit.samples} example(s) "
+        f"(negative log-likelihood {fit.nll:.4f}, {fit.nll_at_1:.4f} at T = 1); "
+        f"in the configuration, point {name!r}:  temperature: {fit.temperature:.2f}\n"
+        "Then recalibrate (tau sweep or --conformal) on a separate set.",
+        file=out,
+    )
+    return 0
 
 
 def _counted(counts: dict[str, int]) -> str:
@@ -610,6 +682,7 @@ _COMMANDS = {
     "run": _cmd_run,
     "resume": _cmd_resume,
     "calibrate": _cmd_calibrate,
+    "fit-bias": _cmd_fit_bias,
     "audit-verify": _cmd_audit_verify,
     "purge": _cmd_purge,
 }

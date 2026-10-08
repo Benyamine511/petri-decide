@@ -14,6 +14,23 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
 
 ### Added
 
+- Optional per-label bias correction (GUIDE point 1): point key `bias` (inline
+  `{label: offset}` or a file), `petri-decide fit-bias CONFIG TEXTS` and
+  `fit_label_bias()` fit it on unlabeled texts (mean log-probability per label,
+  centered); `LabelBias` reads and writes the file. Replayed on the cached scores of the
+  GLiNER study, it reproduces the study's counts exactly (French names with descriptions:
+  107/180 → 136/180 on the held-out fold).
+- Optional temperature (GUIDE point 2): point key `temperature` (default 1.0, unchanged
+  behavior), `petri-decide calibrate --fit-temperature` and `fit_temperature()` (lowest
+  negative log-likelihood on a grid 0.10 to 3.00). Both adjustments keep the total mass
+  of the router probabilities and are applied before detectors, constraints and
+  thresholds; `DecisionGate.router_probabilities()` returns the unadjusted output and
+  `adjust_probabilities()` is public. No multi-label mode: it is incompatible with the
+  gate (one route per token, sum ≤ 1, conformal guarantee for one true label); see
+  docs/routing.md.
+- The configuration fingerprint includes the bias offsets only when a point has some, so
+  the fingerprints of existing configurations do not change.
+
 - Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing
   is printed unless the application configures logging); see
   [production](docs/production.md#logging).
