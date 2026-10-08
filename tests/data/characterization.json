@@ -1,0 +1,3753 @@
+{
+ "files": {
+  "example_claims": {
+   "proof": {
+    "final_states": [
+     "paid",
+     "closed"
+    ],
+    "max_calls_bound": 1,
+    "max_fires_bound": 8,
+    "smoke": [],
+    "states": 12,
+    "violations": [],
+    "warnings": [
+     "point 'decision' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "coverage": {
+      "callable": "claims_executors:coverage",
+      "type": "python"
+     },
+     "fraud_score": {
+      "callable": "claims_executors:fraud_score",
+      "type": "python"
+     },
+     "payment": {
+      "callable": "claims_executors:payment",
+      "type": "python"
+     },
+     "synthesis": {
+      "callable": "claims_executors:synthesis",
+      "type": "python"
+     }
+    },
+    "fingerprint": "sha256:ed6e0c69d80d95ec075e47f4450f37dfa549530e844641769f1dfeb2a8875ae3",
+    "humans": {
+     "expert": {
+      "pattern": "(?i)incendie criminel",
+      "type": "reject_if_matches"
+     },
+     "manager": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "closed": 0,
+     "coverage_done": 0,
+     "coverage_failed": 0,
+     "coverage_in": 0,
+     "decision": 0,
+     "expert_review": 0,
+     "fraud_done": 0,
+     "fraud_failed": 0,
+     "fraud_in": 0,
+     "manager_review": 0,
+     "paid": 0,
+     "pay": 0,
+     "request": 1
+    },
+    "max_calls": 1,
+    "max_fires": 20,
+    "parallel": true,
+    "places": [
+     "request",
+     "fraud_in",
+     "coverage_in",
+     "fraud_done",
+     "coverage_done",
+     "fraud_failed",
+     "coverage_failed",
+     "decision",
+     "pay",
+     "expert_review",
+     "manager_review",
+     "paid",
+     "closed"
+    ],
+    "points": [
+     {
+      "constraints": [],
+      "detectors": [],
+      "error": "route_error",
+      "examples": [
+       {
+        "expect": "express",
+        "text": "Bris de glace sur le pare-brise."
+       },
+       {
+        "expect": "complet",
+        "text": "Incendie dans la cuisine."
+       }
+      ],
+      "fallback": "route_atypique",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "bris de glace ou petit sinistre standard",
+        "keywords": [
+         "bris de glace",
+         "pare-brise"
+        ],
+        "name": "express",
+        "tau": null,
+        "transition": "route_express"
+       },
+       {
+        "description": "sinistre important à analyser",
+        "keywords": [
+         "dégât des eaux",
+         "incendie",
+         "vol"
+        ],
+        "name": "complet",
+        "tau": null,
+        "transition": "route_complet"
+       },
+       {
+        "description": "litige, contestation ou cas inhabituel",
+        "keywords": [
+         "litige",
+         "contestation",
+         "avocat"
+        ],
+        "name": "atypique",
+        "tau": null,
+        "transition": "route_atypique"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     },
+     {
+      "constraints": [],
+      "detectors": [],
+      "error": null,
+      "examples": [],
+      "fallback": "route_investigate",
+      "field": "synthese",
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [
+         "risque faible"
+        ],
+        "name": "indemniser",
+        "tau": null,
+        "transition": "route_pay"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "risque élevé",
+         "exclusion"
+        ],
+        "name": "enquete",
+        "tau": null,
+        "transition": "route_investigate"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "decision",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "decision",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "route_error",
+      "fallback": "route_atypique",
+      "name": "tri",
+      "routes": [
+       "route_express",
+       "route_complet",
+       "route_atypique"
+      ],
+      "source": "request"
+     },
+     {
+      "error": null,
+      "fallback": "route_investigate",
+      "name": "decision",
+      "routes": [
+       "route_pay",
+       "route_investigate"
+      ],
+      "source": "decision"
+     }
+    ],
+    "terminal": [
+     "closed",
+     "paid"
+    ],
+    "transitions": {
+     "analyze_fraud": {
+      "executor": "fraud_score",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "analyze_fraud",
+      "on_failure": "fraud_error",
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "fraud_done": 1
+      },
+      "pre": {
+       "fraud_in": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": "fraude"
+     },
+     "check_coverage": {
+      "executor": "coverage",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "check_coverage",
+      "on_failure": "coverage_error",
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "coverage_done": 1
+      },
+      "pre": {
+       "coverage_in": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": "couverture"
+     },
+     "coverage_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "coverage_error",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "coverage_failed": 1
+      },
+      "pre": {
+       "coverage_in": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "degraded_both": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "degraded_both",
+      "on_failure": null,
+      "order": 12,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "coverage_failed": 1,
+       "fraud_failed": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "degraded_coverage": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "degraded_coverage",
+      "on_failure": null,
+      "order": 11,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "coverage_failed": 1,
+       "fraud_done": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "degraded_fraud": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "degraded_fraud",
+      "on_failure": null,
+      "order": 10,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "coverage_done": 1,
+       "fraud_failed": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "expert_ko": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "expert_ko",
+      "on_failure": null,
+      "order": 19,
+      "outcomes": {},
+      "post": {
+       "closed": 1
+      },
+      "pre": {
+       "expert_review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "expert",
+      "store": null
+     },
+     "expert_ok": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "expert_ok",
+      "on_failure": null,
+      "order": 18,
+      "outcomes": {},
+      "post": {
+       "pay": 1
+      },
+      "pre": {
+       "expert_review": 1
+      },
+      "priority": 0,
+      "reject": "expert_ko",
+      "reviewer": "expert",
+      "store": null
+     },
+     "fraud_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "fraud_error",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "fraud_failed": 1
+      },
+      "pre": {
+       "fraud_in": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "manager_ko": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "manager_ko",
+      "on_failure": null,
+      "order": 21,
+      "outcomes": {},
+      "post": {
+       "closed": 1
+      },
+      "pre": {
+       "manager_review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "manager",
+      "store": null
+     },
+     "manager_ok": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "manager_ok",
+      "on_failure": null,
+      "order": 20,
+      "outcomes": {},
+      "post": {
+       "paid": 1
+      },
+      "pre": {
+       "manager_review": 1
+      },
+      "priority": 0,
+      "reject": "manager_ko",
+      "reviewer": "manager",
+      "store": null
+     },
+     "over_limit": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "over_limit",
+      "on_failure": null,
+      "order": 16,
+      "outcomes": {},
+      "post": {
+       "manager_review": 1
+      },
+      "pre": {
+       "pay": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "pay_claim": {
+      "executor": "payment",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "pay_claim",
+      "on_failure": "payment_error",
+      "order": 15,
+      "outcomes": {
+       "plafond": "over_limit"
+      },
+      "post": {
+       "paid": 1
+      },
+      "pre": {
+       "pay": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "payment_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "payment_error",
+      "on_failure": null,
+      "order": 17,
+      "outcomes": {},
+      "post": {
+       "manager_review": 1
+      },
+      "pre": {
+       "pay": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_atypique": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_atypique",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_complet": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_complet",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "coverage_in": 1,
+       "fraud_in": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_error",
+      "on_failure": null,
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "closed": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_express": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_express",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "pay": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_investigate": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_investigate",
+      "on_failure": null,
+      "order": 14,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "decision": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_pay": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_pay",
+      "on_failure": null,
+      "order": 13,
+      "outcomes": {},
+      "post": {
+       "pay": 1
+      },
+      "pre": {
+       "decision": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "synthesis_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "synthesis_error",
+      "on_failure": null,
+      "order": 9,
+      "outcomes": {},
+      "post": {
+       "expert_review": 1
+      },
+      "pre": {
+       "coverage_done": 1,
+       "fraud_done": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "synthesize": {
+      "executor": "synthesis",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "synthesize",
+      "on_failure": "synthesis_error",
+      "order": 8,
+      "outcomes": {},
+      "post": {
+       "decision": 1
+      },
+      "pre": {
+       "coverage_done": 1,
+       "fraud_done": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": "synthese"
+     }
+    }
+   }
+  },
+  "example_llm": {
+   "proof": {
+    "final_states": [
+     "deployed",
+     "rejected"
+    ],
+    "max_calls_bound": 2,
+    "max_fires_bound": 6,
+    "smoke": [],
+    "states": 15,
+    "violations": [],
+    "warnings": [
+     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [
+     {
+      "pool": "budget_llm",
+      "used": "used_llm"
+     }
+    ],
+    "detectors": {},
+    "executors": {
+     "agent": {
+      "type": "echo"
+     },
+     "llm": {
+      "api_key_env": "SCW_SECRET_KEY",
+      "base_url": "https://api.scaleway.ai/v1",
+      "instructions": "Réponds en français, de façon concise et argumentée.",
+      "model": "mistral-small-3.2-24b-instruct-2506",
+      "timeout": 60,
+      "type": "openai"
+     }
+    },
+    "fingerprint": "sha256:d6270347e97b5efbe9fecc37793513f70ed78dc80f815490cd68facda931ff25",
+    "humans": {
+     "default": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "budget_llm": 2,
+     "deployed": 0,
+     "llm": 0,
+     "rejected": 0,
+     "request": 1,
+     "retry": 0,
+     "review": 0,
+     "simple": 0,
+     "used_llm": 0
+    },
+    "max_calls": 2,
+    "max_fires": 20,
+    "parallel": true,
+    "places": [
+     "request",
+     "simple",
+     "llm",
+     "retry",
+     "review",
+     "deployed",
+     "rejected",
+     "budget_llm",
+     "used_llm"
+    ],
+    "points": [
+     {
+      "constraints": [
+       {
+        "forbid": [
+         "complexe"
+        ],
+        "redirect": "humain",
+        "when": "pii"
+       }
+      ],
+      "detectors": [
+       "pii"
+      ],
+      "error": "route_error",
+      "examples": [
+       {
+        "expect": "simple",
+        "text": "Résume ce paragraphe en deux phrases."
+       },
+       {
+        "expect": "complexe",
+        "text": "Compare les offres A et B et recommande la meilleure."
+       },
+       {
+        "expect": "fallback",
+        "text": "Bonjour"
+       }
+      ],
+      "fallback": "route_human",
+      "field": null,
+      "instruction": "Quel traitement cette demande nécessite-t-elle ?",
+      "labels": [
+       {
+        "description": "résumé, traduction, reformulation ou extraction simple",
+        "keywords": [
+         "résum",
+         "tradui",
+         "reformul",
+         "extrai"
+        ],
+        "name": "simple",
+        "tau": null,
+        "transition": "route_simple"
+       },
+       {
+        "description": "comparaison, analyse, diagnostic ou recommandation argumentée",
+        "keywords": [
+         "compar",
+         "analys",
+         "recommand"
+        ],
+        "name": "complexe",
+        "tau": null,
+        "transition": "route_llm"
+       },
+       {
+        "description": "plainte, litige, urgence, sujet sensible ou hors périmètre",
+        "keywords": [
+         "plainte",
+         "avocat",
+         "urgent"
+        ],
+        "name": "humain",
+        "tau": null,
+        "transition": "route_human"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "ambiguity": [
+        "soit",
+        "ou bien"
+       ],
+       "type": "keyword",
+       "weight": 3.0
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "route_error",
+      "fallback": "route_human",
+      "name": "tri",
+      "routes": [
+       "route_simple",
+       "route_llm",
+       "route_human"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "deployed",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 9,
+      "outcomes": {},
+      "post": {
+       "deployed": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "give_up": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "give_up",
+      "on_failure": null,
+      "order": 8,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "retry": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "llm_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "llm_failed",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "retry": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 10,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "relaunch": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "relaunch",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "retry": 1
+      },
+      "priority": 1,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_error",
+      "on_failure": null,
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_human": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_human",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_llm": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_llm",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_simple": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_simple",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "simple": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_llm": {
+      "executor": "llm",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "run_llm",
+      "on_failure": "llm_failed",
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_simple": {
+      "executor": "agent",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "run_simple",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "example_workflow": {
+   "proof": {
+    "final_states": [
+     "deployed",
+     "rejected"
+    ],
+    "max_calls_bound": 2,
+    "max_fires_bound": 6,
+    "smoke": [],
+    "states": 15,
+    "violations": [],
+    "warnings": [
+     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [
+     {
+      "pool": "budget_llm",
+      "used": "used_llm"
+     }
+    ],
+    "detectors": {},
+    "executors": {
+     "agent": {
+      "type": "echo"
+     },
+     "llm": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:09f74954d66f5844ed4219e7cf682fdd3a17b7e1a96ee6faba0348bab345abdf",
+    "humans": {
+     "default": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "budget_llm": 2,
+     "deployed": 0,
+     "llm": 0,
+     "rejected": 0,
+     "request": 1,
+     "retry": 0,
+     "review": 0,
+     "simple": 0,
+     "used_llm": 0
+    },
+    "max_calls": 2,
+    "max_fires": 20,
+    "parallel": true,
+    "places": [
+     "request",
+     "simple",
+     "llm",
+     "retry",
+     "review",
+     "deployed",
+     "rejected",
+     "budget_llm",
+     "used_llm"
+    ],
+    "points": [
+     {
+      "constraints": [
+       {
+        "forbid": [
+         "complexe"
+        ],
+        "redirect": "humain",
+        "when": "pii"
+       }
+      ],
+      "detectors": [
+       "pii"
+      ],
+      "error": "route_error",
+      "examples": [
+       {
+        "expect": "simple",
+        "text": "Résume ce paragraphe en deux phrases."
+       },
+       {
+        "expect": "complexe",
+        "text": "Compare les offres A et B et recommande la meilleure."
+       },
+       {
+        "expect": "fallback",
+        "text": "Bonjour"
+       }
+      ],
+      "fallback": "route_human",
+      "field": null,
+      "instruction": "Quel traitement cette demande nécessite-t-elle ?",
+      "labels": [
+       {
+        "description": "résumé, traduction, reformulation ou extraction simple",
+        "keywords": [
+         "résum",
+         "tradui",
+         "reformul",
+         "extrai"
+        ],
+        "name": "simple",
+        "tau": null,
+        "transition": "route_simple"
+       },
+       {
+        "description": "comparaison, analyse, diagnostic ou recommandation argumentée",
+        "keywords": [
+         "compar",
+         "analys",
+         "recommand"
+        ],
+        "name": "complexe",
+        "tau": null,
+        "transition": "route_llm"
+       },
+       {
+        "description": "plainte, litige, urgence, sujet sensible ou hors périmètre",
+        "keywords": [
+         "plainte",
+         "avocat",
+         "urgent"
+        ],
+        "name": "humain",
+        "tau": null,
+        "transition": "route_human"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "ambiguity": [
+        "soit",
+        "ou bien"
+       ],
+       "type": "keyword",
+       "weight": 3.0
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "route_error",
+      "fallback": "route_human",
+      "name": "tri",
+      "routes": [
+       "route_simple",
+       "route_llm",
+       "route_human"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "deployed",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 9,
+      "outcomes": {},
+      "post": {
+       "deployed": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "give_up": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "give_up",
+      "on_failure": null,
+      "order": 8,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "retry": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "llm_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "llm_failed",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "retry": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 10,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "relaunch": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "relaunch",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "retry": 1
+      },
+      "priority": 1,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_error",
+      "on_failure": null,
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_human": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_human",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_llm": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_llm",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_simple": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_simple",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "simple": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_llm": {
+      "executor": "llm",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "run_llm",
+      "on_failure": "llm_failed",
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_simple": {
+      "executor": "agent",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "run_simple",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "template": {
+   "proof": {
+    "final_states": [
+     "deployed",
+     "rejected"
+    ],
+    "max_calls_bound": 2,
+    "max_fires_bound": 6,
+    "smoke": [],
+    "states": 15,
+    "violations": [],
+    "warnings": [
+     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [
+     {
+      "pool": "budget_llm",
+      "used": "used_llm"
+     }
+    ],
+    "detectors": {},
+    "executors": {
+     "agent": {
+      "type": "echo"
+     },
+     "llm": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:09f74954d66f5844ed4219e7cf682fdd3a17b7e1a96ee6faba0348bab345abdf",
+    "humans": {
+     "default": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "budget_llm": 2,
+     "deployed": 0,
+     "llm": 0,
+     "rejected": 0,
+     "request": 1,
+     "retry": 0,
+     "review": 0,
+     "simple": 0,
+     "used_llm": 0
+    },
+    "max_calls": 2,
+    "max_fires": 20,
+    "parallel": true,
+    "places": [
+     "request",
+     "simple",
+     "llm",
+     "retry",
+     "review",
+     "deployed",
+     "rejected",
+     "budget_llm",
+     "used_llm"
+    ],
+    "points": [
+     {
+      "constraints": [
+       {
+        "forbid": [
+         "complexe"
+        ],
+        "redirect": "humain",
+        "when": "pii"
+       }
+      ],
+      "detectors": [
+       "pii"
+      ],
+      "error": "route_error",
+      "examples": [
+       {
+        "expect": "simple",
+        "text": "Résume ce paragraphe en deux phrases."
+       },
+       {
+        "expect": "complexe",
+        "text": "Compare les offres A et B et recommande la meilleure."
+       },
+       {
+        "expect": "fallback",
+        "text": "Bonjour"
+       }
+      ],
+      "fallback": "route_human",
+      "field": null,
+      "instruction": "Quel traitement cette demande nécessite-t-elle ?",
+      "labels": [
+       {
+        "description": "résumé, traduction, reformulation ou extraction simple",
+        "keywords": [
+         "résum",
+         "tradui",
+         "reformul",
+         "extrai"
+        ],
+        "name": "simple",
+        "tau": null,
+        "transition": "route_simple"
+       },
+       {
+        "description": "comparaison, analyse, diagnostic ou recommandation argumentée",
+        "keywords": [
+         "compar",
+         "analys",
+         "recommand"
+        ],
+        "name": "complexe",
+        "tau": null,
+        "transition": "route_llm"
+       },
+       {
+        "description": "plainte, litige, urgence, sujet sensible ou hors périmètre",
+        "keywords": [
+         "plainte",
+         "avocat",
+         "urgent"
+        ],
+        "name": "humain",
+        "tau": null,
+        "transition": "route_human"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "ambiguity": [
+        "soit",
+        "ou bien"
+       ],
+       "type": "keyword",
+       "weight": 3.0
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "route_error",
+      "fallback": "route_human",
+      "name": "tri",
+      "routes": [
+       "route_simple",
+       "route_llm",
+       "route_human"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "deployed",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 9,
+      "outcomes": {},
+      "post": {
+       "deployed": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "give_up": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "give_up",
+      "on_failure": null,
+      "order": 8,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "retry": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "llm_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "llm_failed",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "retry": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 10,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "relaunch": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "relaunch",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "retry": 1
+      },
+      "priority": 1,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_error",
+      "on_failure": null,
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_human": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_human",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_llm": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_llm",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "llm": 1,
+       "used_llm": 1
+      },
+      "pre": {
+       "budget_llm": 1,
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "route_simple": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "route_simple",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "simple": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_llm": {
+      "executor": "llm",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "run_llm",
+      "on_failure": "llm_failed",
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "llm": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "run_simple": {
+      "executor": "agent",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "run_simple",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  }
+ },
+ "mutations": {
+  "alternative_with_human": {
+   "error": "net.transitions.execute_failed : une route ou une issue ne peut pas avoir executor ou human"
+  },
+  "budget_same_place": {
+   "error": "net.budgets[0] : pool et used doivent être deux places distinctes existantes"
+  },
+  "budget_unknown_key": {
+   "error": "net.budgets[0] : clé(s) inconnue(s) ['x']"
+  },
+  "budget_unknown_place": {
+   "error": "net.budgets[0] : pool et used doivent être deux places distinctes existantes"
+  },
+  "conformal_not_text": {
+   "error": "routing.tri.conformal : texte attendu"
+  },
+  "conformal_unreadable": {
+   "error": "routing.tri.conformal : calibration illisible (FileNotFoundError)"
+  },
+  "constraint_forbid_empty": {
+   "error": "routing.tri.constraints[0].forbid : liste non vide de labels existants attendue"
+  },
+  "constraint_forbid_unknown": {
+   "error": "routing.tri.constraints[0].forbid : liste non vide de labels existants attendue"
+  },
+  "constraint_not_mapping": {
+   "error": "routing.tri.constraints[0] : objet attendu"
+  },
+  "constraint_redirect_forbidden": {
+   "error": "routing.tri.constraints[0].redirect : 'manuel' est interdit par routing.tri.constraints[1] (when: 'pii') ; deux contraintes pouvant être actives en même temps, un redirect ne peut pas viser un label interdit"
+  },
+  "constraint_redirect_unknown": {
+   "error": "routing.tri.constraints[0].redirect : label inconnu 'zz'"
+  },
+  "constraint_unknown_key": {
+   "error": "routing.tri.constraints[0] : clé(s) inconnue(s) ['x']"
+  },
+  "constraint_when_not_detector": {
+   "error": "routing.tri.constraints[0].when : 'secret' n'est pas dans detectors"
+  },
+  "detector_unused": {
+   "error": "detectors.mine : déclaré mais utilisé par aucun point (ajoutez-le à routing.detectors)"
+  },
+  "detectors_bad": {
+   "error": "routing.tri.detectors : identifiant invalide '9'"
+  },
+  "error_unknown": {
+   "error": "routing.tri.error : transition inconnue 'nope'"
+  },
+  "example_expect_unknown": {
+   "error": "routing.tri.examples[0].expect : label inconnu 'zz' (ou 'fallback')"
+  },
+  "example_not_mapping": {
+   "error": "routing.tri.examples[0] : objet attendu"
+  },
+  "example_text_not_text": {
+   "error": "routing.tri.examples[0].text : texte attendu"
+  },
+  "example_unknown_key": {
+   "error": "routing.tri.examples[0] : clé(s) inconnue(s) ['x']"
+  },
+  "executor_and_human": {
+   "error": "net.transitions.execute : executor et human sont exclusifs"
+  },
+  "executor_bad_name": {
+   "error": "net.transitions.execute.executor : identifiant invalide '9'"
+  },
+  "executor_spec_not_mapping": {
+   "error": "executors.worker : objet attendu"
+  },
+  "executors_not_mapping": {
+   "error": "executors : objet attendu"
+  },
+  "fallback_missing": {
+   "error": "routing.tri.fallback : obligatoire"
+  },
+  "fallback_pre_not_exact": {
+   "error": "net.transitions.to_review.pre : un repli doit valoir exactement {request: 1}"
+  },
+  "fallback_unknown": {
+   "error": "routing.tri.fallback : transition inconnue 'nope'"
+  },
+  "field_bad": {
+   "error": "routing.tri.field : identifiant invalide '9'"
+  },
+  "hook_bad": {
+   "error": "net.transitions.go.hook : identifiant invalide '9'"
+  },
+  "hook_not_text": {
+   "error": "net.transitions.go.hook : texte attendu"
+  },
+  "human_and_humans": {
+   "error": "configuration : 'human' et 'humans' sont exclusifs"
+  },
+  "human_bad_value": {
+   "error": "net.transitions.approve.human : 'approve' ou 'reject' attendu"
+  },
+  "human_missing_reject": {
+   "error": "net.transitions : revue humaine ['approve'] (reviewer 'default', pre {'review': 1}) : il faut exactement une transition approve et une reject avec le même pre"
+  },
+  "human_two_approves": {
+   "error": "net.transitions : revue humaine ['approve', 'approve2', 'reject'] (reviewer 'default', pre {'review': 1}) : il faut exactement une transition approve et une reject avec le même pre"
+  },
+  "humans_bad_name": {
+   "error": "humans : identifiant invalide '9'"
+  },
+  "initial_negative": {
+   "error": "net.initial.request : doit être ≥ 0"
+  },
+  "initial_unknown_place": {
+   "error": "net.initial.nowhere : place inconnue"
+  },
+  "instruction_not_text": {
+   "error": "routing.tri.instruction : texte attendu"
+  },
+  "label_bad_name": {
+   "error": "routing.tri.labels : identifiant invalide 'a(b'"
+  },
+  "label_description_not_text": {
+   "error": "routing.tri.labels.auto.description : texte attendu"
+  },
+  "label_description_parentheses": {
+   "error": "routing.tri.labels.auto.description : les caractères '(' et ')' sont interdits"
+  },
+  "label_keyword_not_text": {
+   "error": "routing.tri.labels.auto.keywords : texte attendu"
+  },
+  "label_keywords_not_list": {
+   "error": "routing.tri.labels.auto.keywords : liste attendue"
+  },
+  "label_not_mapping": {
+   "error": "routing.tri.labels.auto : objet attendu"
+  },
+  "label_tau_out_of_range": {
+   "error": "routing.tri.labels.auto.tau : nombre dans [0, 1] attendu"
+  },
+  "label_transition_unknown": {
+   "error": "routing.tri.labels.auto.transition : transition inconnue 'nope'"
+  },
+  "label_unknown_key": {
+   "error": "routing.tri.labels.auto : clé(s) inconnue(s) ['desc']"
+  },
+  "labels_empty": {
+   "error": "routing.tri.labels : au moins un label est requis"
+  },
+  "labels_missing": {
+   "error": "routing.tri.labels : objet attendu"
+  },
+  "max_calls_bad": {
+   "error": "net.transitions.execute.max_calls : doit être ≥ 0"
+  },
+  "max_calls_negative": {
+   "error": "net.max_calls : doit être ≥ 0"
+  },
+  "max_calls_without_executor": {
+   "error": "net.transitions.approve.max_calls : réservé aux transitions avec executor"
+  },
+  "max_chars_zero": {
+   "error": "routing.tri.max_chars : doit être ≥ 1"
+  },
+  "max_fires_zero": {
+   "error": "net.max_fires : doit être ≥ 1"
+  },
+  "net_not_mapping": {
+   "error": "net : objet attendu"
+  },
+  "net_unknown_key": {
+   "error": "net : clé(s) inconnue(s) ['placess']"
+  },
+  "non_json_value": {
+   "error": "configuration : valeur non canonicalisable pour une empreinte : object (attendu : JSON, tuple, ensemble, modèle Pydantic ou dataclass) ; une configuration ne contient que des valeurs JSON/YAML (textes, nombres, listes, objets)"
+  },
+  "on_failure_bad_name": {
+   "error": "net.transitions.execute.on_failure : identifiant invalide '9'"
+  },
+  "on_failure_other_pre": {
+   "error": "net.transitions.execute.on_failure : 'approve' doit avoir le même pre que 'execute'"
+  },
+  "on_failure_self": {
+   "error": "net.transitions.execute.on_failure : une transition ne peut pas être sa propre issue"
+  },
+  "on_failure_unknown": {
+   "error": "net.transitions.execute.on_failure : transition inconnue 'nope'"
+  },
+  "on_failure_without_executor": {
+   "error": "net.transitions.go.on_failure : réservé aux transitions avec executor"
+  },
+  "outcome_already_owned": {
+   "error": "net.transitions.execute2.outcomes.x : 'execute_failed' est déjà l'issue de 'execute'"
+  },
+  "outcome_bad_name": {
+   "error": "net.transitions.execute.outcomes : identifiant invalide '9'"
+  },
+  "outcomes_not_mapping": {
+   "error": "net.transitions.execute.outcomes : objet attendu"
+  },
+  "outcomes_without_executor": {
+   "error": "net.transitions.approve.outcomes : réservé aux transitions avec executor"
+  },
+  "parallel_not_bool": {
+   "error": "net.parallel : booléen attendu"
+  },
+  "places_bad_name": {
+   "error": "net.places : identifiant invalide '9x'"
+  },
+  "places_duplicate": {
+   "error": "net.places : place en double"
+  },
+  "places_empty": {
+   "error": "net.places : au moins une place est requise"
+  },
+  "places_not_list": {
+   "error": "net.places : liste attendue"
+  },
+  "point_bad_name": {
+   "error": "routing.name : identifiant invalide '9'"
+  },
+  "point_duplicate_name": {
+   "error": "routing : nom de point en double 'tri'"
+  },
+  "point_duplicate_source": {
+   "error": "routing.tri2.source : place déjà utilisée par un autre point"
+  },
+  "point_not_mapping": {
+   "error": "routing[0] : objet attendu"
+  },
+  "point_source_unknown": {
+   "error": "routing.tri.source : place inconnue 'zz'"
+  },
+  "point_unknown_key": {
+   "error": "routing : clé(s) inconnue(s) ['labelz']"
+  },
+  "priority_bad": {
+   "error": "net.transitions.go.priority : entier attendu"
+  },
+  "reviewer_bad": {
+   "error": "net.transitions.approve.reviewer : identifiant invalide '9'"
+  },
+  "reviewer_without_human": {
+   "error": "net.transitions.execute.reviewer : réservé aux transitions human"
+  },
+  "route_and_alternative": {
+   "error": "net.transitions.execute.outcomes.x : 'go' doit avoir le même pre que 'execute'"
+  },
+  "route_and_alternative_same_pre": {
+   "error": "net.transitions.go : ne peut pas être à la fois une route et une issue d'exécutant"
+  },
+  "route_pre_wrong": {
+   "error": "net.transitions.go.pre : doit consommer 1 jeton de 'request'"
+  },
+  "route_two_points": {
+   "error": "net.transitions.go : utilisée par deux points (tri, tri2)"
+  },
+  "route_with_executor": {
+   "error": "net.transitions.go : une route ou une issue ne peut pas avoir executor ou human"
+  },
+  "router_not_mapping": {
+   "error": "routing.tri.router : objet attendu"
+  },
+  "routing_not_list": {
+   "error": "routing : liste attendue"
+  },
+  "source_is_terminal": {
+   "error": "routing.tri.source : ne peut pas être une place terminale"
+  },
+  "store_bad": {
+   "error": "net.transitions.execute.store : identifiant invalide '9'"
+  },
+  "store_conflict": {
+   "error": "store_conflict : run_a et run_b écrivent la même clé store 'a' et seront exécutées dans le même lot parallèle dès que split est tirée : la valeur gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes (ou net.parallel: false)"
+  },
+  "store_without_executor": {
+   "error": "net.transitions.approve.store : réservé aux transitions avec executor"
+  },
+  "tau_bad": {
+   "error": "routing.tri.tau : nombre dans [0, 1] attendu"
+  },
+  "terminal_consumed": {
+   "error": "net.transitions : une place terminale ne peut pas être consommée ['done']"
+  },
+  "terminal_empty": {
+   "error": "net.terminal : au moins une place terminale est requise"
+  },
+  "terminal_unknown": {
+   "error": "net.terminal : place(s) inconnue(s) ['aa', 'zz']"
+  },
+  "top_unknown_key": {
+   "error": "configuration : clé(s) inconnue(s) ['nett']"
+  },
+  "transition_bad_name": {
+   "error": "net.transitions : identifiant invalide '9bad'"
+  },
+  "transition_post_unknown_place": {
+   "error": "net.transitions.go.post.zz : place inconnue"
+  },
+  "transition_pre_empty": {
+   "error": "net.transitions.go.pre : au moins une place d'entrée est requise"
+  },
+  "transition_unknown_key": {
+   "error": "net.transitions.go : clé(s) inconnue(s) ['prio']"
+  },
+  "transitions_empty": {
+   "error": "net.transitions : au moins une transition est requise"
+  },
+  "valid": {
+   "proof": {
+    "final_states": [
+     "done",
+     "rejected"
+    ],
+    "max_calls_bound": 1,
+    "max_fires_bound": 3,
+    "smoke": [],
+    "states": 5,
+    "violations": [],
+    "warnings": []
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:43d7e3755e2b974cd23da7cf4ff9ea277547ba77dca486430c237ce1a26066c3",
+    "humans": {},
+    "initial": {
+     "done": 0,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": null,
+    "max_fires": 30,
+    "parallel": true,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected"
+    ],
+    "points": [
+     {
+      "constraints": [],
+      "detectors": [
+       "pii"
+      ],
+      "error": "bad_input",
+      "examples": [],
+      "fallback": "to_review",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [
+         "calcul"
+        ],
+        "name": "auto",
+        "tau": null,
+        "transition": "go"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "plainte"
+        ],
+        "name": "manuel",
+        "tau": null,
+        "transition": "to_review"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "bad_input",
+      "fallback": "to_review",
+      "name": "tri",
+      "routes": [
+       "go",
+       "to_review"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "valid_full_options": {
+   "proof": {
+    "final_states": [
+     "done",
+     "rejected"
+    ],
+    "max_calls_bound": 2,
+    "max_fires_bound": 3,
+    "smoke": [],
+    "states": 5,
+    "violations": [],
+    "warnings": []
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:b24641c9f89dee3442dbd2f6b2d8335ec3fab9bc2f25724c2148d78b2df1174f",
+    "humans": {
+     "lead": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "done": 0,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": 3,
+    "max_fires": 12,
+    "parallel": false,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected"
+    ],
+    "points": [
+     {
+      "constraints": [
+       {
+        "forbid": [
+         "auto"
+        ],
+        "redirect": "manuel",
+        "when": "pii"
+       }
+      ],
+      "detectors": [
+       "pii",
+       "secret"
+      ],
+      "error": "bad_input",
+      "examples": [
+       {
+        "expect": "auto",
+        "text": "calcul"
+       },
+       {
+        "expect": "fallback",
+        "text": "?"
+       }
+      ],
+      "fallback": "to_review",
+      "field": "body",
+      "instruction": "Classify.",
+      "labels": [
+       {
+        "description": "automatic",
+        "keywords": [
+         "calcul"
+        ],
+        "name": "auto",
+        "tau": 0.9,
+        "transition": "go"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "plainte"
+        ],
+        "name": "manuel",
+        "tau": null,
+        "transition": "to_review"
+       }
+      ],
+      "max_chars": 500,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": true
+     }
+    ],
+    "sites": [
+     {
+      "error": "bad_input",
+      "fallback": "to_review",
+      "name": "tri",
+      "routes": [
+       "go",
+       "to_review"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "lead",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 2,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {
+       "partial": "execute_partial"
+      },
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": "result"
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_partial": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_partial",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": "module:function",
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 3,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "lead",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "valid_human_key": {
+   "proof": {
+    "final_states": [
+     "done",
+     "rejected"
+    ],
+    "max_calls_bound": 1,
+    "max_fires_bound": 3,
+    "smoke": [],
+    "states": 5,
+    "violations": [],
+    "warnings": []
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:d9df250a07018e13483d2adf48e95d75b7d325b779e323dfbbf7462d84227366",
+    "humans": {
+     "default": {
+      "type": "approve_all"
+     }
+    },
+    "initial": {
+     "done": 0,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": null,
+    "max_fires": 30,
+    "parallel": true,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected"
+    ],
+    "points": [
+     {
+      "constraints": [],
+      "detectors": [
+       "pii"
+      ],
+      "error": "bad_input",
+      "examples": [],
+      "fallback": "to_review",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [
+         "calcul"
+        ],
+        "name": "auto",
+        "tau": null,
+        "transition": "go"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "plainte"
+        ],
+        "name": "manuel",
+        "tau": null,
+        "transition": "to_review"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "bad_input",
+      "fallback": "to_review",
+      "name": "tri",
+      "routes": [
+       "go",
+       "to_review"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "valid_no_error": {
+   "proof": {
+    "final_states": [
+     "done",
+     "rejected"
+    ],
+    "max_calls_bound": 1,
+    "max_fires_bound": 3,
+    "smoke": [],
+    "states": 5,
+    "violations": [],
+    "warnings": [
+     "transition jamais tirable : bad_input",
+     "point 'tri' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:e3f6cfb7dc1b3f0cf3080d453a3264a1180149dc9b19642b43d2dc243cd299ed",
+    "humans": {},
+    "initial": {
+     "done": 0,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": null,
+    "max_fires": 30,
+    "parallel": true,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected"
+    ],
+    "points": [
+     {
+      "constraints": [],
+      "detectors": [
+       "pii"
+      ],
+      "error": null,
+      "examples": [],
+      "fallback": "to_review",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [
+         "calcul"
+        ],
+        "name": "auto",
+        "tau": null,
+        "transition": "go"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "plainte"
+        ],
+        "name": "manuel",
+        "tau": null,
+        "transition": "to_review"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": null,
+      "fallback": "to_review",
+      "name": "tri",
+      "routes": [
+       "go",
+       "to_review"
+      ],
+      "source": "request"
+     }
+    ],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "valid_no_routing": {
+   "proof": {
+    "final_states": [
+     "done",
+     "rejected"
+    ],
+    "max_calls_bound": 1,
+    "max_fires_bound": 3,
+    "smoke": [],
+    "states": 5,
+    "violations": [],
+    "warnings": [
+     "transition jamais tirable : to_review",
+     "transition jamais tirable : bad_input"
+    ]
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:744cf82c524af3bd256de6a651ed61751aa66428b6c7d38b54b4a3b750f60aa8",
+    "humans": {},
+    "initial": {
+     "done": 0,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": null,
+    "max_fires": 30,
+    "parallel": true,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected"
+    ],
+    "points": [],
+    "sites": [],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "plain",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "valid_two_points": {
+   "proof": {
+    "final_states": [],
+    "max_calls_bound": 1,
+    "max_fires_bound": 4,
+    "smoke": [],
+    "states": 11,
+    "violations": [
+     {
+      "kind": "deadlock",
+      "message": "run bloqué, jetons restants : {'done': 1, 'rejected': 1}",
+      "witness": [
+       "bad_input",
+       "go2"
+      ]
+     },
+     {
+      "kind": "deadlock",
+      "message": "run bloqué, jetons restants : {'rejected': 2}",
+      "witness": [
+       "bad_input",
+       "hold2"
+      ]
+     },
+     {
+      "kind": "deadlock",
+      "message": "run bloqué, jetons restants : {'done': 2}",
+      "witness": [
+       "go",
+       "go2",
+       "execute"
+      ]
+     }
+    ],
+    "warnings": [
+     "place terminale jamais atteinte : done",
+     "place terminale jamais atteinte : rejected",
+     "point 'tri2' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+    ]
+   },
+   "summary": {
+    "budgets": [],
+    "detectors": {},
+    "executors": {
+     "worker": {
+      "type": "echo"
+     }
+    },
+    "fingerprint": "sha256:8d976ed0cbb20e3ac84824a93d30ce437be023dcfab9982c5b51fd68ae04d3bb",
+    "humans": {},
+    "initial": {
+     "done": 0,
+     "inbox": 1,
+     "rejected": 0,
+     "request": 1,
+     "review": 0,
+     "work": 0
+    },
+    "max_calls": null,
+    "max_fires": 30,
+    "parallel": true,
+    "places": [
+     "request",
+     "work",
+     "review",
+     "done",
+     "rejected",
+     "inbox"
+    ],
+    "points": [
+     {
+      "constraints": [],
+      "detectors": [
+       "pii"
+      ],
+      "error": "bad_input",
+      "examples": [],
+      "fallback": "to_review",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [
+         "calcul"
+        ],
+        "name": "auto",
+        "tau": null,
+        "transition": "go"
+       },
+       {
+        "description": "",
+        "keywords": [
+         "plainte"
+        ],
+        "name": "manuel",
+        "tau": null,
+        "transition": "to_review"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "request",
+      "tau": 0.6,
+      "whitespace_is_corruption": false
+     },
+     {
+      "constraints": [],
+      "detectors": [
+       "pii"
+      ],
+      "error": null,
+      "examples": [],
+      "fallback": "hold2",
+      "field": null,
+      "instruction": "",
+      "labels": [
+       {
+        "description": "",
+        "keywords": [],
+        "name": "a",
+        "tau": null,
+        "transition": "go2"
+       }
+      ],
+      "max_chars": 20000,
+      "name": "tri2",
+      "router": {
+       "type": "keyword"
+      },
+      "source": "inbox",
+      "tau": 0.75,
+      "whitespace_is_corruption": false
+     }
+    ],
+    "sites": [
+     {
+      "error": "bad_input",
+      "fallback": "to_review",
+      "name": "tri",
+      "routes": [
+       "go",
+       "to_review"
+      ],
+      "source": "request"
+     },
+     {
+      "error": null,
+      "fallback": "hold2",
+      "name": "tri2",
+      "routes": [
+       "go2"
+      ],
+      "source": "inbox"
+     }
+    ],
+    "terminal": [
+     "done",
+     "rejected"
+    ],
+    "transitions": {
+     "approve": {
+      "executor": null,
+      "hook": null,
+      "kind": "approve",
+      "max_calls": 0,
+      "name": "approve",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": "reject",
+      "reviewer": "default",
+      "store": null
+     },
+     "bad_input": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "bad_input",
+      "on_failure": null,
+      "order": 2,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute": {
+      "executor": "worker",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 1,
+      "name": "execute",
+      "on_failure": "execute_failed",
+      "order": 3,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "execute_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "execute_failed",
+      "on_failure": null,
+      "order": 4,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "work": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go",
+      "on_failure": null,
+      "order": 0,
+      "outcomes": {},
+      "post": {
+       "work": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "go2": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "go2",
+      "on_failure": null,
+      "order": 7,
+      "outcomes": {},
+      "post": {
+       "done": 1
+      },
+      "pre": {
+       "inbox": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "hold2": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "hold2",
+      "on_failure": null,
+      "order": 8,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "inbox": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     },
+     "reject": {
+      "executor": null,
+      "hook": null,
+      "kind": "reject",
+      "max_calls": 0,
+      "name": "reject",
+      "on_failure": null,
+      "order": 6,
+      "outcomes": {},
+      "post": {
+       "rejected": 1
+      },
+      "pre": {
+       "review": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": "default",
+      "store": null
+     },
+     "to_review": {
+      "executor": null,
+      "hook": null,
+      "kind": "route",
+      "max_calls": 0,
+      "name": "to_review",
+      "on_failure": null,
+      "order": 1,
+      "outcomes": {},
+      "post": {
+       "review": 1
+      },
+      "pre": {
+       "request": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "reviewer": null,
+      "store": null
+     }
+    }
+   }
+  },
+  "whitespace_not_bool": {
+   "error": "routing.tri.whitespace_is_corruption : booléen attendu"
+  }
+ },
+ "nets": {
+  "cycle": {
+   "final_states": [],
+   "max_calls_bound": null,
+   "max_fires_bound": null,
+   "smoke": [],
+   "states": 3,
+   "violations": [
+    {
+     "kind": "non_termination",
+     "message": "un cycle permet un run infini",
+     "witness": [
+      "start",
+      "ab",
+      "ba"
+     ]
+    }
+   ],
+   "warnings": [
+    "transition jamais tirable : finish",
+    "place terminale jamais atteinte : done"
+   ]
+  },
+  "fan_sequential": {
+   "final_states": [
+    "done"
+   ],
+   "max_calls_bound": 2,
+   "max_fires_bound": 4,
+   "smoke": [],
+   "states": 5,
+   "violations": [],
+   "warnings": [
+    "run_a n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)",
+    "run_b n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+   ]
+  },
+  "template_state_limit_3": {
+   "final_states": [],
+   "max_calls_bound": null,
+   "max_fires_bound": null,
+   "smoke": [],
+   "states": 4,
+   "violations": [
+    {
+     "kind": "state_limit",
+     "message": "plus de 3 états : réseau trop grand ou non borné",
+     "witness": []
+    }
+   ],
+   "warnings": []
+  }
+ }
+}
