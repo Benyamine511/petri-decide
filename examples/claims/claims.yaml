@@ -1,0 +1,87 @@
+# Gestion de sinistres : fan-out parallèle, fan-in avec branches dégradées,
+# deuxième point de décision sur la synthèse, issue métier typée (plafond),
+# et un relecteur par niveau de revue (expert, manager).
+name: sinistres
+net:
+  places: [request, fraud_in, coverage_in, fraud_done, coverage_done, fraud_failed,
+           coverage_failed, decision, pay, expert_review, manager_review, paid, closed]
+  initial: {request: 1}
+  terminal: [paid, closed]
+  max_fires: 20
+  max_calls: 1                   # seule la synthèse appelle un modèle, une fois au plus
+  transitions:
+    route_express:   {pre: {request: 1}, post: {pay: 1}}
+    route_complet:   {pre: {request: 1}, post: {fraud_in: 1, coverage_in: 1}}   # fan-out
+    route_atypique:  {pre: {request: 1}, post: {expert_review: 1}}
+    route_error:     {pre: {request: 1}, post: {closed: 1}}
+
+    # Analyses indépendantes : exécutées en parallèle dans le même lot.
+    analyze_fraud:   {pre: {fraud_in: 1}, post: {fraud_done: 1}, executor: fraud_score,
+                      max_calls: 0, store: fraude, on_failure: fraud_error}
+    fraud_error:     {pre: {fraud_in: 1}, post: {fraud_failed: 1}}
+    check_coverage:  {pre: {coverage_in: 1}, post: {coverage_done: 1}, executor: coverage,
+                      max_calls: 0, store: couverture, on_failure: coverage_error}
+    coverage_error:  {pre: {coverage_in: 1}, post: {coverage_failed: 1}}
+
+    # Fan-in nominal, puis une branche dégradée par combinaison d'échecs
+    # (sans elles, verify signale un blocage avec le chemin témoin).
+    synthesize:        {pre: {fraud_done: 1, coverage_done: 1}, post: {decision: 1},
+                        executor: synthesis, max_calls: 1, store: synthese,
+                        on_failure: synthesis_error}
+    synthesis_error:   {pre: {fraud_done: 1, coverage_done: 1}, post: {expert_review: 1}}
+    degraded_fraud:    {pre: {fraud_failed: 1, coverage_done: 1}, post: {expert_review: 1}}
+    degraded_coverage: {pre: {fraud_done: 1, coverage_failed: 1}, post: {expert_review: 1}}
+    degraded_both:     {pre: {fraud_failed: 1, coverage_failed: 1}, post: {expert_review: 1}}
+
+    # Routes du second point de décision.
+    route_pay:         {pre: {decision: 1}, post: {pay: 1}}
+    route_investigate: {pre: {decision: 1}, post: {expert_review: 1}}
+
+    # Paiement : « plafond » est une décision métier, pas un échec technique.
+    pay_claim:     {pre: {pay: 1}, post: {paid: 1}, executor: payment, max_calls: 0,
+                    outcomes: {plafond: over_limit}, on_failure: payment_error}
+    over_limit:    {pre: {pay: 1}, post: {manager_review: 1}}
+    payment_error: {pre: {pay: 1}, post: {manager_review: 1}}
+
+    # Revues humaines : un relecteur par niveau.
+    expert_ok:  {pre: {expert_review: 1}, post: {pay: 1}, human: approve, reviewer: expert}
+    expert_ko:  {pre: {expert_review: 1}, post: {closed: 1}, human: reject, reviewer: expert}
+    manager_ok: {pre: {manager_review: 1}, post: {paid: 1}, human: approve, reviewer: manager}
+    manager_ko: {pre: {manager_review: 1}, post: {closed: 1}, human: reject, reviewer: manager}
+
+routing:
+  - name: tri
+    source: request
+    fallback: route_atypique
+    error: route_error
+    tau: 0.6
+    detectors: []
+    labels:
+      express:  {transition: route_express, description: "bris de glace ou petit sinistre standard",
+                 keywords: [bris de glace, pare-brise]}
+      complet:  {transition: route_complet, description: "sinistre important à analyser",
+                 keywords: [dégât des eaux, incendie, vol]}
+      atypique: {transition: route_atypique, description: "litige, contestation ou cas inhabituel",
+                 keywords: [litige, contestation, avocat]}
+    examples:
+      - {text: "Bris de glace sur le pare-brise.", expect: express}
+      - {text: "Incendie dans la cuisine.", expect: complet}
+  - name: decision
+    source: decision
+    field: synthese              # le routeur lit task.data["synthese"], pas la demande
+    fallback: route_investigate
+    tau: 0.6
+    detectors: []
+    labels:
+      indemniser: {transition: route_pay, keywords: [risque faible]}
+      enquete:    {transition: route_investigate, keywords: [risque élevé, exclusion]}
+
+executors:
+  fraud_score: {type: python, callable: "claims_executors:fraud_score"}
+  coverage:    {type: python, callable: "claims_executors:coverage"}
+  synthesis:   {type: python, callable: "claims_executors:synthesis"}
+  payment:     {type: python, callable: "claims_executors:payment"}
+
+humans:
+  expert:  {type: reject_if_matches, pattern: "(?i)incendie criminel"}
+  manager: {type: approve_all}

@@ -1,0 +1,18 @@
+{"text": "Situation urgente à traiter.", "label": "humain"}
+{"text": "Plainte d'un client mécontent.", "label": "humain"}
+{"text": "Résume puis traduis la note.", "label": "simple"}
+{"text": "Traduis la notice.", "label": "simple"}
+{"text": "Je veux parler à un avocat.", "label": "humain"}
+{"text": "Plainte pour retard.", "label": "humain"}
+{"text": "Résume l'article en trois points.", "label": "simple"}
+{"text": "Recommande un prestataire.", "label": "complexe"}
+{"text": "Recommande la meilleure option.", "label": "complexe"}
+{"text": "Compare les offres A et B.", "label": "complexe"}
+{"text": "Urgent : accès bloqué.", "label": "humain"}
+{"text": "Compare soit A soit B.", "label": "complexe"}
+{"text": "Plainte et demande de remboursement.", "label": "humain"}
+{"text": "Compare les deux contrats et recommande.", "label": "complexe"}
+{"text": "Résume ce rapport.", "label": "simple"}
+{"text": "Recommande une stratégie de prix.", "label": "complexe"}
+{"text": "Plainte écrite jointe.", "label": "humain"}
+{"text": "Extrais les montants.", "label": "simple"}

@@ -1,0 +1,100 @@
+# Référence de configuration
+
+Formats : `dict` Python, `.json`, `.yaml`/`.yml` (extra `[yaml]`). Toute incohérence lève
+`ConfigError` au chargement avec le chemin de la clé fautive. **Les clés inconnues sont
+refusées.** Les chemins relatifs sont résolus depuis le dossier du fichier.
+
+Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
+
+## Racine
+
+| Clé | Description |
+|---|---|
+| `name`, `description`, `version` | informatif |
+| `net` | le réseau (obligatoire) |
+| `routing` | un point de décision (objet) ou plusieurs (liste) |
+| `executors` | `nom: {type, ...}` |
+| `humans` | `relecteur: {type, ...}` ; `human` (un seul objet) = relecteur `default` |
+
+## `net`
+
+| Clé | Défaut | Description |
+|---|---|---|
+| `places` | — | liste des places (identifiants uniques) |
+| `initial` | `{}` | marquage initial, ex. `{request: 1, budget_llm: 2}` |
+| `terminal` | — | places finales ; elles ne peuvent pas être consommées |
+| `budgets` | `[]` | `[{pool, used}]` : invariant `pool + used` constant, prouvé |
+| `max_fires` | `30` | garde-fou ; `verify` prouve qu'il n'est jamais atteint |
+| `max_calls` | aucun | borne sur les appels de modèle d'un run, prouvée par `verify` |
+| `parallel` | `true` | exécutants indépendants d'un même pas en parallèle |
+| `transitions` | — | `nom: {...}` ; l'ordre de déclaration départage les égalités |
+
+### Transition
+
+| Clé | Description |
+|---|---|
+| `pre`, `post` | jetons consommés / produits (`{place: poids}`, poids ≥ 1) ; `pre` non vide |
+| `priority` | entier, plus grand = choisi d'abord (défaut 0) |
+| `hook` | appelé après le tir : intégré (`normalize_whitespace`), fourni en Python, ou `module:fonction` |
+| `executor` | nom d'un exécutant → transition `execute` |
+| `max_calls` | appels de modèle autorisés par exécution (défaut 1 ; 0 pour du code pur) |
+| `store` | clé de `task.data` où écrire la sortie |
+| `on_failure` | issue tirée si l'exécutant échoue (même `pre` obligatoire) |
+| `outcomes` | `{nom: transition}` : issues métier typées (même `pre` obligatoire) |
+| `human` | `approve` ou `reject` ; il faut exactement une paire par `pre` et relecteur |
+| `reviewer` | relecteur de la revue (défaut `default`) |
+
+## `routing` (point de décision)
+
+| Clé | Défaut | Description |
+|---|---|---|
+| `name` | `route` | nom du point (unique) |
+| `source` | `request` | place où la décision est prise (une seule par point) |
+| `field` | aucun | le routeur lit `task.data[field]` au lieu du texte |
+| `labels` | — | `nom: {transition, description, keywords, tau}` |
+| `fallback` | — | route de repli ; son `pre` doit valoir exactement `{source: 1}` |
+| `error` | aucun | route des entrées malformées (sinon `MalformedInput`) ; même règle |
+| `tau` | `0.75` | seuil de confiance dans [0, 1] |
+| `conformal` | aucun | fichier de calibration conforme (remplace `tau`) |
+| `instruction` | `""` | question posée au classifieur |
+| `detectors` | `[pii]` | drapeaux calculés sur l'entrée |
+| `constraints` | `[]` | `{when, forbid, redirect}` |
+| `router` | `{type: keyword}` | `keyword`, `gliner` ou `gliner-onnx` + paramètres |
+| `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify`, few-shot GLiNER |
+| `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
+| `max_chars` | `20000` | au-delà, l'entrée est malformée |
+
+Chaque route doit consommer exactement 1 jeton de la source. Une route appartient à un
+seul point. Les caractères `(` et `)` sont interdits dans les noms et descriptions de
+labels (réservés par GLiNER2).
+
+### Routeurs
+
+| `type` | Paramètres |
+|---|---|
+| `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
+| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads` |
+| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`) |
+
+## `executors`
+
+| `type` | Paramètres |
+|---|---|
+| `echo` | — |
+| `python` | `callable: "module:fonction"` (le dossier de la configuration est importable) |
+| `openai` | `model`, `base_url`, `api_key_env`, `system`, `output_model` (`module:Classe`), `temperature`, `timeout`, `json_mode`, `headers` |
+| `pydantic-ai` | `model`, `base_url`, `api_key_env`, `output_type` (`module:Classe`), `instructions` |
+
+Les exécutants passés en Python (`Orchestrator(executors=...)`) remplacent ceux de la
+configuration. Un exécutant fourni mais non référencé est une erreur (faute de frappe).
+
+## `humans`
+
+| `type` | Paramètres |
+|---|---|
+| `approve_all` | — (défaut pour le relecteur `default` uniquement) |
+| `reject_all` | — |
+| `reject_if_matches` | `pattern` : expression régulière cherchée dans le texte et la sortie |
+| `interactive` | — (terminal) |
+
+Un relecteur nommé sans politique est refusé : aucune approbation silencieuse.

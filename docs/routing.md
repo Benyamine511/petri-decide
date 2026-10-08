@@ -1,0 +1,95 @@
+# Routage
+
+## La porte de décision
+
+Un routeur ne décide rien : il renvoie une probabilité par label. La porte applique
+ensuite, à **tout** routeur :
+
+1. **validation** : entrée vide, non textuelle, trop longue, caractères de contrôle →
+   transition `error` (le routeur n'est même pas appelé) ;
+2. **détecteurs** → drapeaux, par exemple `pii` ;
+3. **contrat** du routeur : chaque label présent, probabilités finies dans [0, 1],
+   somme ≤ 1, sinon `ContractViolation` ;
+4. **contraintes** : la probabilité des labels interdits est retirée (ou transférée sur
+   `redirect`) **avant** le choix. Un label interdit ne peut donc jamais sortir ;
+5. **sélection** : prédiction conforme si `conformal` est configuré, sinon `tau`
+   (celui du label s'il en a un). En dessous → `fallback`.
+
+`petri-decide try workflow.yaml "texte"` montre la décision et les probabilités.
+
+## Seuils par label
+
+Exigez une confiance élevée pour les routes automatiques et acceptez une confiance basse
+pour la route humaine :
+
+```yaml
+labels:
+  self_service: {transition: route_self, tau: 0.85, description: "..."}
+  securite:     {transition: route_secu, tau: 0.50, description: "..."}
+```
+
+## Prédiction conforme (recommandé en production)
+
+Un seuil `tau` choisi à la main ne dit rien du taux d'erreur réel. La prédiction conforme
+calibre un seuil sur des exemples étiquetés et donne une **garantie** : la bonne route
+appartient à l'ensemble prédit avec une probabilité d'au moins `1 - alpha`, quel que soit
+le routeur, tant que la production ressemble aux données de calibration.
+
+- ensemble à **un** label → route automatique ;
+- ensemble vide ou à plusieurs labels → `fallback`.
+
+```bash
+petri-decide calibrate workflow.yaml calibration.jsonl --conformal --alpha 0.05 \
+    --mode mondrian --out tri.json --eval evaluation.jsonl
+```
+
+puis, dans le point de décision : `conformal: tri.json`.
+
+- `mondrian` (défaut) : un seuil par label, garantie **par label**, à préférer pour les
+  routes critiques. Il faut au moins `⌈(1 - α) / α⌉` exemples par label (19 pour
+  α = 0,05) ; sinon le label est toujours inclus, ce qui envoie au repli (sûr par défaut),
+  et la commande l'indique.
+- `global` : un seul seuil, garantie en moyenne seulement.
+
+À faire : évaluer sur un jeu **séparé** (`--eval`), recalibrer à chaque changement de
+modèle, de descriptions de labels, de quantification (INT8) ou de type de demandes.
+L'empreinte de la calibration est tracée dans la provenance et dans l'empreinte de
+configuration : un checkpoint créé avec une autre calibration n'est pas repris par défaut.
+
+## Balayage de `tau`
+
+```bash
+petri-decide calibrate workflow.yaml etiquetees.jsonl
+```
+
+affiche, pour chaque seuil, la couverture (part routée automatiquement), l'exactitude sur
+cette part et le taux de repli. Les labels qui ont leur propre `tau` le gardent.
+
+## Routeurs
+
+- `keyword` : sans dépendance, pour prototyper et tester. Les mots-clés sont des préfixes
+  de mots insensibles à la casse (`compar` reconnaît « comparer », « comparaison »).
+- `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement. Les
+  `examples` du point servent de few-shot.
+- `gliner-onnx` : export ONNX, onnxruntime sans PyTorch ; INT8 environ deux fois plus
+  rapide sur CPU mais avec une perte : **recalibrez**.
+- Votre routeur : tout objet qui a `probabilities(text, labels, instruction)`.
+
+```python
+Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MonScoring()})
+```
+
+## Plusieurs points de décision
+
+`routing` accepte une liste. Exemple : tri à l'entrée, puis décision sur la synthèse
+produite après un fan-in (`examples/claims/claims.yaml`) :
+
+```yaml
+- name: decision
+  source: decision
+  field: synthese          # écrit par l'exécutant de synthèse (store: synthese)
+  fallback: route_investigate
+```
+
+Si `field` est absent de `task.data`, l'entrée est malformée (transition `error` du
+point, sinon `MalformedInput`).

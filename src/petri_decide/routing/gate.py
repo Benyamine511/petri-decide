@@ -1,0 +1,222 @@
+"""Porte de décision : transforme les probabilités d'un routeur en une décision sûre.
+
+Pipeline appliqué à **tout** routeur, dans cet ordre :
+
+1. **validation** de l'entrée → transition ``error`` si elle est malformée ;
+2. **détecteurs** → drapeaux (par exemple ``pii``) ;
+3. **contrat** du routeur : chaque label présent, probabilités dans [0, 1], somme ≤ 1 ;
+4. **contraintes** : la probabilité des labels interdits par un drapeau est retirée
+   (ou transférée sur ``redirect``) **avant** le choix ; un label interdit ne peut pas sortir ;
+5. **sélection** : prédiction conforme si une calibration est chargée, sinon
+   seuil ``tau`` (celui du label s'il en a un) ; en dessous → ``fallback``.
+
+Le routeur ne voit jamais le réseau et ne peut donc pas contourner ces règles.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import threading
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, replace
+from typing import Any
+
+from ..audit.hashing import sha256_text
+from ..errors import ConfigError, ContractViolation, MalformedInput
+from .detectors import Detector
+from .labels import Router
+from .point import DecisionPoint
+
+# Raisons de décision, tracées dans l'audit.
+CONFIDENT = "confident"
+BELOW_TAU = "below_tau"
+CONFORMAL_SINGLETON = "conformal_singleton"
+CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
+CONFORMAL_EMPTY = "conformal_empty"
+MALFORMED = "malformed"
+NOT_ENABLED = "not_enabled"
+
+_SUM_TOLERANCE = 1e-6
+_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+_RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
+
+
+@dataclass(frozen=True)
+class Decision:
+    """Résultat d'une décision, sans le texte (seulement son empreinte)."""
+
+    point: str
+    transition: str
+    label: str | None
+    score: float | None
+    reason: str
+    probabilities: Mapping[str, float]
+    flags: tuple[str, ...]
+    prediction_set: tuple[str, ...] | None
+    content_hash: str
+
+    def redirected(self, transition: str, reason: str) -> Decision:
+        """Copie redirigée (par exemple vers ``fallback`` si la route n'est pas franchissable)."""
+        return replace(self, transition=transition, reason=f"{self.reason}+{reason}")
+
+    def to_dict(self) -> dict[str, Any]:
+        """Représentation JSON."""
+        data = asdict(self)
+        data["probabilities"] = dict(self.probabilities)
+        data["flags"] = list(self.flags)
+        if self.prediction_set is not None:
+            data["prediction_set"] = list(self.prediction_set)
+        return data
+
+
+class DecisionGate:
+    """Applique le pipeline de décision d'un :class:`DecisionPoint` avec un routeur."""
+
+    def __init__(
+        self, point: DecisionPoint, router: Router, detectors: Mapping[str, Detector]
+    ) -> None:
+        missing = [name for name in point.detectors if name not in detectors]
+        if missing:
+            raise ConfigError(f"routing.{point.name}.detectors : détecteur(s) inconnu(s) {missing}")
+        self.point = point
+        self.router = router
+        self._detectors = {name: detectors[name] for name in point.detectors}
+        # Certains modèles ne sont pas sûrs en multi-thread : un verrou par point suffit.
+        self._lock = threading.Lock()
+
+    # -- étapes du pipeline ---------------------------------------------------
+
+    def problem(self, text: object) -> str | None:
+        """Raison pour laquelle l'entrée est malformée, ou ``None`` si elle est valide."""
+        if not isinstance(text, str):
+            return "entrée non textuelle"
+        if not text.strip():
+            return "entrée vide"
+        if len(text) > self.point.max_chars:
+            return f"entrée trop longue (> {self.point.max_chars} caractères)"
+        if _CONTROL_CHARS.search(text):
+            return "caractères de contrôle"
+        if self.point.whitespace_is_corruption and _RUN_OF_SPACES.search(text):
+            return "espaces multiples (entrée corrompue)"
+        return None
+
+    def _checked(self, raw: Mapping[str, float]) -> dict[str, float]:
+        names = self.point.label_names
+        if not isinstance(raw, Mapping):
+            raise ContractViolation(
+                f"routeur du point {self.point.name!r} : un mapping est attendu"
+            )
+        missing = sorted(set(names) - set(raw))
+        extra = sorted(set(raw) - set(names))
+        if missing or extra:
+            raise ContractViolation(
+                f"routeur du point {self.point.name!r} : "
+                f"labels manquants {missing}, inconnus {extra}"
+            )
+        checked: dict[str, float] = {}
+        for name in names:
+            value = raw[name]
+            is_number = isinstance(value, int | float) and not isinstance(value, bool)
+            if not is_number or not math.isfinite(value) or not 0.0 <= value <= 1.0:
+                raise ContractViolation(
+                    f"routeur du point {self.point.name!r} : probabilité invalide pour {name!r}"
+                )
+            checked[name] = float(value)
+        if sum(checked.values()) > 1.0 + _SUM_TOLERANCE:
+            raise ContractViolation(f"routeur du point {self.point.name!r} : somme > 1")
+        return checked
+
+    def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
+        """Probabilités après contrat et contraintes, et drapeaux levés.
+
+        C'est aussi ce que la calibration utilise : on calibre exactement ce que la
+        porte voit en production.
+        """
+        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
+        with self._lock:
+            raw = self.router.probabilities(text, self.point.labels, self.point.instruction)
+        probabilities = self._checked(raw)
+        for constraint in self.point.constraints:
+            if constraint.when not in flags:
+                continue
+            for label in constraint.forbid:
+                mass = probabilities[label]
+                probabilities[label] = 0.0
+                if constraint.redirect and constraint.redirect not in constraint.forbid:
+                    probabilities[constraint.redirect] += mass
+        return probabilities, flags
+
+    # -- décision ----------------------------------------------------------------
+
+    def decide(self, text: object) -> Decision:
+        """Décision complète pour ``text`` (voir le pipeline du module)."""
+        point = self.point
+        content_hash = sha256_text(text if isinstance(text, str) else repr(text))
+        problem = self.problem(text)
+        if problem is not None:
+            if point.error is None:
+                raise MalformedInput(f"point {point.name!r} : {problem}")
+            return Decision(
+                point.name, point.error, None, None, MALFORMED, {}, (), None, content_hash
+            )
+
+        assert isinstance(text, str)  # garanti par problem()
+        probabilities, flags = self.score(text)
+
+        if point.conformal is not None:
+            predicted = point.conformal.prediction_set(probabilities)
+            if len(predicted) == 1:
+                label = point.label(predicted[0])
+                return Decision(
+                    point.name,
+                    label.transition,
+                    label.name,
+                    probabilities[label.name],
+                    CONFORMAL_SINGLETON,
+                    probabilities,
+                    flags,
+                    predicted,
+                    content_hash,
+                )
+            reason = CONFORMAL_EMPTY if not predicted else CONFORMAL_AMBIGUOUS
+            best = max(point.label_names, key=lambda n: probabilities[n])
+            return Decision(
+                point.name,
+                point.fallback,
+                None,
+                probabilities[best],
+                reason,
+                probabilities,
+                flags,
+                predicted,
+                content_hash,
+            )
+
+        # max() garde le premier en cas d'égalité : l'ordre de déclaration départage.
+        best = max(point.label_names, key=lambda n: probabilities[n])
+        label = point.label(best)
+        tau = label.tau if label.tau is not None else point.tau
+        if probabilities[best] < tau:
+            return Decision(
+                point.name,
+                point.fallback,
+                None,
+                probabilities[best],
+                BELOW_TAU,
+                probabilities,
+                flags,
+                None,
+                content_hash,
+            )
+        return Decision(
+            point.name,
+            label.transition,
+            label.name,
+            probabilities[best],
+            CONFIDENT,
+            probabilities,
+            flags,
+            None,
+            content_hash,
+        )

@@ -1,0 +1,18 @@
+{"text": "Analyse puis recommande un plan.", "label": "complexe"}
+{"text": "Avocat mandaté pour le dossier.", "label": "humain"}
+{"text": "Analyse les risques du projet.", "label": "complexe"}
+{"text": "Reformule ce paragraphe.", "label": "simple"}
+{"text": "Pouvez-vous m'aider ?", "label": "humain"}
+{"text": "Reformule la conclusion.", "label": "simple"}
+{"text": "Analyse les ventes du trimestre.", "label": "complexe"}
+{"text": "Traduis ce mail en anglais.", "label": "simple"}
+{"text": "Analyse croisée des devis.", "label": "complexe"}
+{"text": "Extrais le nom du client.", "label": "simple"}
+{"text": "Bonjour, une question.", "label": "humain"}
+{"text": "Compare ces fournisseurs.", "label": "complexe"}
+{"text": "C'est urgent, rappelez-moi.", "label": "humain"}
+{"text": "Résume la réunion d'hier.", "label": "simple"}
+{"text": "Extrais les dates du contrat.", "label": "simple"}
+{"text": "Mon avocat vous contactera.", "label": "humain"}
+{"text": "Traduis ce titre.", "label": "simple"}
+{"text": "Compare les garanties proposées.", "label": "complexe"}

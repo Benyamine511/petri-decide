@@ -1,0 +1,623 @@
+"""Chargement et validation de la configuration déclarative.
+
+Formats acceptés : ``dict`` Python, fichier ``.json``, fichier ``.yaml``/``.yml``
+(extra ``[yaml]``). Toute incohérence lève :class:`~petri_decide.errors.ConfigError`
+**au chargement**, avec le chemin exact de la clé fautive : une configuration qui
+se charge est structurellement cohérente (la preuve dynamique est faite par ``verify``).
+
+Les clés inconnues sont refusées : une faute de frappe (``on_failur``) ne passe
+jamais silencieusement.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from collections import defaultdict
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+from ..audit.hashing import stable_hash
+from ..errors import ConfigError
+from ..human.policies import DEFAULT_REVIEWER
+from ..net.model import BudgetPair, Kind, Net, Transition
+from ..routing.conformal import ConformalCalibration
+from ..routing.labels import LabelSpec
+from ..routing.point import FALLBACK, Constraint, DecisionPoint, Example
+
+# Identifiant : lettre (y compris accentuée) ou « _ », puis lettres, chiffres, « _ » ou « - ».
+_NAME = re.compile(r"^[^\W\d][\w-]*$")
+
+_TOP_KEYS = {"name", "description", "version", "net", "routing", "executors", "humans", "human"}
+_NET_KEYS = {
+    "places",
+    "initial",
+    "terminal",
+    "budgets",
+    "max_fires",
+    "max_calls",
+    "parallel",
+    "transitions",
+}
+_TRANSITION_KEYS = {
+    "pre",
+    "post",
+    "executor",
+    "on_failure",
+    "outcomes",
+    "human",
+    "reviewer",
+    "priority",
+    "hook",
+    "max_calls",
+    "store",
+}
+_POINT_KEYS = {
+    "name",
+    "source",
+    "field",
+    "labels",
+    "fallback",
+    "error",
+    "tau",
+    "instruction",
+    "detectors",
+    "constraints",
+    "router",
+    "examples",
+    "whitespace_is_corruption",
+    "max_chars",
+    "conformal",
+}
+_LABEL_KEYS = {"transition", "description", "keywords", "tau"}
+
+
+@dataclass(frozen=True)
+class WorkflowConfig:
+    """Configuration validée, prête à être instanciée par l'``Orchestrator``."""
+
+    net: Net
+    points: tuple[DecisionPoint, ...]
+    executors: Mapping[str, Mapping[str, Any]]
+    humans: Mapping[str, Mapping[str, Any]]
+    base_dir: Path
+    fingerprint: str
+    raw: Mapping[str, Any]
+
+    @property
+    def executor_names(self) -> frozenset[str]:
+        """Exécutants référencés par le réseau."""
+        return frozenset(
+            t.executor for t in self.net.transitions.values() if t.executor is not None
+        )
+
+    @property
+    def reviewers(self) -> frozenset[str]:
+        """Relecteurs référencés par les revues humaines."""
+        return frozenset(
+            t.reviewer for t in self.net.transitions.values() if t.reviewer is not None
+        )
+
+    @property
+    def hooks(self) -> frozenset[str]:
+        """Hooks référencés par les transitions."""
+        return frozenset(t.hook for t in self.net.transitions.values() if t.hook is not None)
+
+
+# -- lecture de fichier ---------------------------------------------------------
+
+
+def read_config_file(path: str | Path) -> dict[str, Any]:
+    """Lit un fichier JSON ou YAML et renvoie le dictionnaire brut."""
+    path = Path(path)
+    if not path.exists():
+        raise ConfigError(f"fichier introuvable : {path}")
+    text = path.read_text(encoding="utf-8")
+    suffix = path.suffix.lower()
+    if suffix == ".json":
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ConfigError(f"{path} : JSON invalide ligne {exc.lineno}") from None
+    elif suffix in (".yaml", ".yml"):
+        try:
+            import yaml
+        except ImportError:
+            raise ConfigError(
+                "les fichiers YAML nécessitent : pip install 'petri-decide[yaml]'"
+            ) from None
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError as exc:
+            raise ConfigError(f"{path} : YAML invalide ({exc.__class__.__name__})") from None
+    else:
+        raise ConfigError(f"{path} : extension non prise en charge (attendu .json, .yaml, .yml)")
+    if not isinstance(data, dict):
+        raise ConfigError(f"{path} : la racine doit être un objet")
+    return data
+
+
+# -- validateurs élémentaires -------------------------------------------------------
+
+
+def _mapping(value: Any, where: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise ConfigError(f"{where} : objet attendu")
+    return value
+
+
+def _sequence(value: Any, where: str) -> list[Any]:
+    if not isinstance(value, list | tuple):
+        raise ConfigError(f"{where} : liste attendue")
+    return list(value)
+
+
+def _keys(value: Mapping[str, Any], allowed: set[str], where: str) -> None:
+    unknown = sorted(set(value) - allowed)
+    if unknown:
+        raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
+
+
+def _name(value: Any, where: str) -> str:
+    if not isinstance(value, str) or not _NAME.match(value):
+        raise ConfigError(f"{where} : identifiant invalide {value!r}")
+    return value
+
+
+def _int(value: Any, where: str, minimum: int | None = None) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ConfigError(f"{where} : entier attendu")
+    if minimum is not None and value < minimum:
+        raise ConfigError(f"{where} : doit être ≥ {minimum}")
+    return value
+
+
+def _unit(value: Any, where: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0.0 <= value <= 1.0:
+        raise ConfigError(f"{where} : nombre dans [0, 1] attendu")
+    return float(value)
+
+
+def _bool(value: Any, where: str) -> bool:
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where} : booléen attendu")
+    return value
+
+
+def _text(value: Any, where: str) -> str:
+    if not isinstance(value, str):
+        raise ConfigError(f"{where} : texte attendu")
+    return value
+
+
+def _weights(
+    value: Any, where: str, places: set[str], *, allow_zero: bool = False
+) -> dict[str, int]:
+    result: dict[str, int] = {}
+    for place, weight in _mapping(value, where).items():
+        if place not in places:
+            raise ConfigError(f"{where}.{place} : place inconnue")
+        result[place] = _int(weight, f"{where}.{place}", 0 if allow_zero else 1)
+    return result
+
+
+def _hook(value: Any, where: str) -> str | None:
+    """Nom de hook intégré, ou chemin ``module:fonction``."""
+    if value is None:
+        return None
+    text = _text(value, where)
+    return text if ":" in text else _name(text, where)
+
+
+def _no_parentheses(value: str, where: str) -> None:
+    # Les parenthèses sont réservées par la syntaxe de GLiNER2.
+    if "(" in value or ")" in value:
+        raise ConfigError(f"{where} : les caractères '(' et ')' sont interdits")
+
+
+# -- réseau ---------------------------------------------------------------------------
+
+
+@dataclass
+class _RawTransition:
+    name: str
+    order: int
+    spec: Mapping[str, Any]
+    pre: dict[str, int]
+    post: dict[str, int]
+
+
+def _parse_transitions(net: Mapping[str, Any], places: set[str]) -> list[_RawTransition]:
+    where = "net.transitions"
+    specs = _mapping(net.get("transitions"), where)
+    if not specs:
+        raise ConfigError(f"{where} : au moins une transition est requise")
+    raws: list[_RawTransition] = []
+    for order, (name, spec) in enumerate(specs.items()):
+        at = f"{where}.{_name(name, where)}"
+        spec = _mapping(spec, at)
+        _keys(spec, _TRANSITION_KEYS, at)
+        pre = _weights(spec.get("pre"), f"{at}.pre", places)
+        if not pre:
+            raise ConfigError(f"{at}.pre : au moins une place d'entrée est requise")
+        post = _weights(spec.get("post", {}), f"{at}.post", places)
+        raws.append(_RawTransition(name, order, spec, pre, post))
+    return raws
+
+
+def _parse_points(
+    routing: Any, places: set[str], names: set[str], base_dir: Path
+) -> list[DecisionPoint]:
+    if routing is None:
+        return []
+    entries = [routing] if isinstance(routing, Mapping) else _sequence(routing, "routing")
+    points: list[DecisionPoint] = []
+    for index, entry in enumerate(entries):
+        where = "routing" if isinstance(routing, Mapping) else f"routing[{index}]"
+        entry = _mapping(entry, where)
+        _keys(entry, _POINT_KEYS, where)
+        name = _name(entry.get("name", "route"), f"{where}.name")
+        where = f"routing.{name}"
+
+        source = _name(entry.get("source", "request"), f"{where}.source")
+        if source not in places:
+            raise ConfigError(f"{where}.source : place inconnue {source!r}")
+
+        labels: list[LabelSpec] = []
+        for label_name, label_spec in _mapping(entry.get("labels"), f"{where}.labels").items():
+            at = f"{where}.labels.{_name(label_name, f'{where}.labels')}"
+            label_spec = _mapping(label_spec, at)
+            _keys(label_spec, _LABEL_KEYS, at)
+            transition = _name(label_spec.get("transition"), f"{at}.transition")
+            if transition not in names:
+                raise ConfigError(f"{at}.transition : transition inconnue {transition!r}")
+            description = _text(label_spec.get("description", ""), f"{at}.description")
+            _no_parentheses(label_name, at)
+            _no_parentheses(description, f"{at}.description")
+            keywords = tuple(
+                _text(k, f"{at}.keywords")
+                for k in _sequence(label_spec.get("keywords", []), f"{at}.keywords")
+            )
+            tau = _unit(label_spec["tau"], f"{at}.tau") if "tau" in label_spec else None
+            labels.append(LabelSpec(label_name, transition, description, keywords, tau))
+        if not labels:
+            raise ConfigError(f"{where}.labels : au moins un label est requis")
+        label_names = {label.name for label in labels}
+
+        if "fallback" not in entry:
+            raise ConfigError(f"{where}.fallback : obligatoire")
+        fallback = _name(entry["fallback"], f"{where}.fallback")
+        error = _name(entry["error"], f"{where}.error") if entry.get("error") is not None else None
+        for key, value in (("fallback", fallback), ("error", error)):
+            if value is not None and value not in names:
+                raise ConfigError(f"{where}.{key} : transition inconnue {value!r}")
+
+        detectors = tuple(
+            _name(d, f"{where}.detectors")
+            for d in _sequence(entry.get("detectors", ["pii"]), f"{where}.detectors")
+        )
+        constraints: list[Constraint] = []
+        for i, raw in enumerate(_sequence(entry.get("constraints", []), f"{where}.constraints")):
+            at = f"{where}.constraints[{i}]"
+            raw = _mapping(raw, at)
+            _keys(raw, {"when", "forbid", "redirect"}, at)
+            when = _name(raw.get("when"), f"{at}.when")
+            if when not in detectors:
+                raise ConfigError(f"{at}.when : {when!r} n'est pas dans detectors")
+            forbid = tuple(
+                _name(f, f"{at}.forbid") for f in _sequence(raw.get("forbid"), f"{at}.forbid")
+            )
+            if not forbid or not set(forbid) <= label_names:
+                raise ConfigError(f"{at}.forbid : liste non vide de labels existants attendue")
+            redirect = raw.get("redirect")
+            if redirect is not None and redirect not in label_names:
+                raise ConfigError(f"{at}.redirect : label inconnu {redirect!r}")
+            constraints.append(Constraint(when, forbid, redirect))
+
+        examples: list[Example] = []
+        for i, raw in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):
+            at = f"{where}.examples[{i}]"
+            raw = _mapping(raw, at)
+            _keys(raw, {"text", "expect"}, at)
+            expect = _text(raw.get("expect"), f"{at}.expect")
+            if expect not in label_names and expect != FALLBACK:
+                raise ConfigError(f"{at}.expect : label inconnu {expect!r} (ou 'fallback')")
+            examples.append(Example(_text(raw.get("text"), f"{at}.text"), expect))
+
+        router = dict(_mapping(entry.get("router", {"type": "keyword"}), f"{where}.router"))
+        conformal = None
+        if entry.get("conformal") is not None:
+            path = Path(_text(entry["conformal"], f"{where}.conformal"))
+            path = path if path.is_absolute() else base_dir / path
+            try:
+                conformal = ConformalCalibration.load(path)
+            except (OSError, ValueError, KeyError) as exc:
+                raise ConfigError(
+                    f"{where}.conformal : calibration illisible ({type(exc).__name__})"
+                ) from None
+            if set(conformal.labels) != label_names:
+                raise ConfigError(f"{where}.conformal : les labels calibrés ne correspondent pas")
+            if conformal.point and conformal.point != name:
+                raise ConfigError(f"{where}.conformal : calibration du point {conformal.point!r}")
+
+        points.append(
+            DecisionPoint(
+                name=name,
+                source=source,
+                labels=tuple(labels),
+                fallback=fallback,
+                error=error,
+                field=_name(entry["field"], f"{where}.field")
+                if entry.get("field") is not None
+                else None,
+                tau=_unit(entry.get("tau", 0.75), f"{where}.tau"),
+                instruction=_text(entry.get("instruction", ""), f"{where}.instruction"),
+                detectors=detectors,
+                constraints=tuple(constraints),
+                router=MappingProxyType(router),
+                examples=tuple(examples),
+                whitespace_is_corruption=_bool(
+                    entry.get("whitespace_is_corruption", False),
+                    f"{where}.whitespace_is_corruption",
+                ),
+                max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
+                conformal=conformal,
+            )
+        )
+
+    seen_names: set[str] = set()
+    seen_sources: set[str] = set()
+    for point in points:
+        if point.name in seen_names:
+            raise ConfigError(f"routing : nom de point en double {point.name!r}")
+        if point.source in seen_sources:
+            raise ConfigError(
+                f"routing.{point.name}.source : place déjà utilisée par un autre point"
+            )
+        seen_names.add(point.name)
+        seen_sources.add(point.source)
+    return points
+
+
+def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[Transition]:
+    """Déduit le rôle de chaque transition et vérifie les règles structurelles."""
+    by_name = {raw.name: raw for raw in raws}
+    where = "net.transitions"
+
+    route_owner: dict[str, str] = {}
+    for point in points:
+        site = point.site()
+        for name in (*site.routes, site.fallback, *([site.error] if site.error else [])):
+            owner = route_owner.setdefault(name, point.name)
+            if owner != point.name:
+                raise ConfigError(
+                    f"{where}.{name} : utilisée par deux points ({owner}, {point.name})"
+                )
+            raw = by_name[name]
+            if raw.pre.get(point.source) != 1:
+                raise ConfigError(
+                    f"{where}.{name}.pre : doit consommer 1 jeton de {point.source!r}"
+                )
+        for backup in (point.fallback, point.error):
+            if backup is not None and by_name[backup].pre != {point.source: 1}:
+                raise ConfigError(
+                    f"{where}.{backup}.pre : un repli doit valoir exactement {{{point.source}: 1}}"
+                )
+
+    alternative_owner: dict[str, str] = {}
+    for raw in raws:
+        spec = raw.spec
+        if "executor" not in spec:
+            for key in ("on_failure", "outcomes", "max_calls", "store"):
+                if key in spec:
+                    raise ConfigError(
+                        f"{where}.{raw.name}.{key} : réservé aux transitions avec executor"
+                    )
+            continue
+        targets: list[tuple[str, str]] = []
+        if spec.get("on_failure") is not None:
+            targets.append(
+                ("on_failure", _name(spec["on_failure"], f"{where}.{raw.name}.on_failure"))
+            )
+        for outcome, target in _mapping(
+            spec.get("outcomes", {}), f"{where}.{raw.name}.outcomes"
+        ).items():
+            _name(outcome, f"{where}.{raw.name}.outcomes")
+            targets.append(
+                (f"outcomes.{outcome}", _name(target, f"{where}.{raw.name}.outcomes.{outcome}"))
+            )
+        for key, target in targets:
+            at = f"{where}.{raw.name}.{key}"
+            if target not in by_name:
+                raise ConfigError(f"{at} : transition inconnue {target!r}")
+            if target == raw.name:
+                raise ConfigError(f"{at} : une transition ne peut pas être sa propre issue")
+            if by_name[target].pre != raw.pre:
+                raise ConfigError(f"{at} : {target!r} doit avoir le même pre que {raw.name!r}")
+            owner = alternative_owner.setdefault(target, raw.name)
+            if owner != raw.name:
+                raise ConfigError(f"{at} : {target!r} est déjà l'issue de {owner!r}")
+
+    human_groups: dict[tuple[tuple[tuple[str, int], ...], str], dict[str, list[str]]] = defaultdict(
+        lambda: {"approve": [], "reject": []}
+    )
+    transitions: list[Transition] = []
+    for raw in raws:
+        spec = raw.spec
+        at = f"{where}.{raw.name}"
+        is_route = raw.name in route_owner
+        is_alternative = raw.name in alternative_owner
+        human = spec.get("human")
+        if is_route and is_alternative:
+            raise ConfigError(
+                f"{at} : ne peut pas être à la fois une route et une issue d'exécutant"
+            )
+        if (is_route or is_alternative) and ("executor" in spec or human is not None):
+            raise ConfigError(f"{at} : une route ou une issue ne peut pas avoir executor ou human")
+        if "executor" in spec and human is not None:
+            raise ConfigError(f"{at} : executor et human sont exclusifs")
+        if "reviewer" in spec and human is None:
+            raise ConfigError(f"{at}.reviewer : réservé aux transitions human")
+
+        common: dict[str, Any] = {
+            "name": raw.name,
+            "pre": MappingProxyType(raw.pre),
+            "post": MappingProxyType(raw.post),
+            "order": raw.order,
+            "priority": _int(spec.get("priority", 0), f"{at}.priority"),
+            "hook": _hook(spec.get("hook"), f"{at}.hook"),
+        }
+        if is_route:
+            transitions.append(Transition(kind=Kind.ROUTE, **common))
+        elif is_alternative:
+            transitions.append(Transition(kind=Kind.ALTERNATIVE, **common))
+        elif "executor" in spec:
+            transitions.append(
+                Transition(
+                    kind=Kind.EXECUTE,
+                    executor=_name(spec["executor"], f"{at}.executor"),
+                    on_failure=spec.get("on_failure"),
+                    outcomes=MappingProxyType(dict(spec.get("outcomes", {}))),
+                    max_calls=_int(spec.get("max_calls", 1), f"{at}.max_calls", 0),
+                    store=_name(spec["store"], f"{at}.store") if "store" in spec else None,
+                    **common,
+                )
+            )
+        elif human is not None:
+            if human not in ("approve", "reject"):
+                raise ConfigError(f"{at}.human : 'approve' ou 'reject' attendu")
+            reviewer = _name(spec.get("reviewer", DEFAULT_REVIEWER), f"{at}.reviewer")
+            group = human_groups[(tuple(sorted(raw.pre.items())), reviewer)]
+            group[human].append(raw.name)
+            kind = Kind.APPROVE if human == "approve" else Kind.REJECT
+            transitions.append(Transition(kind=kind, reviewer=reviewer, **common))
+        else:
+            transitions.append(Transition(kind=Kind.PLAIN, **common))
+
+    partners: dict[str, str] = {}
+    for (pre, reviewer), group in human_groups.items():
+        if len(group["approve"]) != 1 or len(group["reject"]) != 1:
+            names = group["approve"] + group["reject"]
+            raise ConfigError(
+                f"{where} : revue humaine {names} (reviewer {reviewer!r}, pre {dict(pre)}) : "
+                "il faut exactement une transition approve et une reject avec le même pre"
+            )
+        partners[group["approve"][0]] = group["reject"][0]
+    return [
+        Transition(**{**t.__dict__, "reject": partners[t.name]}) if t.kind is Kind.APPROVE else t
+        for t in transitions
+    ]
+
+
+def load_config(
+    source: str | Path | Mapping[str, Any], *, base_dir: str | Path | None = None
+) -> WorkflowConfig:
+    """Charge et valide une configuration.
+
+    Args:
+        source: chemin d'un fichier ``.json``/``.yaml`` ou dictionnaire déjà chargé.
+        base_dir: dossier de résolution des chemins relatifs (par défaut, celui du
+            fichier ; le dossier courant pour un dictionnaire).
+    """
+    if isinstance(source, str | Path):
+        path = Path(source)
+        raw: Mapping[str, Any] = read_config_file(path)
+        directory = Path(base_dir) if base_dir is not None else path.resolve().parent
+    else:
+        raw = _mapping(source, "configuration")
+        directory = Path(base_dir) if base_dir is not None else Path.cwd()
+
+    _keys(raw, _TOP_KEYS, "configuration")
+    net_spec = _mapping(raw.get("net"), "net")
+    _keys(net_spec, _NET_KEYS, "net")
+
+    places_list = [_name(p, "net.places") for p in _sequence(net_spec.get("places"), "net.places")]
+    if not places_list:
+        raise ConfigError("net.places : au moins une place est requise")
+    if len(set(places_list)) != len(places_list):
+        raise ConfigError("net.places : place en double")
+    places = set(places_list)
+
+    initial = _weights(net_spec.get("initial", {}), "net.initial", places, allow_zero=True)
+    terminal = [
+        _name(p, "net.terminal") for p in _sequence(net_spec.get("terminal"), "net.terminal")
+    ]
+    if not terminal:
+        raise ConfigError("net.terminal : au moins une place terminale est requise")
+    unknown_terminal = sorted(set(terminal) - places)
+    if unknown_terminal:
+        raise ConfigError(f"net.terminal : place(s) inconnue(s) {unknown_terminal}")
+
+    budgets: list[BudgetPair] = []
+    for i, raw_budget in enumerate(_sequence(net_spec.get("budgets", []), "net.budgets")):
+        at = f"net.budgets[{i}]"
+        raw_budget = _mapping(raw_budget, at)
+        _keys(raw_budget, {"pool", "used"}, at)
+        pool, used = (
+            _name(raw_budget.get("pool"), f"{at}.pool"),
+            _name(raw_budget.get("used"), f"{at}.used"),
+        )
+        if pool not in places or used not in places or pool == used:
+            raise ConfigError(f"{at} : pool et used doivent être deux places distinctes existantes")
+        budgets.append(BudgetPair(pool, used))
+
+    raws = _parse_transitions(net_spec, places)
+    names = {raw.name for raw in raws}
+    consumed_terminal = sorted({p for raw in raws for p in raw.pre if p in terminal})
+    if consumed_terminal:
+        raise ConfigError(
+            f"net.transitions : une place terminale ne peut pas être consommée {consumed_terminal}"
+        )
+
+    points = _parse_points(raw.get("routing"), places, names, directory)
+    for point in points:
+        if point.source in terminal:
+            raise ConfigError(f"routing.{point.name}.source : ne peut pas être une place terminale")
+    transitions = _classify(raws, points)
+
+    executors = {
+        _name(name, "executors"): MappingProxyType(dict(_mapping(spec, f"executors.{name}")))
+        for name, spec in _mapping(raw.get("executors", {}), "executors").items()
+    }
+    if "human" in raw and "humans" in raw:
+        raise ConfigError("configuration : 'human' et 'humans' sont exclusifs")
+    humans_raw = (
+        {DEFAULT_REVIEWER: raw["human"]}
+        if "human" in raw
+        else _mapping(raw.get("humans", {}), "humans")
+    )
+    humans = {
+        _name(name, "humans"): MappingProxyType(dict(_mapping(spec, f"humans.{name}")))
+        for name, spec in humans_raw.items()
+    }
+
+    max_calls = net_spec.get("max_calls")
+    net = Net(
+        places=places_list,
+        transitions=transitions,
+        initial=initial,
+        terminal=terminal,
+        budgets=budgets,
+        sites=[point.site() for point in points],
+        max_fires=_int(net_spec.get("max_fires", 30), "net.max_fires", 1),
+        max_calls=None if max_calls is None else _int(max_calls, "net.max_calls", 0),
+        parallel=_bool(net_spec.get("parallel", True), "net.parallel"),
+    )
+    fingerprint = stable_hash(
+        {
+            "config": raw,
+            "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
+        }
+    )
+    return WorkflowConfig(
+        net=net,
+        points=tuple(points),
+        executors=MappingProxyType(executors),
+        humans=MappingProxyType(humans),
+        base_dir=directory,
+        fingerprint=fingerprint,
+        raw=MappingProxyType(dict(raw)),
+    )

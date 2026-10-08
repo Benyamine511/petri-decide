@@ -1,0 +1,660 @@
+"""Orchestrateur : point d'entrée unique du framework.
+
+.. code-block:: python
+
+    orch = Orchestrator("workflow.yaml", executors={"llm": mon_executant})
+    result = orch.run("Compare les offres A et B.")
+    result.final_state, result.path, result.output
+
+À la construction, l'orchestrateur instancie routeurs, exécutants et politiques
+humaines, vérifie qu'il ne manque rien, puis **prouve** le réseau (désactivable
+avec ``require_verified=False``). Un run déroule ensuite les pas définis par
+:mod:`petri_decide.net.engine`, en traçant chaque événement et en sauvegardant un
+checkpoint après chaque pas si un stockage est fourni.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, replace
+from pathlib import Path
+from types import MappingProxyType
+from typing import Any
+
+from ._version import __version__
+from .audit.events import (
+    DECISION,
+    EXECUTION_FAILED,
+    FIRED,
+    HUMAN_REVIEW,
+    RUN_FINISHED,
+    RUN_RESUMED,
+    RUN_STARTED,
+    AuditEvent,
+    AuditSink,
+)
+from .audit.hashing import sha256_text, stable_hash
+from .config.loader import WorkflowConfig, load_config
+from .errors import CheckpointError, ConfigError, ExecutionError, RunError, VerificationError
+from .execution.builtin import Executor, import_callable
+from .execution.factory import build_executor
+from .execution.task import Outcome, Task
+from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
+from .net.engine import consume, next_step, produce
+from .net.model import DecisionSite, Kind, Marking, Transition
+from .persistence.codec import decode, encode
+from .persistence.store import CheckpointStore, check_run_id
+from .routing.detectors import BUILTIN_DETECTORS, Detector
+from .routing.factory import build_router
+from .routing.gate import NOT_ENABLED, Decision, DecisionGate
+from .routing.labels import Router, describe_component
+from .routing.point import FALLBACK
+from .verify.explorer import verify_net
+from .verify.report import SmokeResult, VerificationReport
+
+Hook = Callable[[Task], None]
+_CHECKPOINT_FORMAT = "petri-decide/checkpoint@1"
+
+
+def normalize_whitespace(task: Task) -> None:
+    """Hook fourni : remplace toute suite d'espaces du texte par un seul espace."""
+    task.text = " ".join(task.text.split())
+
+
+BUILTIN_HOOKS: dict[str, Hook] = {"normalize_whitespace": normalize_whitespace}
+
+
+@dataclass(frozen=True)
+class Result:
+    """Résultat d'un run."""
+
+    run_id: str
+    final_state: str | None
+    path: tuple[str, ...]
+    output: Any
+    outputs: Mapping[str, Any]
+    data: Mapping[str, Any]
+    decisions: tuple[Decision, ...]
+    errors: tuple[str, ...]
+    fires: int
+    calls: int
+    provenance: Mapping[str, Any]
+
+    @property
+    def ok(self) -> bool:
+        """Vrai si le run a atteint une place terminale."""
+        return self.final_state is not None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Représentation JSON (sorties non sérialisables converties en texte)."""
+
+        def safe(value: Any) -> Any:
+            try:
+                return encode(value)
+            except CheckpointError:
+                return repr(value)
+
+        return {
+            "run_id": self.run_id,
+            "final_state": self.final_state,
+            "path": list(self.path),
+            "output": safe(self.output),
+            "outputs": {k: safe(v) for k, v in self.outputs.items()},
+            "data": {k: safe(v) for k, v in self.data.items()},
+            "decisions": [d.to_dict() for d in self.decisions],
+            "errors": list(self.errors),
+            "fires": self.fires,
+            "calls": self.calls,
+            "provenance": dict(self.provenance),
+        }
+
+
+@dataclass
+class _RunState:
+    """État complet d'un run en cours ; c'est ce qui est sauvegardé en checkpoint."""
+
+    task: Task
+    marking: Marking
+    input_hash: str
+    path: list[str] = field(default_factory=list)
+    decisions: list[Decision] = field(default_factory=list)
+    fires: int = 0
+    calls: int = 0
+    seq: int = 0
+    finished: bool = False
+    final_state: str | None = None
+
+    @property
+    def run_id(self) -> str:
+        return self.task.run_id
+
+
+@dataclass(frozen=True)
+class _Execution:
+    """Issue de l'exécution d'un représentant de lot, avant validation dans le réseau."""
+
+    representative: Transition
+    chosen: str
+    output: Any = None
+    failed: bool = False
+    error_type: str | None = None
+    error_message: str | None = None
+    calls: int = 0
+    latency_ms: float = 0.0
+    approved: bool | None = None
+
+
+class Orchestrator:
+    """Exécute un workflow vérifié.
+
+    Args:
+        config: chemin d'un fichier YAML/JSON, dictionnaire, ou ``WorkflowConfig``.
+        router: un routeur pour tous les points, ou ``{point: routeur}`` ;
+            par défaut, celui décrit par la configuration.
+        executors: ``{nom: exécutant}`` ; remplacent ceux de la configuration.
+        human: une politique pour tous les relecteurs, ou ``{relecteur: politique}``.
+        detectors: détecteurs supplémentaires ou de remplacement (``{"pii": f}``).
+        hooks: hooks ``(Task) -> None`` référencés par la clé ``hook`` des transitions.
+        audit: destination(s) d'audit. Une erreur d'audit interrompt le run (*fail-closed*).
+        checkpoints: stockage de checkpoints pour la reprise après crash.
+        require_verified: refuse de démarrer si la preuve formelle échoue (défaut).
+        max_workers: parallélisme maximal d'un lot d'exécutants indépendants.
+    """
+
+    def __init__(
+        self,
+        config: str | Path | Mapping[str, Any] | WorkflowConfig,
+        *,
+        router: Router | Mapping[str, Router] | None = None,
+        executors: Mapping[str, Executor] | None = None,
+        human: HumanPolicy | Mapping[str, HumanPolicy] | None = None,
+        detectors: Mapping[str, Detector] | None = None,
+        hooks: Mapping[str, Hook] | None = None,
+        audit: AuditSink | Sequence[AuditSink] = (),
+        checkpoints: CheckpointStore | None = None,
+        require_verified: bool = True,
+        max_workers: int = 8,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.config = config if isinstance(config, WorkflowConfig) else load_config(config)
+        self.net = self.config.net
+        self._clock = clock
+        self._max_workers = max(1, max_workers)
+        self._audit: tuple[AuditSink, ...] = (
+            (audit,) if isinstance(audit, AuditSink) else tuple(audit)
+        )
+        self._checkpoints = checkpoints
+
+        self.gates = self._build_gates(router, detectors)
+        self.executors = self._build_executors(executors)
+        self.humans = self._build_humans(human)
+        self.hooks = self._build_hooks(hooks)
+
+        self._report: VerificationReport | None = None
+        self.verified = False
+        if require_verified:
+            report = self.verify(smoke=False)
+            if not report.ok:
+                raise VerificationError(report)
+            self.verified = True
+
+        self.provenance: Mapping[str, Any] = MappingProxyType(
+            {
+                "petri_decide": __version__,
+                "config_hash": self.config.fingerprint,
+                "verified": self.verified,
+                "routers": {name: describe_component(g.router) for name, g in self.gates.items()},
+                "conformal": {
+                    name: g.point.conformal.fingerprint
+                    for name, g in self.gates.items()
+                    if g.point.conformal is not None
+                },
+                "executors": {name: describe_component(e) for name, e in self.executors.items()},
+            }
+        )
+
+    # -- construction -----------------------------------------------------------
+
+    def _build_gates(
+        self, router: Router | Mapping[str, Router] | None, detectors: Mapping[str, Detector] | None
+    ) -> dict[str, DecisionGate]:
+        points = {p.name: p for p in self.config.points}
+        if isinstance(router, Mapping):
+            unknown = sorted(set(router) - set(points))
+            if unknown:
+                raise ConfigError(f"router : point(s) de décision inconnu(s) {unknown}")
+            provided: dict[str, Router] = dict(router)
+        elif router is not None:
+            provided = dict.fromkeys(points, router)
+        else:
+            provided = {}
+        registry = {**BUILTIN_DETECTORS, **(detectors or {})}
+        gates: dict[str, DecisionGate] = {}
+        for name, point in points.items():
+            chosen = provided.get(name) or build_router(point, self.config.base_dir)
+            if not isinstance(chosen, Router):
+                raise ConfigError(f"router du point {name!r} : méthode probabilities() absente")
+            gates[name] = DecisionGate(point, chosen, registry)
+        return gates
+
+    def _build_executors(self, executors: Mapping[str, Executor] | None) -> dict[str, Executor]:
+        provided = dict(executors or {})
+        needed = self.config.executor_names
+        unused = sorted(set(provided) - needed)
+        if unused:
+            raise ConfigError(f"executors : exécutant(s) fourni(s) mais non référencé(s) {unused}")
+        built: dict[str, Executor] = {}
+        for name in sorted(needed):
+            if name in provided:
+                if not callable(provided[name]):
+                    raise ConfigError(f"executors.{name} : un appelable est attendu")
+                built[name] = provided[name]
+            elif name in self.config.executors:
+                built[name] = build_executor(
+                    name, self.config.executors[name], self.config.base_dir
+                )
+            else:
+                raise ConfigError(f"executors.{name} : référencé par le réseau mais non défini")
+        return built
+
+    def _build_humans(
+        self, human: HumanPolicy | Mapping[str, HumanPolicy] | None
+    ) -> dict[str, HumanPolicy]:
+        reviewers = self.config.reviewers
+        if isinstance(human, Mapping):
+            unknown = sorted(set(human) - reviewers)
+            if unknown:
+                raise ConfigError(f"human : relecteur(s) inconnu(s) {unknown}")
+            provided: dict[str, HumanPolicy] = dict(human)
+        elif human is not None:
+            provided = dict.fromkeys(reviewers, human)
+        else:
+            provided = {}
+        policies: dict[str, HumanPolicy] = {}
+        for reviewer in sorted(reviewers):
+            if reviewer in provided:
+                policies[reviewer] = provided[reviewer]
+            elif reviewer in self.config.humans:
+                policies[reviewer] = build_policy(reviewer, self.config.humans[reviewer])
+            elif reviewer == DEFAULT_REVIEWER:
+                policies[reviewer] = ApproveAll()
+            else:
+                # Pas d'approbation silencieuse pour un relecteur nommé.
+                raise ConfigError(f"humans.{reviewer} : politique manquante pour ce relecteur")
+        return policies
+
+    def _build_hooks(self, hooks: Mapping[str, Hook] | None) -> dict[str, Hook]:
+        provided = {**BUILTIN_HOOKS, **(hooks or {})}
+        resolved: dict[str, Hook] = {}
+        for name in sorted(self.config.hooks):
+            if name in provided:
+                resolved[name] = provided[name]
+            elif ":" in name:
+                resolved[name] = import_callable(name, self.config.base_dir)
+            else:
+                raise ConfigError(f"hook inconnu {name!r} (intégrés : {', '.join(BUILTIN_HOOKS)})")
+        return resolved
+
+    # -- vérification et essai -----------------------------------------------------
+
+    def verify(self, *, smoke: bool = True) -> VerificationReport:
+        """Preuve formelle du réseau, plus les exemples de contrôle de chaque point."""
+        if self._report is None:
+            self._report = verify_net(self.net)
+        if not smoke:
+            return self._report
+        results: list[SmokeResult] = []
+        for name, gate in self.gates.items():
+            for example in gate.point.examples:
+                decision = gate.decide(example.text)
+                got = decision.label or (
+                    FALLBACK if decision.transition == gate.point.fallback else "error"
+                )
+                results.append(
+                    SmokeResult(name, example.text, example.expect, got, got == example.expect)
+                )
+        return replace(self._report, smoke=tuple(results))
+
+    def decide(self, text: str, point: str | None = None) -> Decision:
+        """Décision d'un point (le premier par défaut) sans rien exécuter."""
+        if not self.gates:
+            raise ConfigError("aucun point de décision configuré")
+        name = point or next(iter(self.gates))
+        if name not in self.gates:
+            raise ConfigError(f"point de décision inconnu {name!r}")
+        return self.gates[name].decide(text)
+
+    # -- exécution ------------------------------------------------------------------
+
+    def run(
+        self, text: str, *, data: Mapping[str, Any] | None = None, run_id: str | None = None
+    ) -> Result:
+        """Exécute un run complet pour ``text`` (``data`` : données métier optionnelles)."""
+        if not isinstance(text, str):
+            raise TypeError("text doit être une chaîne")
+        run_id = check_run_id(run_id or uuid.uuid4().hex)
+        if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
+            raise CheckpointError(f"run {run_id!r} déjà enregistré : utilisez resume()")
+        state = _RunState(
+            task=Task(run_id=run_id, text=text, data=dict(data or {})),
+            marking=self.net.initial_marking(),
+            input_hash=sha256_text(text),
+        )
+        self._emit(state, RUN_STARTED)
+        self._save(state)
+        return self._loop(state)
+
+    def run_many(
+        self,
+        items: Iterable[str | Mapping[str, Any]],
+        *,
+        concurrency: int = 4,
+        return_exceptions: bool = False,
+    ) -> list[Result | Exception]:
+        """Exécute plusieurs runs en parallèle, dans l'ordre des entrées.
+
+        Chaque entrée est un texte ou ``{"text": ..., "data": {...}, "run_id": ...}``.
+        Avec ``return_exceptions=True``, une erreur est renvoyée à sa place au lieu d'être levée.
+        """
+
+        def one(item: str | Mapping[str, Any]) -> Result | Exception:
+            try:
+                if isinstance(item, str):
+                    return self.run(item)
+                return self.run(str(item["text"]), data=item.get("data"), run_id=item.get("run_id"))
+            except Exception as exc:
+                if return_exceptions:
+                    return exc
+                raise
+
+        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
+            return list(pool.map(one, list(items)))
+
+    def resume(self, run_id: str, *, force: bool = False) -> Result:
+        """Reprend un run interrompu depuis son dernier checkpoint.
+
+        Le pas en cours au moment de l'interruption est rejoué (*au moins une fois*).
+        ``force=True`` accepte un checkpoint créé avec une configuration différente.
+        """
+        if self._checkpoints is None:
+            raise CheckpointError("aucun stockage de checkpoints configuré")
+        saved = self._checkpoints.load(check_run_id(run_id))
+        if saved is None:
+            raise CheckpointError(f"run inconnu {run_id!r}")
+        if saved.get("format") != _CHECKPOINT_FORMAT:
+            raise CheckpointError("format de checkpoint inconnu")
+        if saved["config_hash"] != self.config.fingerprint and not force:
+            raise CheckpointError(
+                "la configuration a changé depuis ce checkpoint (force=True pour passer outre)"
+            )
+        state = self._restore(saved)
+        if state.finished:
+            return self._result(state)
+        self._emit(state, RUN_RESUMED)
+        return self._loop(state)
+
+    # -- boucle ------------------------------------------------------------------
+
+    def _loop(self, state: _RunState) -> Result:
+        while True:
+            step = next_step(self.net, state.marking)
+            if step is None:
+                break
+            size = len(step.batch) or 1
+            if state.fires + size > self.net.max_fires:
+                raise RunError(f"max_fires ({self.net.max_fires}) atteint : réseau non vérifié ?")
+            if step.site is not None:
+                self._decide_step(state, step.site)
+            else:
+                self._batch_step(state, step.batch)
+            self._save(state)
+
+        if not self.net.is_final(state.marking):
+            left = {p: n for p, n in state.marking.items() if n and p not in self.net.resources}
+            raise RunError(f"run bloqué, jetons restants : {left} (réseau non vérifié ?)")
+        state.finished = True
+        state.final_state = self.net.final_state(state.marking)
+        self._emit(state, RUN_FINISHED, final_state=state.final_state, calls=state.calls)
+        self._save(state)
+        return self._result(state)
+
+    def _decide_step(self, state: _RunState, site: DecisionSite) -> None:
+        gate = self.gates[site.name]
+        point = gate.point
+        value = state.task.text if point.field is None else state.task.data.get(point.field)
+        decision = gate.decide(value)
+        transition = self.net.transitions[decision.transition]
+        if not self.net.enabled(state.marking, transition):
+            decision = decision.redirected(point.fallback, NOT_ENABLED)
+            transition = self.net.transitions[point.fallback]
+        state.decisions.append(decision)
+        self._emit(
+            state,
+            DECISION,
+            point=point.name,
+            transition=transition.name,
+            label=decision.label,
+            score=decision.score,
+            reason=decision.reason,
+            flags=decision.flags,
+            content_hash=decision.content_hash,
+        )
+        state.marking = consume(state.marking, transition.pre)
+        self._commit(state, _Execution(transition, transition.name))
+
+    def _batch_step(self, state: _RunState, batch: tuple[Transition, ...]) -> None:
+        for representative in batch:
+            state.marking = consume(state.marking, representative.pre)
+        if len(batch) == 1:
+            outcomes = [self._play(state, batch[0])]
+        else:  # uniquement des exécutants indépendants : exécution parallèle
+            with ThreadPoolExecutor(max_workers=min(len(batch), self._max_workers)) as pool:
+                outcomes = list(pool.map(lambda t: self._play(state, t), batch))
+        fatal = next((o for o in outcomes if o.failed and not o.representative.on_failure), None)
+        if fatal is not None:
+            raise RunError(
+                f"{fatal.representative.name} : échec sans on_failure ({fatal.error_type})"
+            )
+        for outcome in outcomes:
+            self._commit(state, outcome)
+
+    def _play(self, state: _RunState, transition: Transition) -> _Execution:
+        """Joue un représentant de lot ; ne modifie pas l'état (exécutable en parallèle)."""
+        if transition.kind is Kind.APPROVE:
+            view, _ = state.task.view(transition.name, 0)
+            assert transition.reviewer is not None
+            assert transition.reject is not None
+            approved = bool(self.humans[transition.reviewer](view))
+            return _Execution(
+                transition, transition.name if approved else transition.reject, approved=approved
+            )
+        if transition.kind is not Kind.EXECUTE:
+            return _Execution(transition, transition.name)
+
+        assert transition.executor is not None
+        executor = self.executors[transition.executor]
+        view, counter = state.task.view(transition.name, transition.max_calls)
+        started = time.perf_counter()
+        try:
+            output = executor(view)
+            if isinstance(output, Outcome):
+                if output.name not in transition.outcomes:
+                    raise ExecutionError(f"issue {output.name!r} non déclarée dans outcomes")
+                chosen, output = transition.outcomes[output.name], output.output
+            else:
+                chosen = transition.name
+            return _Execution(
+                transition,
+                chosen,
+                output=output,
+                calls=counter.used,
+                latency_ms=(time.perf_counter() - started) * 1000,
+            )
+        except Exception as exc:  # contenu : le réseau décide de la suite via on_failure
+            return _Execution(
+                transition,
+                transition.on_failure or transition.name,
+                failed=True,
+                error_type=type(exc).__name__,
+                error_message=str(exc),
+                calls=counter.used,
+                latency_ms=(time.perf_counter() - started) * 1000,
+            )
+
+    def _commit(self, state: _RunState, outcome: _Execution) -> None:
+        """Applique une issue au réseau et à la tâche, trace, puis lance le hook."""
+        chosen = self.net.transitions[outcome.chosen]
+        representative = outcome.representative
+        state.marking = produce(state.marking, chosen.post)
+        state.path.append(chosen.name)
+        state.fires += 1
+        state.calls += outcome.calls
+        task = state.task
+        if outcome.failed:
+            task.errors.append(
+                f"{representative.name}: {outcome.error_type}: {outcome.error_message}"
+            )
+            self._emit(
+                state,
+                EXECUTION_FAILED,
+                transition=representative.name,
+                error_type=outcome.error_type,
+                error_hash=sha256_text(outcome.error_message or ""),
+                calls=outcome.calls,
+                latency_ms=outcome.latency_ms,
+            )
+        elif representative.kind is Kind.EXECUTE:
+            task.output = outcome.output
+            task.outputs[representative.name] = outcome.output
+            if representative.store:
+                task.data[representative.store] = outcome.output
+        if outcome.approved is not None:
+            self._emit(
+                state,
+                HUMAN_REVIEW,
+                transition=representative.name,
+                reason="approved" if outcome.approved else "rejected",
+                extra={"reviewer": representative.reviewer},
+            )
+        output_hash = None
+        if representative.kind is Kind.EXECUTE and not outcome.failed:
+            output_hash = stable_hash(outcome.output)
+        self._emit(
+            state,
+            FIRED,
+            transition=chosen.name,
+            output_hash=output_hash,
+            calls=outcome.calls if representative.kind is Kind.EXECUTE else None,
+            latency_ms=outcome.latency_ms if representative.kind is Kind.EXECUTE else None,
+            extra={
+                "kind": str(chosen.kind),
+                **({"from": representative.name} if chosen is not representative else {}),
+            },
+        )
+        if chosen.hook:
+            self.hooks[chosen.hook](task)
+
+    # -- audit, checkpoints, résultat ------------------------------------------------
+
+    def _emit(self, state: _RunState, kind: str, **fields: Any) -> None:
+        state.seq += 1
+        event = AuditEvent(
+            run_id=state.run_id,
+            seq=state.seq,
+            ts=self._clock(),
+            kind=kind,
+            input_hash=state.input_hash,
+            config_hash=self.config.fingerprint,
+            **fields,
+        )
+        for sink in self._audit:
+            sink.emit(event)
+
+    def _save(self, state: _RunState) -> None:
+        if self._checkpoints is None:
+            return
+        task = state.task
+        self._checkpoints.save(
+            state.run_id,
+            {
+                "format": _CHECKPOINT_FORMAT,
+                "petri_decide": __version__,
+                "config_hash": self.config.fingerprint,
+                "run_id": state.run_id,
+                "marking": dict(state.marking),
+                "text": task.text,
+                "data": encode(task.data),
+                "output": encode(task.output),
+                "outputs": encode(task.outputs),
+                "errors": list(task.errors),
+                "path": list(state.path),
+                "decisions": [d.to_dict() for d in state.decisions],
+                "fires": state.fires,
+                "calls": state.calls,
+                "seq": state.seq,
+                "input_hash": state.input_hash,
+                "finished": state.finished,
+                "final_state": state.final_state,
+            },
+        )
+
+    def _restore(self, saved: Mapping[str, Any]) -> _RunState:
+        try:
+            decisions = [
+                Decision(
+                    point=d["point"],
+                    transition=d["transition"],
+                    label=d["label"],
+                    score=d["score"],
+                    reason=d["reason"],
+                    probabilities=dict(d["probabilities"]),
+                    flags=tuple(d["flags"]),
+                    prediction_set=tuple(d["prediction_set"])
+                    if d.get("prediction_set") is not None
+                    else None,
+                    content_hash=d["content_hash"],
+                )
+                for d in saved["decisions"]
+            ]
+            marking = {p: int(saved["marking"].get(p, 0)) for p in self.net.places}
+            task = Task(
+                run_id=str(saved["run_id"]),
+                text=str(saved["text"]),
+                data=dict(decode(saved["data"])),
+                output=decode(saved["output"]),
+                outputs=dict(decode(saved["outputs"])),
+                errors=[str(e) for e in saved["errors"]],
+            )
+            return _RunState(
+                task=task,
+                marking=marking,
+                input_hash=str(saved["input_hash"]),
+                path=[str(p) for p in saved["path"]],
+                decisions=decisions,
+                fires=int(saved["fires"]),
+                calls=int(saved["calls"]),
+                seq=int(saved["seq"]),
+                finished=bool(saved["finished"]),
+                final_state=saved.get("final_state"),
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise CheckpointError(f"checkpoint incomplet ({type(exc).__name__}: {exc})") from None
+
+    def _result(self, state: _RunState) -> Result:
+        task = state.task
+        return Result(
+            run_id=state.run_id,
+            final_state=state.final_state,
+            path=tuple(state.path),
+            output=task.output,
+            outputs=MappingProxyType(dict(task.outputs)),
+            data=MappingProxyType(dict(task.data)),
+            decisions=tuple(state.decisions),
+            errors=tuple(task.errors),
+            fires=state.fires,
+            calls=state.calls,
+            provenance=self.provenance,
+        )

@@ -1,0 +1,96 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "petri-decide"
+version = "0.3.0"
+description = "Orchestration d'agents vérifiable : contrôle par réseau de Petri, routage par classifieur local non génératif."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "Benyamine" }]
+keywords = ["agents", "llm", "petri-net", "orchestration", "verification", "gliner", "audit"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+# Le cœur n'a aucune dépendance : tout le reste est optionnel.
+dependencies = []
+
+[project.optional-dependencies]
+yaml = ["pyyaml>=6"]
+pydantic = ["pydantic>=2"]
+gliner = ["gliner2>=2", "torch"]
+onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
+pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
+otel = ["opentelemetry-api>=1.20"]
+all = ["petri-decide[yaml,pydantic,pydantic-ai,otel]"]
+dev = [
+    "petri-decide[all]",
+    "pytest>=8",
+    "pytest-cov>=5",
+    "mypy>=1.10",
+    "ruff>=0.5",
+    "types-PyYAML",
+    "opentelemetry-sdk>=1.20",
+    "build",
+]
+
+[project.scripts]
+petri-decide = "petri_decide.cli:main"
+
+[project.urls]
+Documentation = "https://github.com/benyamine/petri-decide/tree/main/docs"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+petri_decide = ["py.typed", "templates/*.yaml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    "error::pytest.PytestUnraisableExceptionWarning",
+    # Avertissement interne à pydantic-graph (dépendance de pydantic-ai), hors de notre code.
+    "ignore:There is no current event loop:DeprecationWarning",
+]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+mypy_path = "src"
+packages = ["petri_decide"]
+
+[[tool.mypy.overrides]]
+module = ["gliner2.*", "gliner_onnx", "torch", "onnxruntime"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "PT", "RET"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # accents et apostrophes français volontaires
+
+[tool.coverage.run]
+source = ["petri_decide"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+exclude_lines = ["pragma: no cover", "if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\."]
