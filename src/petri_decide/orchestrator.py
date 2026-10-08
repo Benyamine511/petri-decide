@@ -314,6 +314,11 @@ class Orchestrator:
     def _build_gates(
         self, router: Router | Mapping[str, Router] | None, detectors: Mapping[str, Detector] | None
     ) -> dict[str, DecisionGate]:
+        """Une porte par point : routeur fourni en Python, sinon celui de la configuration.
+
+        Détecteurs : intégrés, puis déclarés dans la configuration, puis fournis en Python
+        (prioritaires).
+        """
         points = {p.name: p for p in self.config.points}
         if isinstance(router, Mapping):
             unknown = sorted(set(router) - set(points))
@@ -342,6 +347,7 @@ class Orchestrator:
         return gates
 
     def _build_executors(self, executors: Mapping[str, Executor] | None) -> dict[str, Executor]:
+        """Exécutants du réseau : fournis en Python, sinon construits depuis la configuration."""
         provided = dict(executors or {})
         needed = self.config.executor_names
         unused = sorted(set(provided) - needed)
@@ -364,6 +370,7 @@ class Orchestrator:
     def _build_humans(
         self, human: HumanPolicy | Mapping[str, HumanPolicy] | None
     ) -> dict[str, HumanPolicy]:
+        """Politiques de revue par relecteur ; un relecteur nommé sans politique est refusé."""
         reviewers = self.config.reviewers
         if isinstance(human, Mapping):
             unknown = sorted(set(human) - reviewers)
@@ -390,6 +397,7 @@ class Orchestrator:
         return policies
 
     def _build_hooks(self, hooks: Mapping[str, Hook] | None) -> dict[str, Hook]:
+        """Hooks des transitions : fournis en Python, intégrés ou ``module:fonction``."""
         provided = {**BUILTIN_HOOKS, **(hooks or {})}
         resolved: dict[str, Hook] = {}
         for name in sorted(self.config.hooks):
@@ -423,6 +431,7 @@ class Orchestrator:
         return replace(self._report, smoke=tuple(results))
 
     def _reviewer_warnings(self) -> tuple[str, ...]:
+        """Avertissements de ``verify`` pour chaque relecteur en approbation automatique."""
         warnings = []
         for name, policy in sorted(self.humans.items()):
             if not isinstance(policy, ApproveAll):
@@ -489,6 +498,7 @@ class Orchestrator:
             )
 
     def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
+        """Démarre un nouveau run : premier checkpoint (réservation), ``run_started``, boucle."""
         if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
             raise CheckpointError(f"run {run_id!r} déjà enregistré : utilisez resume()")
         state = _RunState(
@@ -568,6 +578,7 @@ class Orchestrator:
                 _ACTIVE_RUNS.discard(key)
 
     def _resume(self, run_id: str, force: bool) -> Result:
+        """Reprend un run depuis son checkpoint (configuration et clé d'audit contrôlées)."""
         assert self._checkpoints is not None
         saved = self._checkpoints.load(run_id)
         if saved is None:
@@ -592,6 +603,11 @@ class Orchestrator:
     # -- boucle ------------------------------------------------------------------
 
     def _loop(self, state: _RunState) -> Result:
+        """Joue les pas jusqu'à ce que rien ne soit franchissable, puis clôt le run.
+
+        Un checkpoint est écrit après chaque pas. Un marquage final invalide lève
+        :class:`RunError`.
+        """
         while True:
             step = next_step(self.net, state.marking)
             if step is None:
@@ -621,6 +637,11 @@ class Orchestrator:
         return self._result(state)
 
     def _decide_step(self, state: _RunState, site: DecisionSite) -> None:
+        """Pas de décision : la porte choisit la route, l'événement ``decision`` est émis.
+
+        Un routeur en panne envoie au repli (raison ``router_error``) ; une entrée malformée
+        sans transition ``error`` lève :class:`MalformedInput`.
+        """
         gate = self.gates[site.name]
         point = gate.point
         value = state.task.text if point.field is None else state.task.data.get(point.field)
@@ -661,6 +682,11 @@ class Orchestrator:
         self._commit(state, _Execution(transition, transition.name))
 
     def _batch_step(self, state: _RunState, batch: tuple[Transition, ...]) -> None:
+        """Pas d'exécution : trace, joue le lot, puis applique les issues dans l'ordre.
+
+        Chaque début d'appel est tracé avant l'appel ; un lot de plusieurs exécutants
+        indépendants est joué en parallèle.
+        """
         for representative in batch:
             state.marking = consume(state.marking, representative.pre)
         budgets = self._allocate_calls(state, batch)
@@ -854,6 +880,7 @@ class Orchestrator:
     # -- audit, checkpoints, résultat ------------------------------------------------
 
     def _emit(self, state: _RunState, kind: str, **fields: Any) -> None:
+        """Scelle un événement d'audit (chaînage, HMAC éventuel) et l'envoie aux destinations."""
         if self._checkpoints is not None and state.seq >= state.seq_reserved:
             # Impossible par construction : chaque checkpoint réserve un bloc couvrant un pas.
             raise RunError("réserve de numéros d'audit épuisée")  # pragma: no cover
@@ -875,6 +902,7 @@ class Orchestrator:
             sink.emit(event)
 
     def _save(self, state: _RunState) -> None:
+        """Écrit le checkpoint du run (rien sans stockage) et réserve un bloc de ``seq``."""
         if self._checkpoints is None:
             return
         # Chaque checkpoint réserve un bloc de seq couvrant au moins un pas complet.
@@ -935,6 +963,7 @@ class Orchestrator:
         raise CheckpointError(hint)
 
     def _restore(self, saved: Mapping[str, Any]) -> _RunState:
+        """Reconstruit l'état d'un run depuis un checkpoint (``CheckpointError`` si incomplet)."""
         try:
             decisions = [
                 Decision(
@@ -982,6 +1011,7 @@ class Orchestrator:
             raise CheckpointError(f"checkpoint incomplet ({type(exc).__name__}: {exc})") from None
 
     def _result(self, state: _RunState) -> Result:
+        """Résultat public (:class:`Result`) d'un état de run."""
         task = state.task
         return Result(
             run_id=state.run_id,
@@ -1000,6 +1030,7 @@ class Orchestrator:
 
     @staticmethod
     def _run_warnings(state: _RunState) -> tuple[str, ...]:
+        """Avertissement d'abandon après échec, si la dernière exécution a échoué."""
         if not (state.finished and state.last_failure):
             return ()
         return (
