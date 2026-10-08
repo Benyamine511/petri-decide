@@ -30,6 +30,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   (`ProgrammingError`). Les écritures passent désormais par un thread d'écriture dédié,
   propriétaire de la connexion ; `emit` reste synchrone et *fail-closed*, `close()`
   fonctionne depuis n'importe quel thread, une connexion inutilisable est rouverte.
+- **`seq` d'audit uniques après une reprise (I2).** L'événement était émis avant la
+  sauvegarde du checkpoint : après un échec de sauvegarde ou un arrêt entre les deux, la
+  reprise réutilisait des `seq` déjà émis et `DbApiAuditSink` levait `IntegrityError` à
+  chaque tentative (run définitivement non reprenable). Chaque checkpoint réserve
+  désormais un bloc de numéros (`seq_reserved`, nouveau champ du checkpoint, format
+  inchangé) et la reprise repart au-delà ; le premier checkpoint est écrit avant
+  `run_started`.
 
 ### Changements visibles
 
@@ -41,6 +48,8 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   ou du label) : décision `below_tau` vers le repli. Avant, avec des probabilités toutes
   nulles, l'ordre de déclaration désignait un label arbitraire. `sweep_tau` applique la
   même règle.
+- Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
+  checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),
   `conformal_undercalibrated`.
 - Nouvelle méthode `DecisionGate.forbidden(flags)` : labels interdits pour ces drapeaux.

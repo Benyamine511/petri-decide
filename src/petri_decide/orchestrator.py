@@ -124,6 +124,8 @@ class _RunState:
     fires: int = 0
     calls: int = 0
     seq: int = 0
+    seq_reserved: int = 0
+    """Plus grand ``seq`` couvert par le dernier checkpoint : jamais réutilisé après reprise."""
     finished: bool = False
     final_state: str | None = None
 
@@ -187,6 +189,9 @@ class Orchestrator:
             (audit,) if isinstance(audit, AuditSink) else tuple(audit)
         )
         self._checkpoints = checkpoints
+        # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
+        # événements d'un pas (au plus 3 par transition du lot) plus fin et reprise.
+        self._seq_block = 4 * len(self.config.net.transitions) + 4
 
         self.gates = self._build_gates(router, detectors)
         self.executors = self._build_executors(executors)
@@ -343,6 +348,9 @@ class Orchestrator:
             marking=self.net.initial_marking(),
             input_hash=sha256_text(text),
         )
+        # Le premier checkpoint (réservation de seq) précède tout événement : si la
+        # sauvegarde échoue, rien n'a été émis et le même run_id peut être relancé.
+        self._save(state)
         self._emit(state, RUN_STARTED)
         self._save(state)
         return self._loop(state)
@@ -393,6 +401,10 @@ class Orchestrator:
         state = self._restore(saved)
         if state.finished:
             return self._result(state)
+        # Des événements ont pu être émis après ce checkpoint (jusqu'à seq_reserved) :
+        # on repart au-delà, et le premier emit sauvegarde une nouvelle réservation.
+        state.seq = state.seq_reserved
+        self._save(state)  # nouvelle réservation avant d'émettre quoi que ce soit
         self._emit(state, RUN_RESUMED)
         return self._loop(state)
 
@@ -560,6 +572,9 @@ class Orchestrator:
     # -- audit, checkpoints, résultat ------------------------------------------------
 
     def _emit(self, state: _RunState, kind: str, **fields: Any) -> None:
+        if self._checkpoints is not None and state.seq >= state.seq_reserved:
+            # Impossible par construction : chaque checkpoint réserve un bloc couvrant un pas.
+            raise RunError("réserve de numéros d'audit épuisée")  # pragma: no cover
         state.seq += 1
         event = AuditEvent(
             run_id=state.run_id,
@@ -576,6 +591,8 @@ class Orchestrator:
     def _save(self, state: _RunState) -> None:
         if self._checkpoints is None:
             return
+        # Chaque checkpoint réserve un bloc de seq couvrant au moins un pas complet.
+        state.seq_reserved = max(state.seq_reserved, state.seq + self._seq_block)
         task = state.task
         self._checkpoints.save(
             state.run_id,
@@ -595,6 +612,7 @@ class Orchestrator:
                 "fires": state.fires,
                 "calls": state.calls,
                 "seq": state.seq,
+                "seq_reserved": max(state.seq_reserved, state.seq),
                 "input_hash": state.input_hash,
                 "finished": state.finished,
                 "final_state": state.final_state,
@@ -637,6 +655,9 @@ class Orchestrator:
                 fires=int(saved["fires"]),
                 calls=int(saved["calls"]),
                 seq=int(saved["seq"]),
+                # Checkpoint 0.3.0 (sans réservation) : au plus un pas d'événements a pu
+                # être émis après la sauvegarde ; on saute d'un bloc pour ne rien réutiliser.
+                seq_reserved=int(saved.get("seq_reserved", int(saved["seq"]) + self._seq_block)),
                 finished=bool(saved["finished"]),
                 final_state=saved.get("final_state"),
             )
