@@ -33,6 +33,13 @@ Orchestrator(
 L'audit est **fail-closed** : si une destination échoue, le run s'arrête. Aucun
 traitement n'a lieu sans trace.
 
+`DbApiAuditSink` peut être partagé par plusieurs runs en parallèle (`run_many`, fan-out) :
+toutes les écritures passent par un thread d'écriture dédié qui possède l'unique
+connexion. Une fabrique simple comme `lambda: sqlite3.connect("audit.db")` suffit (pas
+besoin de `check_same_thread=False`). `emit` reste synchrone et relève l'erreur du pilote
+dans le run concerné ; une connexion devenue inutilisable est rouverte au prochain
+événement. `close()` peut être appelé depuis n'importe quel thread.
+
 ## Provenance
 
 `result.provenance` décrit ce qui a produit le résultat : version, empreinte de

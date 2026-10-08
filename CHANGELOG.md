@@ -25,6 +25,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   interdits sont retirés de l'ensemble prédit, tout ensemble qui contient un label
   sous-calibré part au repli (nouvelle raison `conformal_undercalibrated`) et un
   ensemble vide part au repli. Le format de calibration est inchangé.
+- **`DbApiAuditSink` multi-thread (I3).** La connexion était partagée entre threads :
+  avec `sqlite3.connect(...)` et `run_many(concurrency=4)`, 7 runs sur 8 échouaient
+  (`ProgrammingError`). Les écritures passent désormais par un thread d'écriture dédié,
+  propriétaire de la connexion ; `emit` reste synchrone et *fail-closed*, `close()`
+  fonctionne depuis n'importe quel thread, une connexion inutilisable est rouverte.
 
 ### Changements visibles
 

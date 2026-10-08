@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
+import queue
 import re
 import threading
 from collections.abc import Callable
+from concurrent.futures import Future
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -49,6 +53,12 @@ class DbApiAuditSink:
     ``connect`` est une fabrique de connexions (``lambda: sqlite3.connect("audit.db")``,
     ``lambda: psycopg.connect(dsn)``...). ``paramstyle`` : ``"qmark"`` (``?``, SQLite)
     ou ``"format"`` (``%s``, psycopg/PostgreSQL). La table est créée si besoin.
+
+    Utilisable depuis plusieurs threads (``run_many``, fan-out parallèle) : toutes les
+    écritures passent par **un thread d'écriture dédié**, propriétaire de l'unique
+    connexion. Une connexion SQLite créée sans ``check_same_thread=False`` fonctionne
+    donc aussi. ``emit`` reste synchrone : il rend la main une fois la transaction
+    validée et relève l'erreur du pilote dans le thread appelant (audit *fail-closed*).
     """
 
     def __init__(
@@ -70,32 +80,88 @@ class DbApiAuditSink:
             f"VALUES ({marker}, {marker}, {marker}, {marker}, {marker})"
         )
         self._lock = threading.Lock()
-        self._conn: Any = None
+        self._queue: queue.SimpleQueue[_Job | None] | None = None
+        self._writer: threading.Thread | None = None
 
-    def _connection(self) -> Any:
-        if self._conn is None:
-            self._conn = self._connect()
-            cursor = self._conn.cursor()
-            cursor.execute(
-                f"CREATE TABLE IF NOT EXISTS {self._table} ("
-                "run_id VARCHAR(64) NOT NULL, seq INTEGER NOT NULL, ts DOUBLE PRECISION NOT NULL, "
-                "kind VARCHAR(32) NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (run_id, seq))"
-            )
-            self._conn.commit()
-        return self._conn
+    # -- thread d'écriture ------------------------------------------------------
+
+    def _submit(self, job: _Job) -> None:
+        with self._lock:
+            if self._writer is None or not self._writer.is_alive():
+                self._queue = queue.SimpleQueue()
+                self._writer = threading.Thread(
+                    target=self._write_loop,
+                    args=(self._queue,),
+                    name=f"petri-decide-audit-{self._table}",
+                    daemon=True,
+                )
+                self._writer.start()
+            assert self._queue is not None
+            self._queue.put(job)
+
+    def _open(self) -> Any:
+        conn = self._connect()
+        cursor = conn.cursor()
+        cursor.execute(
+            f"CREATE TABLE IF NOT EXISTS {self._table} ("
+            "run_id VARCHAR(64) NOT NULL, seq INTEGER NOT NULL, ts DOUBLE PRECISION NOT NULL, "
+            "kind VARCHAR(32) NOT NULL, payload TEXT NOT NULL, PRIMARY KEY (run_id, seq))"
+        )
+        conn.commit()
+        return conn
+
+    def _write_loop(self, jobs: queue.SimpleQueue[_Job | None]) -> None:
+        conn: Any = None
+        while True:
+            job = jobs.get()
+            if job is None:  # fermeture demandée
+                if conn is not None:
+                    conn.close()
+                return
+            try:
+                if conn is None:
+                    conn = self._open()
+                cursor = conn.cursor()
+                cursor.execute(self._insert, job.params)
+                conn.commit()
+            except BaseException as exc:
+                if conn is not None and not _rollback(conn):
+                    conn = None  # connexion inutilisable : on en rouvrira une au prochain emit
+                job.result.set_exception(exc)
+            else:
+                job.result.set_result(None)
+
+    # -- API -----------------------------------------------------------------------
 
     def emit(self, event: AuditEvent) -> None:
-        """Insère l'événement et valide la transaction."""
+        """Insère l'événement et valide la transaction (bloquant, depuis n'importe quel thread)."""
         payload = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
-        with self._lock:
-            conn = self._connection()
-            cursor = conn.cursor()
-            cursor.execute(self._insert, (event.run_id, event.seq, event.ts, event.kind, payload))
-            conn.commit()
+        job = _Job((event.run_id, event.seq, event.ts, event.kind, payload), Future())
+        self._submit(job)
+        job.result.result()
 
     def close(self) -> None:
-        """Ferme la connexion si elle est ouverte."""
+        """Ferme la connexion (dans le thread d'écriture) ; un ``emit`` ultérieur la rouvre."""
         with self._lock:
-            if self._conn is not None:
-                self._conn.close()
-                self._conn = None
+            writer, jobs = self._writer, self._queue
+            self._writer = self._queue = None
+        if writer is not None and jobs is not None and writer.is_alive():
+            jobs.put(None)
+            writer.join()
+
+
+@dataclass(frozen=True)
+class _Job:
+    params: tuple[Any, ...]
+    result: Future[None]
+
+
+def _rollback(conn: Any) -> bool:
+    """Annule la transaction en cours ; ``False`` si la connexion est inutilisable."""
+    try:
+        conn.rollback()
+    except Exception:
+        with contextlib.suppress(Exception):
+            conn.close()
+        return False
+    return True
