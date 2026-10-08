@@ -177,6 +177,7 @@ def _check_config(
         return needed
     _check_executors(report, cfg, needed)
     _check_declared_code(report, cfg)
+    entity_detectors = _entity_detectors(report, cfg, needed)
     gliner_points = _gliner_points(cfg, needed)
     if any(_missing_modules(extra) for extra in needed):
         report.add("orchestrateur", "error", "non construit : extra(s) manquant(s), voir plus haut")
@@ -199,7 +200,9 @@ def _check_config(
             _compare_quantized(report, point, router_type, cfg.base_dir)
     # Control examples call the routers: only when the models are light (keywords) or
     # actually loaded.
-    smoke = not gliner_points or (load_models and loaded)
+    if load_models and loaded:
+        loaded = _load_entity_detectors(report, orchestrator, entity_detectors)
+    smoke = not (gliner_points or entity_detectors) or (load_models and loaded)
     try:
         verification = orchestrator.verify(smoke=smoke)
     except Exception as exc:  # noqa: BLE001 (diagnostic : un exemple qui plante est rapporté)
@@ -273,9 +276,46 @@ def _report_verification(
         )
 
 
+def _entity_detectors(report: DoctorReport, cfg: Any, needed: set[str]) -> list[str]:
+    """Declared ``gliner-entities`` detectors; they need the ``gliner`` extra."""
+    names = sorted(name for name, spec in cfg.detectors.items() if "type" in spec)
+    for name in names:
+        needed.add("gliner")
+        model = cfg.detectors[name].get("options", {}).get("model", "default model")
+        report.add(
+            f"détecteur {name}",
+            "info",
+            f"gliner-entities ({model}, PyTorch): pii rules OR GLiNER2 entities; model loaded "
+            "on first use (doctor --load-models to load it now)",
+        )
+    return names
+
+
+def _load_entity_detectors(report: DoctorReport, orchestrator: Any, names: list[str]) -> bool:
+    """Load the ``gliner-entities`` models (``--load-models``); false if one fails."""
+    ok = True
+    for name in names:
+        detector = next(
+            gate.detectors[name] for gate in orchestrator.gates.values() if name in gate.detectors
+        )
+        load = getattr(detector, "load", None)
+        if not callable(load):
+            continue  # replaced by a detector passed in Python
+        try:
+            load()
+        except Exception as exc:  # noqa: BLE001 (diagnostic: loading error reported)
+            report.add(f"détecteur {name}", "error", f"model loading failed: {exc}")
+            ok = False
+        else:
+            report.add(f"détecteur {name}", "ok", "gliner-entities model loaded")
+    return ok
+
+
 def _check_declared_code(report: DoctorReport, cfg: Any) -> None:
     """Code maison déclaré (détecteurs, routeurs ``python``) : nommé, car il sera exécuté."""
     for name, spec in sorted(cfg.detectors.items()):
+        if "type" in spec:
+            continue  # built-in type (gliner-entities): no declared code
         path = spec.get("class") or spec.get("callable")
         report.add(
             f"détecteur {name}",

@@ -28,6 +28,7 @@ import re
 import threading
 from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
+from types import MappingProxyType
 from typing import Any
 
 from ..audit.hashing import sha256_text
@@ -121,6 +122,11 @@ class DecisionGate:
         self._detectors = {name: detectors[name] for name in point.detectors}
         # Certains modèles ne sont pas sûrs en multi-thread : un verrou par point suffit.
         self._lock = threading.Lock()
+
+    @property
+    def detectors(self) -> Mapping[str, Detector]:
+        """Detectors run by this point, by name (read-only view)."""
+        return MappingProxyType(self._detectors)
 
     # -- étapes du pipeline ---------------------------------------------------
 

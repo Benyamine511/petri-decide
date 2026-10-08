@@ -21,6 +21,7 @@ from .conformal import (
     fit_conformal,
 )
 from .detectors import BUILTIN_DETECTORS, Detector, detect_pii
+from .entities import GlinerEntitiesDetector
 from .factory import build_router
 from .gate import Decision, DecisionGate
 from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
@@ -39,6 +40,7 @@ __all__ = [
     "DecisionPoint",
     "Detector",
     "Example",
+    "GlinerEntitiesDetector",
     "GlinerOnnxRouter",
     "GlinerRouter",
     "KeywordRouter",

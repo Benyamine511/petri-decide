@@ -232,6 +232,16 @@ fit_label_bias(gate: DecisionGate, texts: Iterable[str]) -> LabelBias
 
 Per-label offsets that remove the router's systematic preference, without labels.
 
+### `GlinerEntitiesDetector`
+
+*classe* — `petri_decide.GlinerEntitiesDetector`
+
+```text
+GlinerEntitiesDetector(*, model: str = 'fastino/GLiNER2.5-multi-Decide', threshold: float = 0.1, min_person_words: int = 2, entities: Mapping[str, str] | None = None, person_label: str | None = 'personne', backend: str = 'torch', device: str = 'cpu', threads: int | None = None, shared: bool = True, name: str = '')
+```
+
+`text -> bool`: the built-in `pii` rules OR a GLiNER2 entity (see the module).
+
 ### `GlinerOnnxRouter`
 
 *classe* — `petri_decide.GlinerOnnxRouter`

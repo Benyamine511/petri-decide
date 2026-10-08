@@ -40,6 +40,14 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   `doctor --compare-quantized` / `diagnose(compare_quantized=True)` runs the point's
   examples through the fp32 and INT8 models and reports agreement and the largest
   probability gap (error if the configured model is INT8 and they disagree).
+- Built-in `gliner-entities` detector (GUIDE point 8), declared in YAML:
+  `detectors: {pii_ner: {type: gliner-entities, options: {...}}}`. It flags a text when
+  the `pii` rules match **or** GLiNER2 (PyTorch) finds an entity (defaults measured in the
+  study: threshold 0.1, person names of at least 2 words, 8 French entity types; recall
+  86.0 % for 2.3 % false alarms, against 52.7 % recall for the rules alone). Options are
+  checked at load time; `backend: onnx` is refused (no entity head in the ONNX export).
+  `GlinerEntitiesDetector` is public; `DecisionGate.detectors` exposes a point's
+  detectors; `doctor` lists the detector and loads it with `--load-models`.
 
 - Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing
   is printed unless the application configures logging); see

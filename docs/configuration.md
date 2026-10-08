@@ -18,7 +18,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `routing` | un point de décision (objet) ou plusieurs (liste) |
 | `executors` | `nom: {type, ...}` |
 | `humans` | `relecteur: {type, ...}` ; `human` (un seul objet) = relecteur `default` |
-| `detectors` | détecteurs maison : `nom: {class: "module:Classe", options: {...}}` ou `nom: {callable: "module:fonction"}` ; chacun doit être utilisé par un point ([détails](routing.md#détecteurs-maison)) |
+| `detectors` | détecteurs maison : `nom: {class: "module:Classe", options: {...}}` ou `nom: {callable: "module:fonction"}` ; built-in type (0.5.0): `nom: {type: gliner-entities, options: {...}}` ([details](routing.md#the-built-in-gliner-entities-detector-050)) ; chacun doit être utilisé par un point ([détails](routing.md#détecteurs-maison)) |
 
 ## `net`
 

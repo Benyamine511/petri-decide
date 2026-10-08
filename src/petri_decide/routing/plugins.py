@@ -36,7 +36,9 @@ from .._importing import declared_code_path, import_callable
 from ..errors import ConfigError
 from .detectors import Detector
 
-DETECTOR_KEYS = frozenset({"class", "callable", "options"})
+DETECTOR_KEYS = frozenset({"class", "callable", "options", "type"})
+DETECTOR_TYPES = ("gliner-entities",)
+"""Built-in detector types declared with ``type`` (0.5.0)."""
 ROUTER_KEYS = frozenset({"type", "class", "options"})
 
 
@@ -57,6 +59,8 @@ def parse_detector_spec(spec: Any, where: str) -> Mapping[str, Any]:
     unknown = sorted(set(spec) - DETECTOR_KEYS)
     if unknown:
         raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
+    if "type" in spec:
+        return _parse_typed_detector(spec, where)
     kinds = [key for key in ("class", "callable") if key in spec]
     if not kinds:
         raise ConfigError(f"{where} : class ou callable obligatoire")
@@ -72,6 +76,23 @@ def parse_detector_spec(spec: Any, where: str) -> Mapping[str, Any]:
     return MappingProxyType(parsed)
 
 
+def _parse_typed_detector(spec: Mapping[str, Any], where: str) -> Mapping[str, Any]:
+    """``{type: gliner-entities, options: {...}}``: options checked now, model loaded later."""
+    from .entities import check_options
+
+    kind = spec["type"]
+    if kind not in DETECTOR_TYPES:
+        raise ConfigError(
+            f"{where}.type : {kind!r} unknown (built-in types: {', '.join(DETECTOR_TYPES)})"
+        )
+    extra = sorted(set(spec) - {"type", "options"})
+    if extra:
+        raise ConfigError(f"{where} : {extra} cannot be combined with type")
+    options = _options(spec, where)
+    check_options(where.removeprefix("detectors."), options)
+    return MappingProxyType({"type": kind, "options": options})
+
+
 def _instantiate(path: str, options: Mapping[str, Any], base_dir: Path, where: str) -> Any:
     factory = import_callable(path, base_dir)
     try:
@@ -83,6 +104,10 @@ def _instantiate(path: str, options: Mapping[str, Any], base_dir: Path, where: s
 def build_detector(name: str, spec: Mapping[str, Any], base_dir: Path) -> Detector:
     """Importe et construit le détecteur maison ``name`` (spécification déjà validée)."""
     where = f"detectors.{name}"
+    if spec.get("type") == "gliner-entities":
+        from .entities import build_entities_detector
+
+        return build_entities_detector(name, spec.get("options", {}))
     if "callable" in spec:
         return import_callable(str(spec["callable"]), base_dir)
     detector = _instantiate(str(spec["class"]), spec.get("options", {}), base_dir, where)

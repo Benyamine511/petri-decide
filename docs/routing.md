@@ -121,6 +121,54 @@ autre cas, retirez le `redirect` (la masse est alors retirée et la demande part
 probablement au repli). Un point construit directement en Python n'est pas validé ainsi,
 mais la porte reste sûre (étapes 1 à 3 et garde-fou final).
 
+### The built-in `gliner-entities` detector (0.5.0)
+
+The `pii` detector sees no names and no postal addresses (0/44 injected names and 0/18
+addresses in the GLiNER study). `gliner-entities` keeps the `pii` rules and adds a
+GLiNER2 entity extraction pass (PyTorch, extra `gliner`), declared without any code:
+
+```yaml
+detectors:
+  pii_ner: {type: gliner-entities}           # measured defaults
+routing:
+  detectors: [pii, pii_ner]
+  constraints:
+    - {when: pii_ner, forbid: [simple, complexe], redirect: humain}
+```
+
+A text is flagged when the `pii` rules match (then the model is not called) **or** when
+GLiNER2 finds an entity of one of the types with a confidence ≥ `threshold`; an entity of
+the `person_label` type needs at least `min_person_words` words.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `model` | `fastino/GLiNER2.5-multi-Decide` | GLiNER2 model (Hugging Face repository or local path) |
+| `threshold` | `0.1` | minimum entity confidence, in ]0, 1] |
+| `min_person_words` | `2` | words required for a person (single first names, artists and wake words were the main false alarms) |
+| `entities` | 8 French types | `{type: description}` sent to GLiNER2: personne, email, telephone, adresse, iban, numero_securite_sociale, carte_bancaire, numero_identite |
+| `person_label` | `personne` | type filtered by `min_person_words` (`null`: no filter) |
+| `backend` | `torch` | `onnx` is **refused at load time**: the GLiNER2 ONNX export has no entity (span) head |
+| `device`, `threads` | `cpu`, unchanged | PyTorch device and threads (`torch.set_num_threads`, process-wide) |
+
+Measured with the defaults in the GLiNER study (French; 300 texts with personal data,
+300 MASSIVE sentences without): recall 258/300 (86.0 %) for 7/300 (2.3 %) false alarms,
+against 52.7 % recall and 0 false alarm for the `pii` rules alone; with `threshold: 0.2`,
+74.7 % for 1.0 %. Single first names are mostly missed on purpose (14/60 detected with
+`min_person_words: 2`). Cost: the model is loaded on first use (about 1.8 GB, 12 s on our
+machine) and an extraction took 190 to 940 ms on a CPU; texts matched by the rules cost
+no model pass. The options are checked when the configuration loads; the model is loaded
+by the first detection, `petri-decide verify` (control examples) or
+`petri-decide doctor --load-models`. If the model fails during a run, the decision goes
+to the fallback with the reason `router_error` (fail-closed).
+
+Declared under the name `pii`, it **replaces** the built-in detector, which is safe: it
+is strictly stronger (the rules always run first):
+
+```yaml
+detectors:
+  pii: {type: gliner-entities, options: {threshold: 0.15}}
+```
+
 ## Seuils par label
 
 Exigez une confiance élevée pour les routes automatiques et acceptez une confiance basse
