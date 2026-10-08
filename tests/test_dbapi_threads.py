@@ -44,7 +44,7 @@ def test_emit_and_close_from_different_threads(tmp_path):
     def worker(i):
         try:
             sink.emit(_event(run_id=f"t{i}"))
-        except BaseException as exc:  # pragma: no cover - échec du test
+        except BaseException as exc:  # noqa: BLE001  # pragma: no cover - échec du test
             errors.append(exc)
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]

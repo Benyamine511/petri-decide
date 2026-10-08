@@ -88,10 +88,10 @@ target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117"]
+"tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG"]
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "PT", "RET"]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "C4", "PIE", "PT", "RET", "BLE", "ARG"]
 ignore = ["RUF001", "RUF002", "RUF003"]  # accents et apostrophes français volontaires
 
 [tool.coverage.run]

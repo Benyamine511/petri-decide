@@ -467,7 +467,7 @@ class Orchestrator:
             self._last_purge = now
         try:
             self._checkpoints.purge(self._retention, finished_only=True)
-        except Exception as exc:  # la rétention ne doit jamais faire échouer un run
+        except Exception as exc:  # noqa: BLE001 (la rétention ne doit jamais faire échouer un run)
             warnings.warn(
                 f"rétention : purge des checkpoints impossible ({type(exc).__name__}: {exc})",
                 RuntimeWarning,
@@ -614,7 +614,7 @@ class Orchestrator:
             decision = gate.decide(value)
         except MalformedInput:
             raise  # pas de transition error : signalé par verify
-        except Exception as exc:  # routeur en panne ou hors contrat : repli, tracé
+        except Exception as exc:  # noqa: BLE001 (routeur en panne ou hors contrat : repli, tracé)
             failure = exc
             decision = Decision(
                 point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
@@ -741,7 +741,7 @@ class Orchestrator:
                 calls=counter.used,
                 latency_ms=(time.perf_counter() - started) * 1000,
             )
-        except Exception as exc:  # contenu : le réseau décide de la suite via on_failure
+        except Exception as exc:  # noqa: BLE001 (le réseau décide de la suite via on_failure)
             return _Execution(
                 transition,
                 transition.on_failure or transition.name,
@@ -819,7 +819,7 @@ class Orchestrator:
         if chosen.hook:
             try:
                 self.hooks[chosen.hook](task)
-            except Exception as exc:  # le run continue ; l'échec est tracé
+            except Exception as exc:  # noqa: BLE001 (hook : le run continue, l'échec est tracé)
                 task.errors.append(
                     f"{chosen.name}: hook {chosen.hook} : {type(exc).__name__}: {exc}"
                 )

@@ -31,7 +31,7 @@ _READONLY = (
 )
 
 
-def _readonly(self: Any, *args: Any, **kwargs: Any) -> Any:
+def _readonly(self: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG001 (toute signature)
     raise TypeError(_READONLY)
 
 
@@ -74,7 +74,7 @@ def freeze(value: Any) -> Any:
         return frozenset(value)
     try:  # objet quelconque (modèle Pydantic, dataclass...) : copie propre à la vue
         return copy.deepcopy(value)
-    except Exception:  # objet non copiable (verrou, connexion...) : partagé tel quel
+    except Exception:  # noqa: BLE001 (objet non copiable, verrou, connexion... : partagé tel quel)
         return value
 
 

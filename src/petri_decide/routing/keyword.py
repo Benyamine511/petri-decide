@@ -43,7 +43,10 @@ class KeywordRouter:
         self.ambiguity_temperature = ambiguity_temperature
 
     def probabilities(
-        self, text: str, labels: Sequence[LabelSpec], instruction: str
+        self,
+        text: str,
+        labels: Sequence[LabelSpec],
+        instruction: str,  # noqa: ARG002 (protocole Router : ignorée par ce routeur)
     ) -> Mapping[str, float]:
         """Softmax des logits ; ``instruction`` est ignorée par ce routeur."""
         folded = text.casefold()

@@ -33,7 +33,7 @@ class HumanPolicy(Protocol):
 class ApproveAll:
     """Approuve tout (valeur par défaut, pratique pour les essais)."""
 
-    def __call__(self, task: TaskView) -> bool:
+    def __call__(self, task: TaskView) -> bool:  # noqa: ARG002 (protocole HumanPolicy)
         """Toujours ``True``."""
         return True
 
@@ -41,7 +41,7 @@ class ApproveAll:
 class RejectAll:
     """Rejette tout."""
 
-    def __call__(self, task: TaskView) -> bool:
+    def __call__(self, task: TaskView) -> bool:  # noqa: ARG002 (protocole HumanPolicy)
         """Toujours ``False``."""
         return False
 

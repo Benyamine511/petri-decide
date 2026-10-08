@@ -251,7 +251,7 @@ class PydanticAIExecutor:
             )
         key = self._current_key()
 
-        async def count(request: Any) -> None:
+        async def count(request: Any) -> None:  # noqa: ARG001 (signature du hook httpx)
             sent.count += 1
 
         # Client neuf à chaque appel (clé du moment), sans nouvelle tentative cachée du

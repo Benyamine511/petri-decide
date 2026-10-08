@@ -198,7 +198,7 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
     smoke = not gliner_points or (load_models and loaded)
     try:
         verification = orchestrator.verify(smoke=smoke)
-    except Exception as exc:  # diagnostic : un exemple qui plante est rapporté
+    except Exception as exc:  # noqa: BLE001 (diagnostic : un exemple qui plante est rapporté)
         report.add("vérification", "error", f"{type(exc).__name__}: {exc}")
         return needed
     if verification.ok:
@@ -283,7 +283,7 @@ def _check_gliner(
     if load_models:
         try:
             router.load()
-        except Exception as exc:  # diagnostic : toute erreur de chargement est rapportée
+        except Exception as exc:  # noqa: BLE001 (diagnostic : erreur de chargement rapportée)
             report.add(where, "error", f"chargement du modèle impossible : {exc}")
             return False
         report.add(where, "ok", f"modèle {router_type} chargé")
@@ -332,7 +332,7 @@ def _hf_cached(model: str) -> bool | None:
         return None
     try:
         return any(repo.repo_id == model for repo in scan_cache_dir().repos)
-    except Exception:  # cache absent ou illisible
+    except Exception:  # noqa: BLE001 (cache absent ou illisible)
         return False
 
 

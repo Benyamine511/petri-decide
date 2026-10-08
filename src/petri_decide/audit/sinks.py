@@ -141,7 +141,7 @@ class DbApiAuditSink:
                 cursor = conn.cursor()
                 cursor.execute(self._insert, job.params)
                 conn.commit()
-            except BaseException as exc:
+            except BaseException as exc:  # noqa: BLE001 (relevée dans le thread de l'emit)
                 if conn is not None and not _rollback(conn):
                     conn = None  # connexion inutilisable : on en rouvrira une au prochain emit
                 job.result.set_exception(exc)
@@ -177,7 +177,7 @@ def _rollback(conn: Any) -> bool:
     """Annule la transaction en cours ; ``False`` si la connexion est inutilisable."""
     try:
         conn.rollback()
-    except Exception:
+    except Exception:  # noqa: BLE001 (rollback impossible : connexion à rouvrir)
         with contextlib.suppress(Exception):
             conn.close()
         return False

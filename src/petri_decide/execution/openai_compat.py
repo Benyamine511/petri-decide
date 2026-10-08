@@ -198,7 +198,7 @@ class OpenAICompatible:
                 with self._opener(request, timeout=self.timeout) as response:
                     opened.append(response)
                     outcome["body"] = self._read(response, cancelled)
-            except BaseException as exc:  # relevée dans le thread appelant
+            except BaseException as exc:  # noqa: BLE001 (relevée dans le thread appelant)
                 outcome["error"] = exc
 
         worker = threading.Thread(target=work, name="petri-openai-call", daemon=True)
@@ -276,7 +276,7 @@ class OpenAICompatible:
             return self.output_type.model_validate_json(extract_json(content))
         except ExecutionError:
             raise
-        except Exception as exc:  # pydantic.ValidationError, sans dépendance obligatoire
+        except Exception as exc:  # noqa: BLE001 (pydantic.ValidationError, pydantic facultatif)
             errors = getattr(exc, "errors", None)
             detail = "; ".join(
                 f"{'.'.join(str(p) for p in e.get('loc', ()))}: {e.get('msg', '')}"

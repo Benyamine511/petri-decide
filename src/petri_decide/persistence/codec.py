@@ -65,7 +65,7 @@ def executor_models(executor: Any) -> list[Any]:
     if function is not None:
         try:
             hints = typing.get_type_hints(function)
-        except Exception:  # annotation non résoluble : rien à découvrir
+        except Exception:  # noqa: BLE001 (annotation non résoluble : rien à découvrir)
             hints = {}
         _annotation_classes(hints.get("return"), found)
     return found
