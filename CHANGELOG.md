@@ -181,6 +181,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `MemoryCheckpointStore.purge(...)`, interface facultative `SupportsPurge`, et commande
   `petri-decide purge DOSSIER --older-than 30d [--all]`. Les runs en cours (verrou tenu)
   ne sont jamais supprimés ; les runs interrompus seulement sur demande explicite.
+- **Données brutes non conservées après la fin d'un run (P14 b).** Nouveau paramètre
+  `Orchestrator(keep_finished_data=False)` : le checkpoint final ne garde ni texte, ni
+  `data`, ni sorties, ni messages d'erreur (marqueur `redacted`) ; un run interrompu
+  garde ce qu'il faut pour la reprise. Défaut inchangé (`True`) pour ne pas modifier
+  `resume` d'un run terminé.
 
 ### Changements visibles
 
@@ -278,6 +283,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   minuscules, NIR, numéros internationaux) ; un IBAN dont la clé mod 97 est fausse, ou un
   SIRET groupé, ne le lèvent plus. Nouvelles fonctions `routing.detectors.iban_ok` et
   `nir_ok`.
+- Nouveau paramètre `Orchestrator(keep_finished_data=...)` (défaut `True`, inchangé) ;
+  avec `False`, `resume` d'un run terminé renvoie un résultat sans texte, `data`,
+  sorties ni erreurs.
 
 ## 0.3.0
 

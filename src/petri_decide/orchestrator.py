@@ -188,6 +188,10 @@ class Orchestrator:
             (chaînage SHA-256 simple). La clé n'est jamais journalisée.
         audit_key_env: variable lue pour la clé d'audit (``PETRI_AUDIT_KEY`` ; ``None`` : aucune).
         checkpoints: stockage de checkpoints pour la reprise après crash.
+        keep_finished_data: si ``False``, le checkpoint d'un run **terminé** ne garde ni le
+            texte, ni ``data``, ni les sorties, ni les messages d'erreur (seulement le
+            chemin, les décisions sans contenu et l'état final) ; ``resume`` d'un tel run
+            renvoie un résultat sans ces champs. Défaut ``True`` (comportement 0.3.0).
         checkpoint_models: classes Pydantic supplémentaires que la reprise peut restaurer
             depuis un checkpoint. Les classes ``output_model`` / ``output_type`` des
             exécutants sont autorisées d'office ; un checkpoint n'importe jamais de code.
@@ -207,6 +211,7 @@ class Orchestrator:
         audit: AuditSink | Sequence[AuditSink] = (),
         checkpoints: CheckpointStore | None = None,
         checkpoint_models: Iterable[type] = (),
+        keep_finished_data: bool = True,
         audit_key: str | Secret | None = None,
         audit_key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
         require_verified: bool = True,
@@ -221,6 +226,7 @@ class Orchestrator:
             (audit,) if isinstance(audit, AuditSink) else tuple(audit)
         )
         self._checkpoints = checkpoints
+        self._keep_finished_data = keep_finished_data
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
         # événements d'un pas (au plus 4 par transition du lot : début, échec ou revue,
@@ -766,6 +772,9 @@ class Orchestrator:
         # Chaque checkpoint réserve un bloc de seq couvrant au moins un pas complet.
         state.seq_reserved = max(state.seq_reserved, state.seq + self._seq_block)
         task = state.task
+        redact = state.finished and not self._keep_finished_data
+        if redact:  # données brutes non conservées une fois le run terminé
+            task = Task(run_id=task.run_id, text="")
         self._checkpoints.save(
             state.run_id,
             {
@@ -791,6 +800,7 @@ class Orchestrator:
                 "input_hash": state.input_hash,
                 "finished": state.finished,
                 "final_state": state.final_state,
+                **({"redacted": True} if redact else {}),
             },
         )
 

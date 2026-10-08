@@ -81,6 +81,18 @@ store.purge(0, finished_only=False)        # tout, y compris les runs interrompu
 petri-decide purge checkpoints/ --older-than 30d   # par exemple dans un cron quotidien
 ```
 
+Pour ne **jamais** conserver les données brutes d'un run terminé, même avant la purge :
+
+```python
+Orchestrator(cfg, checkpoints=store, keep_finished_data=False)
+```
+
+Le dernier checkpoint d'un run terminé ne garde alors que le chemin, les décisions (sans
+contenu : empreintes seulement), les compteurs et l'état final (`"redacted": true`) ;
+`resume` d'un tel run renvoie ce résultat, sans texte, `data`, sorties ni messages
+d'erreur. Le résultat renvoyé par `run` reste complet. Un run interrompu garde tout ce
+qu'il faut pour être repris.
+
 L'âge est celui de la dernière sauvegarde. Un run en cours d'exécution (réservé) n'est
 jamais supprimé. Les runs interrompus ne le sont qu'à la demande (`finished_only=False`,
 `--all`) : ils ne pourraient plus être repris. Pour un stockage maison, l'interface
