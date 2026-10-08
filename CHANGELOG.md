@@ -48,6 +48,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Exemple prêt à l'emploi avec un vrai LLM compatible OpenAI : examples/llm (workflow identique à `init --template openai --provider scaleway`, script qui s'arrête proprement sans clé grâce à `doctor`) et test réel tests/test_real_llm.py (marqueur `real`, ignoré sans `PETRI_REAL_LLM=1`).
 
+- Intégration continue (.github/workflows/ci.yml) : ruff, format, mypy strict ; tests sur Linux, Windows, macOS × Python 3.11, 3.12, 3.13 ; build, `twine check --strict`, installation de la roue dans un venv neuf (hello world, doctor, init, verify, run) sous Linux et Windows. Classificateurs 3.13 et « OS Independent ».
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
