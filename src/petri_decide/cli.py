@@ -7,9 +7,11 @@ Commandes :
 * ``try CONFIG TEXTE`` : montre la décision de routage, sans rien exécuter ;
 * ``run CONFIG ENTRÉE`` : exécute un texte ou un fichier JSON Lines ;
 * ``resume CONFIG RUN_ID --checkpoints DOSSIER`` : reprend un run interrompu ;
-* ``calibrate CONFIG ÉTIQUETÉS`` : balayage de ``tau`` ou calibration conforme.
+* ``calibrate CONFIG ÉTIQUETÉS`` : balayage de ``tau`` ou calibration conforme ;
+* ``audit-verify FICHIER`` : vérifie la chaîne d'un fichier d'audit JSON Lines.
 
-Codes de sortie : 0 succès, 1 vérification en échec, 2 erreur d'utilisation ou de configuration.
+Codes de sortie : 0 succès, 1 vérification en échec (preuve ou audit altéré),
+2 erreur d'utilisation ou de configuration.
 """
 
 from __future__ import annotations
@@ -24,6 +26,7 @@ from pathlib import Path
 from typing import Any, TextIO
 
 from ._version import __version__
+from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
 from .errors import PetriDecideError
 from .orchestrator import Orchestrator, Result
@@ -78,6 +81,20 @@ def _parser() -> argparse.ArgumentParser:
     calibrate.add_argument("--mode", choices=["mondrian", "global"], default="mondrian")
     calibrate.add_argument("--out", default="conformal.json", help="fichier de calibration écrit")
     calibrate.add_argument("--eval", help="jeu séparé pour mesurer la couverture réelle")
+
+    audit_verify = sub.add_parser(
+        "audit-verify", help="vérifie l'intégrité d'un fichier d'audit (chaînage, signatures)"
+    )
+    audit_verify.add_argument("file", help="fichier d'audit JSON Lines")
+    audit_verify.add_argument(
+        "--key-env",
+        default=DEFAULT_AUDIT_KEY_ENV,
+        help=f"variable contenant la clé d'audit (défaut : {DEFAULT_AUDIT_KEY_ENV})",
+    )
+    audit_verify.add_argument(
+        "--allow-incomplete", action="store_true", help="accepte des runs non terminés"
+    )
+    audit_verify.add_argument("--json", action="store_true", help="rapport en JSON")
     return parser
 
 
@@ -242,6 +259,15 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def _cmd_audit_verify(args: argparse.Namespace, out: TextIO) -> int:
+    report = verify_audit(args.file, key_env=args.key_env, allow_incomplete=args.allow_incomplete)
+    if args.json:
+        print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
+    else:
+        print(report.summary(), file=out)
+    return 0 if report.ok else 1
+
+
 _COMMANDS = {
     "init": _cmd_init,
     "verify": _cmd_verify,
@@ -249,6 +275,7 @@ _COMMANDS = {
     "run": _cmd_run,
     "resume": _cmd_resume,
     "calibrate": _cmd_calibrate,
+    "audit-verify": _cmd_audit_verify,
 }
 
 

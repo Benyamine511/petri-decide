@@ -2,9 +2,11 @@
 
 Un événement ne contient **jamais** de texte de demande ni de sortie de modèle :
 seulement des noms (transitions, labels), des scores, des raisons et des
-empreintes SHA-256. Le ``input_hash`` de la demande d'origine est répété dans
-chaque événement : on relie ainsi toute la trace à la demande, même après un
-fan-in qui fait router un autre contenu (``content_hash``).
+empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit). Les événements d'un run
+sont chaînés (``prev_hash``, ``hash``) : voir :mod:`petri_decide.audit.chain`.
+Le ``input_hash`` de la demande d'origine est répété dans chaque événement : on
+relie ainsi toute la trace à la demande, même après un fan-in qui fait router un
+autre contenu (``content_hash``).
 """
 
 from __future__ import annotations
@@ -45,6 +47,10 @@ class AuditEvent:
     calls: int | None = None
     final_state: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    prev_hash: str | None = None
+    """Empreinte (``hash``) de l'événement précédent du même run ; absente pour le premier."""
+    hash: str | None = None
+    """Empreinte de chaînage de cet événement (voir ``petri_decide.audit.chain``)."""
 
     def to_dict(self) -> dict[str, Any]:
         """Représentation JSON, sans les champs vides."""

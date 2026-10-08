@@ -5,7 +5,7 @@
 Chaque run produit une suite d'événements : `run_started`, `decision`, `fired`,
 `execution_failed`, `human_review`, `run_resumed`, `run_finished`. Un événement ne
 contient **jamais** le texte d'une demande ni la sortie d'un modèle : seulement des noms,
-des scores, des raisons et des empreintes SHA-256.
+des scores, des raisons et des empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit).
 
 | Champ | Contenu |
 |---|---|
@@ -14,6 +14,77 @@ des scores, des raisons et des empreintes SHA-256.
 | `output_hash` | empreinte de la sortie d'un exécutant |
 | `error_type`, `error_hash` | type de l'erreur et empreinte de son message (jamais le message) |
 | `config_hash` | empreinte de la configuration (calibrations comprises) |
+
+Avec une clé d'audit (voir ci-dessous), ces empreintes de contenu sont des HMAC-SHA256
+(préfixe `hmac-sha256:`) : on ne peut plus retrouver une demande courte (« Bonjour »,
+un numéro de dossier) en essayant un dictionnaire de textes. Sans clé, ce sont des
+SHA-256 (préfixe `sha256:`), comme en 0.3.0.
+
+## Audit chaîné et vérification
+
+Les événements de **chaque run** forment une chaîne, toujours active, sans
+configuration :
+
+| Champ | Contenu |
+|---|---|
+| `seq` | numéro de l'événement dans le run : 1, 2, 3… (un saut n'est possible que juste avant `run_resumed`) |
+| `prev_hash` | `hash` de l'événement précédent du même run (absent pour le premier) |
+| `hash` | empreinte de l'événement : SHA-256 (sans clé) ou HMAC-SHA256 (avec clé) de sa représentation JSON canonique (`json.dumps(..., sort_keys=True, separators=(",", ":"), ensure_ascii=False)`), champ `hash` exclu |
+
+Vérification :
+
+```bash
+petri-decide audit-verify audit.jsonl          # code 0 : intègre, 1 : altéré
+```
+
+```python
+from petri_decide import verify_audit
+
+report = verify_audit("audit.jsonl")  # ou une liste d'événements / de dict
+print(report.summary())  # report.ok, .errors, .warnings, .runs
+```
+
+La vérification signale la **suppression**, la **modification**, la **duplication** ou
+le **réordonnancement** d'un événement, une ligne coupée, et un run **tronqué** (dernier
+événement autre que `run_finished` ; `--allow-incomplete` / `allow_incomplete=True` pour
+un run en cours ou interrompu). Les runs peuvent être entrelacés dans le fichier
+(`run_many`). Pour un audit SQL, passez les `payload` triés par `run_id, seq` :
+`verify_audit(json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq"))`.
+
+**Reprise.** Après un crash, `run_resumed` se rattache (`prev_hash`) au dernier
+événement couvert par le checkpoint. Les événements du pas interrompu (émis après ce
+checkpoint, puis rejoués) restent dans le fichier ; la vérification les compte et le
+signale en avertissement.
+
+### Clé d'audit (recommandée en production)
+
+Définissez la variable d'environnement `PETRI_AUDIT_KEY` (au moins 16 caractères
+aléatoires, par exemple `python -c "import secrets; print(secrets.token_urlsafe(32))"`),
+dans le processus qui exécute **et** dans celui qui vérifie. Rien d'autre à changer :
+`Orchestrator`, `run`, `resume` et `audit-verify` la lisent automatiquement. En Python,
+`Orchestrator(..., audit_key=...)` ou `audit_key_env="AUTRE_VARIABLE"` (`None` : jamais
+de clé) ; en ligne de commande, `audit-verify --key-env AUTRE_VARIABLE`.
+
+- La clé n'est jamais écrite (audit, checkpoint, provenance, messages) ; seules des
+  sous-clés dérivées servent aux calculs. `provenance["audit_chain"]` indique seulement
+  l'algorithme (`hmac-sha256` ou `sha256`).
+- Un run doit être repris avec la **même** clé : sinon `resume` refuse avec un message
+  explicite (la chaîne deviendrait invérifiable).
+- Avec une clé, un événement non signé (`sha256:`) est une erreur : on ne peut pas
+  « rétrograder » le fichier en le recalculant sans clé.
+
+### Limites
+
+- **Sans clé**, le chaînage détecte les accidents et les retouches partielles, mais
+  **pas** une personne capable de réécrire tout le fichier : elle peut recalculer toute
+  la chaîne. `audit-verify` le rappelle par un avertissement. Utilisez une clé (gardée
+  hors de portée de ceux qui peuvent écrire l'audit) pour une preuve d'intégrité.
+- Le chaînage est **par run** : supprimer un run entier du fichier n'est pas détectable
+  par le fichier seul. Comparez la liste des runs (`report.runs`) à votre source de
+  vérité (base métier, journal des demandes) si nécessaire.
+- La fin d'un pas interrompu par un crash (événements émis après le dernier checkpoint)
+  n'est pas vérifiable : ces événements ne font pas partie du chemin finalement suivi.
+- Un fichier d'audit écrit par 0.3.0 (sans `hash`) est signalé « non chaîné ».
 
 ## Destinations
 

@@ -37,6 +37,15 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   désormais un bloc de numéros (`seq_reserved`, nouveau champ du checkpoint, format
   inchangé) et la reprise repart au-delà ; le premier checkpoint est écrit avant
   `run_started`.
+- **Audit chaîné et vérifiable (I1).** Rien ne liait les événements entre eux : une
+  ligne supprimée, modifiée ou déplacée passait inaperçue, et l'empreinte SHA-256 d'une
+  demande courte se retrouvait par dictionnaire. Chaque événement porte désormais
+  `prev_hash` et `hash` (chaînage par run, actif par défaut). Avec une clé d'audit
+  (`PETRI_AUDIT_KEY` ou `audit_key=`), chaînage et empreintes de contenu (`input_hash`,
+  `content_hash`, `output_hash`, `error_hash`) sont des HMAC-SHA256. Nouvelles API
+  `verify_audit` / `AuditVerification` et commande `petri-decide audit-verify FICHIER`
+  (suppression, modification, réordonnancement, duplication, troncature). Sans clé :
+  SHA-256 simple, avec avertissement (ne protège pas d'une réécriture complète du fichier).
 
 ### Changements visibles
 
@@ -48,6 +57,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   ou du label) : décision `below_tau` vers le repli. Avant, avec des probabilités toutes
   nulles, l'ordre de déclaration désignait un label arbitraire. `sweep_tau` applique la
   même règle.
+- Nouveaux champs `prev_hash` et `hash` dans chaque événement d'audit (fichier, SQL,
+  OpenTelemetry), nouvelle clé `audit_chain` dans `provenance`, nouveaux paramètres
+  `audit_key` / `audit_key_env` d'`Orchestrator`. Si `PETRI_AUDIT_KEY` est définie, les
+  empreintes de l'audit (et `Decision.content_hash` du résultat) deviennent des HMAC
+  (préfixe `hmac-sha256:`) ; une valeur de moins de 16 caractères est refusée au
+  démarrage ; `resume` refuse une clé différente de celle du run.
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),

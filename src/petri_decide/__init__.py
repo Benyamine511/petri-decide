@@ -19,10 +19,12 @@ from ._version import __version__
 from .audit import (
     AuditEvent,
     AuditSink,
+    AuditVerification,
     DbApiAuditSink,
     JsonlAuditSink,
     MemoryAuditSink,
     OtelObserver,
+    verify_audit,
 )
 from .config import WorkflowConfig, load_config
 from .errors import (
@@ -72,6 +74,7 @@ __all__ = [
     "ApproveAll",
     "AuditEvent",
     "AuditSink",
+    "AuditVerification",
     "BudgetExceeded",
     "CheckpointError",
     "CheckpointStore",
@@ -121,5 +124,6 @@ __all__ = [
     "load_config",
     "normalize_whitespace",
     "sweep_tau",
+    "verify_audit",
     "verify_net",
 ]

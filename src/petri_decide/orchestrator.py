@@ -25,6 +25,7 @@ from types import MappingProxyType
 from typing import Any
 
 from ._version import __version__
+from .audit.chain import DEFAULT_AUDIT_KEY_ENV, AuditHasher, resolve_audit_key
 from .audit.events import (
     DECISION,
     EXECUTION_FAILED,
@@ -36,11 +37,11 @@ from .audit.events import (
     AuditEvent,
     AuditSink,
 )
-from .audit.hashing import sha256_text, stable_hash
 from .config.loader import WorkflowConfig, load_config
 from .errors import CheckpointError, ConfigError, ExecutionError, RunError, VerificationError
 from .execution.builtin import Executor, import_callable
 from .execution.factory import build_executor
+from .execution.secrets import Secret
 from .execution.task import Outcome, Task
 from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
 from .net.engine import consume, next_step, produce
@@ -126,6 +127,8 @@ class _RunState:
     seq: int = 0
     seq_reserved: int = 0
     """Plus grand ``seq`` couvert par le dernier checkpoint : jamais réutilisé après reprise."""
+    last_hash: str | None = None
+    """``hash`` du dernier événement émis (chaînage de l'audit)."""
     finished: bool = False
     final_state: str | None = None
 
@@ -161,6 +164,12 @@ class Orchestrator:
         detectors: détecteurs supplémentaires ou de remplacement (``{"pii": f}``).
         hooks: hooks ``(Task) -> None`` référencés par la clé ``hook`` des transitions.
         audit: destination(s) d'audit. Une erreur d'audit interrompt le run (*fail-closed*).
+            Les événements de chaque run sont toujours chaînés (``prev_hash``, ``hash``) ;
+            vérification : ``verify_audit`` ou ``petri-decide audit-verify``.
+        audit_key: clé d'audit (HMAC-SHA256 des empreintes et du chaînage). Par défaut, la
+            variable d'environnement ``audit_key_env`` si elle est définie, sinon aucune clé
+            (chaînage SHA-256 simple). La clé n'est jamais journalisée.
+        audit_key_env: variable lue pour la clé d'audit (``PETRI_AUDIT_KEY`` ; ``None`` : aucune).
         checkpoints: stockage de checkpoints pour la reprise après crash.
         require_verified: refuse de démarrer si la preuve formelle échoue (défaut).
         max_workers: parallélisme maximal d'un lot d'exécutants indépendants.
@@ -177,6 +186,8 @@ class Orchestrator:
         hooks: Mapping[str, Hook] | None = None,
         audit: AuditSink | Sequence[AuditSink] = (),
         checkpoints: CheckpointStore | None = None,
+        audit_key: str | Secret | None = None,
+        audit_key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
         require_verified: bool = True,
         max_workers: int = 8,
         clock: Callable[[], float] = time.time,
@@ -189,6 +200,7 @@ class Orchestrator:
             (audit,) if isinstance(audit, AuditSink) else tuple(audit)
         )
         self._checkpoints = checkpoints
+        self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
         # événements d'un pas (au plus 3 par transition du lot) plus fin et reprise.
         self._seq_block = 4 * len(self.config.net.transitions) + 4
@@ -211,6 +223,7 @@ class Orchestrator:
                 "petri_decide": __version__,
                 "config_hash": self.config.fingerprint,
                 "verified": self.verified,
+                "audit_chain": self._hasher.algorithm,
                 "routers": {name: describe_component(g.router) for name, g in self.gates.items()},
                 "conformal": {
                     name: g.point.conformal.fingerprint
@@ -346,7 +359,7 @@ class Orchestrator:
         state = _RunState(
             task=Task(run_id=run_id, text=text, data=dict(data or {})),
             marking=self.net.initial_marking(),
-            input_hash=sha256_text(text),
+            input_hash=self._hasher.text(text),
         )
         # Le premier checkpoint (réservation de seq) précède tout événement : si la
         # sauvegarde échoue, rien n'a été émis et le même run_id peut être relancé.
@@ -398,6 +411,7 @@ class Orchestrator:
             raise CheckpointError(
                 "la configuration a changé depuis ce checkpoint (force=True pour passer outre)"
             )
+        self._check_audit_key(saved)
         state = self._restore(saved)
         if state.finished:
             return self._result(state)
@@ -438,6 +452,9 @@ class Orchestrator:
         point = gate.point
         value = state.task.text if point.field is None else state.task.data.get(point.field)
         decision = gate.decide(value)
+        if self._hasher.keyed:  # empreinte de contenu non attaquable par dictionnaire
+            routed = value if isinstance(value, str) else repr(value)
+            decision = replace(decision, content_hash=self._hasher.text(routed))
         transition = self.net.transitions[decision.transition]
         if not self.net.enabled(state.marking, transition):
             decision = decision.redirected(point.fallback, NOT_ENABLED)
@@ -534,7 +551,7 @@ class Orchestrator:
                 EXECUTION_FAILED,
                 transition=representative.name,
                 error_type=outcome.error_type,
-                error_hash=sha256_text(outcome.error_message or ""),
+                error_hash=self._hasher.text(outcome.error_message or ""),
                 calls=outcome.calls,
                 latency_ms=outcome.latency_ms,
             )
@@ -553,7 +570,7 @@ class Orchestrator:
             )
         output_hash = None
         if representative.kind is Kind.EXECUTE and not outcome.failed:
-            output_hash = stable_hash(outcome.output)
+            output_hash = self._hasher.value(outcome.output)
         self._emit(
             state,
             FIRED,
@@ -576,15 +593,19 @@ class Orchestrator:
             # Impossible par construction : chaque checkpoint réserve un bloc couvrant un pas.
             raise RunError("réserve de numéros d'audit épuisée")  # pragma: no cover
         state.seq += 1
-        event = AuditEvent(
-            run_id=state.run_id,
-            seq=state.seq,
-            ts=self._clock(),
-            kind=kind,
-            input_hash=state.input_hash,
-            config_hash=self.config.fingerprint,
-            **fields,
+        event = self._hasher.seal(
+            AuditEvent(
+                run_id=state.run_id,
+                seq=state.seq,
+                ts=self._clock(),
+                kind=kind,
+                input_hash=state.input_hash,
+                config_hash=self.config.fingerprint,
+                **fields,
+                prev_hash=state.last_hash,
+            )
         )
+        state.last_hash = event.hash
         for sink in self._audit:
             sink.emit(event)
 
@@ -613,11 +634,35 @@ class Orchestrator:
                 "calls": state.calls,
                 "seq": state.seq,
                 "seq_reserved": max(state.seq_reserved, state.seq),
+                "last_hash": state.last_hash,
+                "audit_chain": self._hasher.algorithm,
+                "audit_key_id": self._hasher.key_id,
                 "input_hash": state.input_hash,
                 "finished": state.finished,
                 "final_state": state.final_state,
             },
         )
+
+    def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
+        """Refuse de prolonger une chaîne d'audit avec une autre clé (invérifiable ensuite)."""
+        if "audit_chain" not in saved:  # checkpoint 0.3.0 : pas de chaînage à prolonger
+            return
+        before, now = saved.get("audit_key_id"), self._hasher.key_id
+        if before == now:
+            return
+        if now is None:
+            hint = (
+                "ce run a été démarré avec une clé d'audit, mais aucune n'est configurée : "
+                f"définissez la même clé ({DEFAULT_AUDIT_KEY_ENV} ou audit_key=) avant de reprendre"
+            )
+        elif before is None:
+            hint = (
+                "ce run a été démarré sans clé d'audit : reprenez-le sans clé "
+                f"({DEFAULT_AUDIT_KEY_ENV} non définie, ou audit_key_env=None)"
+            )
+        else:
+            hint = "ce run a été démarré avec une autre clé d'audit : reprenez-le avec la même clé"
+        raise CheckpointError(hint)
 
     def _restore(self, saved: Mapping[str, Any]) -> _RunState:
         try:
@@ -658,6 +703,7 @@ class Orchestrator:
                 # Checkpoint 0.3.0 (sans réservation) : au plus un pas d'événements a pu
                 # être émis après la sauvegarde ; on saute d'un bloc pour ne rien réutiliser.
                 seq_reserved=int(saved.get("seq_reserved", int(saved["seq"]) + self._seq_block)),
+                last_hash=saved.get("last_hash"),
                 finished=bool(saved["finished"]),
                 final_state=saved.get("final_state"),
             )

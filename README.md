@@ -47,6 +47,7 @@ petri-decide init workflow.yaml          # workflow de référence à personnali
 petri-decide verify workflow.yaml        # preuve formelle + exemples de contrôle
 petri-decide try workflow.yaml "Compare A et B et recommande la meilleure."
 petri-decide run workflow.yaml demandes.jsonl --out resultats.csv --audit audit.jsonl
+petri-decide audit-verify audit.jsonl    # l'audit n'a été ni modifié, ni tronqué, ni réordonné
 petri-decide calibrate workflow.yaml etiquetees.jsonl --conformal --alpha 0.1 --out tri.json
 ```
 
@@ -113,7 +114,7 @@ routing:
 | `petri_decide.routing` | porte de décision, routeurs (keyword, GLiNER, ONNX), prédiction conforme |
 | `petri_decide.execution` | contrat des exécutants, vue immuable, issues typées, adaptateurs LLM, secrets |
 | `petri_decide.human` | une politique de revue par relecteur |
-| `petri_decide.audit` | événements sans données brutes, JSONL, SQL, OpenTelemetry |
+| `petri_decide.audit` | événements sans données brutes et chaînés, JSONL, SQL, OpenTelemetry, `verify_audit` |
 | `petri_decide.persistence` | checkpoints et reprise après crash |
 | `petri_decide.config` | chargement et validation stricte (clés inconnues refusées) |
 | `petri_decide.orchestrator` | façade : `run`, `run_many`, `resume`, `verify`, `decide` |

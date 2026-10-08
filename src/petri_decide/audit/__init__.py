@@ -1,5 +1,12 @@
 """Audit et traçabilité : événements sans données brutes, empreintes, destinations."""
 
+from .chain import (
+    DEFAULT_AUDIT_KEY_ENV,
+    AuditHasher,
+    AuditVerification,
+    resolve_audit_key,
+    verify_audit,
+)
 from .events import (
     DECISION,
     EXECUTION_FAILED,
@@ -17,6 +24,7 @@ from .sinks import DbApiAuditSink, JsonlAuditSink, MemoryAuditSink
 
 __all__ = [
     "DECISION",
+    "DEFAULT_AUDIT_KEY_ENV",
     "EXECUTION_FAILED",
     "FIRED",
     "HUMAN_REVIEW",
@@ -24,11 +32,15 @@ __all__ = [
     "RUN_RESUMED",
     "RUN_STARTED",
     "AuditEvent",
+    "AuditHasher",
     "AuditSink",
+    "AuditVerification",
     "DbApiAuditSink",
     "JsonlAuditSink",
     "MemoryAuditSink",
     "OtelObserver",
+    "resolve_audit_key",
     "sha256_text",
     "stable_hash",
+    "verify_audit",
 ]
