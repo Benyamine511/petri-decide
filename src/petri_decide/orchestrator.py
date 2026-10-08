@@ -695,8 +695,12 @@ class Orchestrator:
                 extra={"reviewer": representative.reviewer},
             )
         output_hash = None
+        unhashable: dict[str, Any] = {}
         if representative.kind is Kind.EXECUTE and not outcome.failed:
-            output_hash = self._hasher.value(outcome.output)
+            try:
+                output_hash = self._hasher.value(outcome.output)
+            except TypeError:  # sortie sans forme canonique : signalée, pas de faux hash
+                unhashable = {"output_unhashable": type(outcome.output).__name__}
         self._emit(
             state,
             FIRED,
@@ -707,6 +711,7 @@ class Orchestrator:
             extra={
                 "kind": str(chosen.kind),
                 **({"from": representative.name} if chosen is not representative else {}),
+                **unhashable,
             },
         )
         if self.net.max_calls is not None and state.calls > self.net.max_calls:

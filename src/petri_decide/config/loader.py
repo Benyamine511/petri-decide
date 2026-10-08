@@ -693,12 +693,18 @@ def load_config(
         max_calls=None if max_calls is None else _int(max_calls, "net.max_calls", 0),
         parallel=_bool(net_spec.get("parallel", True), "net.parallel"),
     )
-    fingerprint = stable_hash(
-        {
-            "config": raw,
-            "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
-        }
-    )
+    try:
+        fingerprint = stable_hash(
+            {
+                "config": raw,
+                "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
+            }
+        )
+    except TypeError as exc:
+        raise ConfigError(
+            f"configuration : {exc} ; une configuration ne contient que des valeurs "
+            "JSON/YAML (textes, nombres, listes, objets)"
+        ) from None
     return WorkflowConfig(
         net=net,
         points=tuple(points),

@@ -32,6 +32,7 @@ from typing import Any
 from ..errors import ConfigError
 from ..execution.secrets import Secret
 from .events import RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditEvent
+from .hashing import canonical_payload
 
 DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
 """Variable d'environnement lue par défaut pour la clé d'audit."""
@@ -127,9 +128,11 @@ class AuditHasher:
         return self._digest(self._content_key, text)
 
     def value(self, value: Any) -> str:
-        """Empreinte d'une valeur quelconque (identique à ``stable_hash`` sans clé)."""
-        payload = json.dumps(value, sort_keys=True, ensure_ascii=False, default=_default)
-        return self._digest(self._content_key, payload)
+        """Empreinte d'une valeur (identique à ``stable_hash`` sans clé).
+
+        Lève ``TypeError`` pour une valeur sans forme canonique (voir ``hashing``).
+        """
+        return self._digest(self._content_key, canonical_payload(value))
 
     def event_hash(self, event: Mapping[str, Any]) -> str:
         """Empreinte de chaînage d'un événement (représentation JSON, sans ``hash``)."""

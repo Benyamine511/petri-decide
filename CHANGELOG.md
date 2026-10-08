@@ -144,6 +144,16 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   débuts avant le premier appel) ; s'il ne peut être écrit, rien n'est appelé. Chaînage
   (I1) et réserve de `seq` (I2, bloc porté à 5 × transitions + 4) inchangés dans leur
   principe.
+- **Empreintes déterministes (P10).** `stable_hash` (et `output_hash` de l'audit)
+  hachait toute valeur non JSON via `repr` : l'empreinte d'un ensemble de textes
+  changeait d'un processus à l'autre, celle d'un objet contenait son adresse mémoire, un
+  champ `repr=False` de dataclass était ignoré, et `{1: "a", "b": 2}` levait
+  `TypeError`. Nouvelle forme canonique (`audit.hashing.canonical`) : ensembles triés,
+  modèles Pydantic par `model_dump`, dataclasses par leurs champs, chemins en texte,
+  clés non textuelles converties comme en JSON (collision refusée). Une valeur sans forme
+  canonique lève `TypeError` ; dans un run, `output_hash` reste vide et
+  `extra.output_unhashable` donne le type. Le JSON natif garde exactement son empreinte
+  0.3.0 (empreintes de configuration inchangées).
 
 ### Changements visibles
 
@@ -225,6 +235,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - Nouvel événement d'audit `execution_started` avant chaque exécution et chaque revue
   humaine : un run produit davantage d'événements (les `seq` suivants sont décalés) ;
   les outils qui comptent les événements doivent en tenir compte.
+- `stable_hash` / `AuditHasher.value` lèvent `TypeError` pour une valeur sans forme
+  canonique (avant : `repr`) ; l'empreinte d'un ensemble, d'une dataclass ou d'un tuple
+  imbriqué dans un objet non JSON change (elle est désormais stable). Une configuration
+  passée en `dict` contenant un objet non sérialisable lève `ConfigError` au chargement
+  (avant : empreinte via `repr`, différente à chaque processus, donc reprise refusée).
 
 ## 0.3.0
 

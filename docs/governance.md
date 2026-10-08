@@ -11,7 +11,7 @@ des scores, des raisons et des empreintes (SHA-256, ou HMAC-SHA256 avec une clé
 |---|---|
 | `input_hash` | empreinte de la demande d'origine, répétée dans **chaque** événement |
 | `content_hash` | empreinte de ce qu'un point de décision a routé (peut différer après un fan-in) |
-| `output_hash` | empreinte de la sortie d'un exécutant |
+| `output_hash` | empreinte **déterministe** de la sortie d'un exécutant (JSON canonique : ensembles triés, modèles Pydantic et dataclasses par leurs champs) ; une sortie sans forme canonique (objet quelconque) n'a pas d'empreinte : `output_hash` vide et `extra.output_unhashable` = son type |
 | `error_type`, `error_hash` | type de l'erreur et empreinte de son message (jamais le message) |
 | `config_hash` | empreinte de la configuration (calibrations comprises) |
 
