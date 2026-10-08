@@ -1,6 +1,6 @@
 # petri-decide
 
-[Version française](README.fr.md)
+[Version française](https://github.com/Benyamine511/petri-decide/blob/main/README.fr.md)
 
 **Verifiable agent orchestration.** Control flow is a Petri net **proven before
 execution**; routing is decided by a local, non-generative classifier (GLiNER2) behind a
@@ -98,33 +98,36 @@ a crash (an interrupted step is replayed: *at least once*); a single active run 
 
 **Not guaranteed:** the quality of the answers and the accuracy of the routing, which are
 *measured* (`calibrate`, conformal prediction). Details and limits:
-[Verification](docs/verification.md), [Production](docs/production.md).
+[Verification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md), [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md).
 
 ## Documentation
 
 | Guide | Contents |
 |---|---|
-| [Getting started](docs/getting-started.md) | from hello world to a project with an LLM, step by step |
-| [Production](docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
-| [Migration 0.5](docs/migration-0.5.md) · [Migration 0.4](docs/migration-0.4.md) | behavior changes and how to adapt |
-| [FAQ and troubleshooting](docs/faq.md) | common error messages and fixes |
-| [Concepts](docs/concepts.md) | architecture, transition roles, the one-step rule |
-| [Configuration](docs/configuration.md) | complete key reference |
-| [Routing](docs/routing.md) · [Calibration](docs/calibration.md) | decision gate, constraints, `tau`, GLiNER, conformal |
-| [Executors](docs/executors.md) | functions, OpenAI-compatible LLMs, Pydantic AI, HTTP errors |
-| [Verification](docs/verification.md) | what is proven, and what is not |
-| [Governance](docs/governance.md) | audit, provenance, human reviews |
-| [Persistence](docs/persistence.md) | checkpoints, resumption, retention, Windows |
-| [Command line](docs/cli.md) | every command and option |
-| [API reference](docs/api.md) | every public object: signature and role (generated from the code) |
+| [Getting started](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | from hello world to a project with an LLM, step by step |
+| [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
+| [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
+| [FAQ and troubleshooting](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | common error messages and fixes |
+| [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
+| [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |
+| [Routing](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md) · [Calibration](https://github.com/Benyamine511/petri-decide/blob/main/docs/calibration.md) | decision gate, constraints, `tau`, GLiNER, conformal |
+| [Executors](https://github.com/Benyamine511/petri-decide/blob/main/docs/executors.md) | functions, OpenAI-compatible LLMs, Pydantic AI, HTTP errors |
+| [Verification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md) | what is proven, and what is not |
+| [Governance](https://github.com/Benyamine511/petri-decide/blob/main/docs/governance.md) | audit, provenance, human reviews |
+| [Persistence](https://github.com/Benyamine511/petri-decide/blob/main/docs/persistence.md) | checkpoints, resumption, retention, Windows |
+| [Command line](https://github.com/Benyamine511/petri-decide/blob/main/docs/cli.md) | every command and option |
+| [API reference](https://github.com/Benyamine511/petri-decide/blob/main/docs/api.md) | every public object: signature and role (generated from the code) |
 
-Examples: [`examples/`](examples/) (hello world, real LLM, quick start, insurance claims
-with a parallel fan-out). History: [CHANGELOG](CHANGELOG.md).
+Examples: [`examples/`](https://github.com/Benyamine511/petri-decide/tree/main/examples) (hello world, real LLM, quick
+start, insurance claims with a parallel fan-out).
+History: [CHANGELOG](https://github.com/Benyamine511/petri-decide/blob/main/CHANGELOG.md).
 
 ## Contributing
 
-Development setup, checks and conventions: [CONTRIBUTING](CONTRIBUTING.md). Security
-flaws: [SECURITY](SECURITY.md). Code of conduct: [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md).
+Bugs and questions: [issues](https://github.com/Benyamine511/petri-decide/issues).
+Development setup, checks and conventions: [CONTRIBUTING](https://github.com/Benyamine511/petri-decide/blob/main/CONTRIBUTING.md).
+Security flaws (privately): [SECURITY](https://github.com/Benyamine511/petri-decide/blob/main/SECURITY.md).
+Code of conduct: [CODE_OF_CONDUCT](https://github.com/Benyamine511/petri-decide/blob/main/CODE_OF_CONDUCT.md).
 
 ## License
 

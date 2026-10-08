@@ -113,3 +113,8 @@ represent instead of crashing. For readable symbols: `set PYTHONUTF8=1` (or
 **`.lock` files in the checkpoint folder**
 Present during a run; deleted at the end (including on Windows since 0.4). A `.lock`
 left by a killed process does not block the resumption.
+
+**Still stuck?**
+Search or open an issue on [github.com/Benyamine511/petri-decide](https://github.com/Benyamine511/petri-decide/issues), with the output
+of `petri-decide doctor` (it never shows the value of a key). Security flaws are
+reported privately: see [SECURITY](../SECURITY.md).

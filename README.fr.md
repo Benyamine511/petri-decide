@@ -1,6 +1,6 @@
 # petri-decide
 
-[English version](README.md) — traduction française du README ; la documentation
+[English version](https://github.com/Benyamine511/petri-decide/blob/main/README.md) — traduction française du README ; la documentation
 (`docs/`), les messages et la sortie de la ligne de commande sont en anglais depuis 0.5.0.
 
 **Orchestration d'agents vérifiable.** Le contrôle est un réseau de Petri **prouvé avant
@@ -39,20 +39,20 @@ deployed route_llm > run_llm > approve
 ## Démarrage rapide
 
 ```bash
-petri-decide init mon-projet                       # projet de départ commenté
-petri-decide doctor mon-projet/workflow.yaml       # diagnostic : extras, clés, preuve
-petri-decide verify mon-projet/workflow.yaml       # preuve formelle + exemples de contrôle
-petri-decide try mon-projet/workflow.yaml "Compare A et B"
-petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl --out resultats.jsonl
+petri-decide init my-project                       # projet de départ commenté
+petri-decide doctor my-project/workflow.yaml       # diagnostic : extras, clés, preuve
+petri-decide verify my-project/workflow.yaml       # preuve formelle + exemples de contrôle
+petri-decide try my-project/workflow.yaml "Compare A et B"
+petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out resultats.jsonl
 ```
 
 Avec un vrai LLM compatible OpenAI (Scaleway, OpenAI, Mistral ou Ollama : seuls
 `base_url`, `model` et `api_key_env` changent) :
 
 ```bash
-petri-decide init mon-projet --template openai --provider scaleway
+petri-decide init my-project --template openai --provider scaleway
 export SCW_SECRET_KEY=...                          # jamais dans un fichier commité
-petri-decide doctor mon-projet/workflow.yaml
+petri-decide doctor my-project/workflow.yaml
 ```
 
 En Python, `load` accepte un chemin, un `dict` ou un `WorkflowConfig`, et les mêmes
@@ -63,7 +63,7 @@ import petri_decide
 from petri_decide import FileCheckpointStore, JsonlAuditSink
 
 workflow = petri_decide.load(
-    "mon-projet/workflow.yaml",
+    "my-project/workflow.yaml",
     executors={"agent": lambda task: f"traité : {task.text}"},  # une fonction suffit
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
@@ -97,33 +97,36 @@ avec `PETRI_AUDIT_KEY`).
 
 **Hors garantie :** la qualité des réponses et la justesse du routage, qui se
 *mesurent* (`calibrate`, prédiction conforme). Détails et limites :
-[Vérification](docs/verification.md), [Production](docs/production.md).
+[Vérification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md), [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md).
 
 ## Documentation
 
 | Guide | Contenu |
 |---|---|
-| [Premiers pas](docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
-| [Production](docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
-| [Migration 0.5](docs/migration-0.5.md) · [Migration 0.4](docs/migration-0.4.md) | changements de comportement et comment s'adapter |
-| [FAQ et dépannage](docs/faq.md) | messages d'erreur courants et solutions |
-| [Concepts](docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
-| [Configuration](docs/configuration.md) | référence complète des clés |
-| [Routage](docs/routing.md) · [Calibration](docs/calibration.md) | porte de décision, contraintes, `tau`, GLiNER, conforme |
-| [Exécutants](docs/executors.md) | fonctions, LLM compatibles OpenAI, Pydantic AI, erreurs HTTP |
-| [Vérification](docs/verification.md) | ce qui est prouvé, et ce qui ne l'est pas |
-| [Gouvernance](docs/governance.md) | audit, provenance, revues humaines |
-| [Persistance](docs/persistence.md) | checkpoints, reprise, rétention, Windows |
-| [Ligne de commande](docs/cli.md) | toutes les commandes et options |
-| [Référence de l'API](docs/api.md) | chaque objet public : signature et rôle (générée depuis le code) |
+| [Premiers pas](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
+| [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
+| [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | changements de comportement et comment s'adapter |
+| [FAQ et dépannage](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | messages d'erreur courants et solutions |
+| [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
+| [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | référence complète des clés |
+| [Routage](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md) · [Calibration](https://github.com/Benyamine511/petri-decide/blob/main/docs/calibration.md) | porte de décision, contraintes, `tau`, GLiNER, conforme |
+| [Exécutants](https://github.com/Benyamine511/petri-decide/blob/main/docs/executors.md) | fonctions, LLM compatibles OpenAI, Pydantic AI, erreurs HTTP |
+| [Vérification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md) | ce qui est prouvé, et ce qui ne l'est pas |
+| [Gouvernance](https://github.com/Benyamine511/petri-decide/blob/main/docs/governance.md) | audit, provenance, revues humaines |
+| [Persistance](https://github.com/Benyamine511/petri-decide/blob/main/docs/persistence.md) | checkpoints, reprise, rétention, Windows |
+| [Ligne de commande](https://github.com/Benyamine511/petri-decide/blob/main/docs/cli.md) | toutes les commandes et options |
+| [Référence de l'API](https://github.com/Benyamine511/petri-decide/blob/main/docs/api.md) | chaque objet public : signature et rôle (générée depuis le code) |
 
-Exemples : [`examples/`](examples/) (hello world, LLM réel, démarrage rapide, sinistres
-avec fan-out parallèle). Historique : [CHANGELOG](CHANGELOG.md).
+Exemples : [`examples/`](https://github.com/Benyamine511/petri-decide/tree/main/examples) (hello world, LLM réel,
+démarrage rapide, sinistres avec fan-out parallèle).
+Historique : [CHANGELOG](https://github.com/Benyamine511/petri-decide/blob/main/CHANGELOG.md).
 
 ## Contribuer
 
-Installation de développement, contrôles et conventions : [CONTRIBUTING](CONTRIBUTING.md).
-Failles de sécurité : [SECURITY](SECURITY.md). Code de conduite : [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md).
+Bogues et questions : [issues](https://github.com/Benyamine511/petri-decide/issues) (en anglais de préférence).
+Installation de développement, contrôles et conventions : [CONTRIBUTING](https://github.com/Benyamine511/petri-decide/blob/main/CONTRIBUTING.md).
+Failles de sécurité (en privé) : [SECURITY](https://github.com/Benyamine511/petri-decide/blob/main/SECURITY.md).
+Code de conduite : [CODE_OF_CONDUCT](https://github.com/Benyamine511/petri-decide/blob/main/CODE_OF_CONDUCT.md).
 
 ## Licence
 

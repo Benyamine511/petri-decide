@@ -5,6 +5,10 @@ passes continuous integration the first time. All participation follows the
 [code of conduct](CODE_OF_CONDUCT.md); a security flaw is reported privately (see
 [SECURITY.md](SECURITY.md)), never in a public issue.
 
+Bugs, questions and proposals go to the [issue tracker](https://github.com/Benyamine511/petri-decide/issues); changes are
+proposed as pull requests on [github.com/Benyamine511/petri-decide](https://github.com/Benyamine511/petri-decide). Maintainer:
+Benyamine Mazouni ([bmazouni@bigapps.fr](mailto:bmazouni@bigapps.fr)).
+
 ## Setting up the environment
 
 Python 3.11 or newer.

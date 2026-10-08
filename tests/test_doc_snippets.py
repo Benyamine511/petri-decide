@@ -38,12 +38,13 @@ import pytest
 import yaml
 
 import petri_decide
-from helpers import ROOT
+from helpers import REPO_URL, ROOT
 from petri_decide import cli
 
 _COMMUNITY = ("CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md")
 PAGES = [
     ROOT / "README.md",
+    ROOT / "README.fr.md",
     ROOT / "CHANGELOG.md",
     ROOT / "examples" / "README.md",
     ROOT / "examples" / "llm" / "README.md",
@@ -268,17 +269,38 @@ def _anchors(page: Path) -> set[str]:
     return anchors
 
 
+def _repo_relative(target: str) -> str | None:
+    """Repository path of an absolute link to this repository (README on PyPI), else None."""
+    for kind in ("blob", "tree"):
+        prefix = f"{REPO_URL}/{kind}/main/"
+        if target.startswith(prefix):
+            return target[len(prefix) :]
+    return None
+
+
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: str(p.relative_to(ROOT)))
 def test_internal_links_and_anchors_exist(page: Path):
     text = _FENCE.sub("", page.read_text(encoding="utf-8"))
     for target in _LINK.findall(text):
-        if target.startswith(("http://", "https://", "mailto:")):
+        local = _repo_relative(target)
+        if local is None and target.startswith(("http://", "https://", "mailto:")):
             continue
-        path_part, _, anchor = target.partition("#")
-        destination = (page.parent / path_part).resolve() if path_part else page
+        path_part, _, anchor = (local if local is not None else target).partition("#")
+        base = ROOT if local is not None else page.parent
+        destination = (base / path_part).resolve() if path_part else page
         assert destination.exists(), f"{page.name}: broken link {target}"
         if anchor and destination.suffix == ".md":
             assert anchor in _anchors(destination), f"{page.name}: missing anchor {target}"
+
+
+@pytest.mark.parametrize("page", ["README.md", "README.fr.md"])
+def test_readme_links_are_absolute(page: str):
+    """The README is also the PyPI page, where relative links are broken."""
+    text = _FENCE.sub("", (ROOT / page).read_text(encoding="utf-8"))
+    for target in _LINK.findall(text):
+        assert target.startswith(("https://", "mailto:")), f"{page}: relative link {target}"
+        if "github.com" in target:
+            assert target.startswith(REPO_URL), f"{page}: unexpected repository {target}"
 
 
 def test_every_cli_option_is_in_the_cli_table():
