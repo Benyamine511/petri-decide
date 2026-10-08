@@ -40,11 +40,12 @@ HEADER = """\
 
 <!-- Page générée par scripts/gen_api_doc.py : ne pas modifier à la main. -->
 
-Tout ce qui est listé ici est **public** et suit la politique de compatibilité du
-[CHANGELOG](../CHANGELOG.md) ; le reste (noms commençant par `_`) peut changer sans
-préavis. Chaque entrée reprend la signature et la première phrase de la docstring :
-`help(petri_decide.Orchestrator)` (ou l'infobulle de votre éditeur) donne la
-documentation complète, avec les paramètres (`Args:`) et souvent un exemple exécutable.
+Tout ce qui est listé ici forme l'API **publique** ; les noms commençant par `_` sont
+internes. Les changements de l'API publique sont consignés dans le
+[CHANGELOG](../CHANGELOG.md). Chaque entrée reprend la signature et la première phrase
+de la docstring : `help(petri_decide.Orchestrator)` (ou l'infobulle de votre éditeur)
+donne la documentation complète, avec les paramètres (`Args:`) et souvent un exemple
+exécutable.
 
 Les guides expliquent comment combiner ces objets : [Démarrage](getting-started.md),
 [Concepts](concepts.md), [Configuration](configuration.md).
