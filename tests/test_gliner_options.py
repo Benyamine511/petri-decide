@@ -43,13 +43,20 @@ RUNTIME_NO_THREADS = RUNTIME.replace(", threads=None", "").replace(
 )
 
 
-@pytest.fixture(autouse=True)
-def _fresh_cache():
-    gliner.clear_shared_models()
-    yield
-    gliner.clear_shared_models()
+def _forget_runtime_modules() -> None:
     for name in [n for n in sys.modules if n.startswith("petri_decide_gliner_onnx")]:
         del sys.modules[name]
+
+
+@pytest.fixture(autouse=True)
+def _fresh_cache():
+    # Before as well: another test file of the same worker may have loaded an export
+    # runtime, and _seen() expects exactly one.
+    gliner.clear_shared_models()
+    _forget_runtime_modules()
+    yield
+    gliner.clear_shared_models()
+    _forget_runtime_modules()
 
 
 def _export(path: Path, runtime: str = RUNTIME) -> Path:
