@@ -121,6 +121,9 @@ le routeur, tant que la production ressemble aux données de calibration.
 
 - ensemble à **un** label correctement calibré → route automatique
   (raison `conformal_singleton`) ;
+- **toutes** les routes interdites par les contraintes actives → `fallback`
+  (`all_forbidden`, comme en mode `tau`) : repli imposé par une règle, à distinguer des
+  replis par incertitude ci-dessous (en 0.4.0, ce cas sortait en `conformal_empty`) ;
 - ensemble vide → `fallback` (`conformal_empty`) ;
 - ensemble à plusieurs labels → `fallback` (`conformal_ambiguous`) ;
 - ensemble qui contient un label **sous-calibré** → `fallback`

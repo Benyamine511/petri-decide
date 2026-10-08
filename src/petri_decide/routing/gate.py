@@ -9,10 +9,12 @@ Pipeline appliqué à **tout** routeur, dans cet ordre :
    contraintes actives (drapeau levé), on met leur probabilité à zéro et on ne la
    transfère sur ``redirect`` que si ce label n'est lui-même pas interdit (sinon elle
    est retirée) ; l'ordre des contraintes ne peut donc pas réintroduire un label interdit ;
-5. **sélection** parmi les labels non interdits : prédiction conforme si une
-   calibration est chargée (labels interdits retirés de l'ensemble prédit ; ensemble
-   vide, ambigu ou contenant un label sous-calibré → ``fallback``), sinon seuil
-   ``tau`` (celui du label s'il en a un) ; en dessous, ou probabilité nulle, → ``fallback`` ;
+5. **sélection** parmi les labels non interdits : s'ils sont **tous** interdits →
+   ``fallback`` (raison ``all_forbidden``, en mode tau comme en mode conforme) ; sinon
+   prédiction conforme si une calibration est chargée (labels interdits retirés de
+   l'ensemble prédit ; ensemble vide, ambigu ou contenant un label sous-calibré →
+   ``fallback``), sinon seuil ``tau`` (celui du label s'il en a un) ; en dessous, ou
+   probabilité nulle, → ``fallback`` ;
 6. **garde-fou final** : si la décision désigne malgré tout un label interdit, elle
    part au ``fallback`` (raison ``forbidden_label``).
 
@@ -45,7 +47,9 @@ CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
 MALFORMED = "malformed"
 NOT_ENABLED = "not_enabled"
 ALL_FORBIDDEN = "all_forbidden"
-"""Tous les labels sont interdits par les contraintes actives : repli."""
+"""Tous les labels sont interdits par les contraintes actives : repli imposé par une règle
+(mode tau ou conforme), à distinguer d'un repli par incertitude (``below_tau``,
+``conformal_empty``, ``conformal_ambiguous``, ``conformal_undercalibrated``)."""
 FORBIDDEN_LABEL = "forbidden_label"
 """Garde-fou final : la sélection a désigné un label interdit, la décision part au repli."""
 ROUTER_ERROR = "router_error"
@@ -236,6 +240,21 @@ class DecisionGate:
         point = self.point
         allowed = tuple(name for name in point.label_names if name not in forbidden)
 
+        if not allowed:
+            # Repli imposé par une règle, pas par l'incertitude : même raison en mode
+            # tau et en mode conforme (en 0.4.0, le mode conforme disait conformal_empty).
+            return Decision(
+                point.name,
+                point.fallback,
+                None,
+                max(probabilities.values()),
+                ALL_FORBIDDEN,
+                probabilities,
+                flags,
+                () if point.conformal is not None else None,
+                content_hash,
+            )
+
         if point.conformal is not None:
             raw_set = point.conformal.prediction_set(probabilities)
             undercalibrated = point.conformal.undercalibrated
@@ -275,18 +294,6 @@ class DecisionGate:
                 content_hash,
             )
 
-        if not allowed:
-            return Decision(
-                point.name,
-                point.fallback,
-                None,
-                max(probabilities.values()),
-                ALL_FORBIDDEN,
-                probabilities,
-                flags,
-                None,
-                content_hash,
-            )
         # max() garde le premier en cas d'égalité : l'ordre de déclaration départage.
         best = max(allowed, key=lambda n: probabilities[n])
         label = point.label(best)

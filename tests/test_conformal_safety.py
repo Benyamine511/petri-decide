@@ -25,7 +25,11 @@ from petri_decide.routing import (
 from petri_decide.routing import conformal as conformal_module
 from petri_decide.routing import gate as gate_module
 from petri_decide.routing.conformal import evaluate_conformal
-from petri_decide.routing.gate import CONFORMAL_AMBIGUOUS, CONFORMAL_EMPTY, CONFORMAL_SINGLETON
+from petri_decide.routing.gate import (
+    ALL_FORBIDDEN,
+    CONFORMAL_AMBIGUOUS,
+    CONFORMAL_SINGLETON,
+)
 from test_constraints_safety import (
     _CONSTRAINT_SETS,
     _GRID,
@@ -167,10 +171,13 @@ def test_forbidden_labels_are_removed_from_the_prediction_set():
     everything = make_gate(
         {"a": 0.6, "b": 0.3, "h": 0.1}, (Constraint("pii", NAMES),), conformal=leaky
     )
-    assert (everything.decide("PII").transition, everything.decide("PII").reason) == (
-        "fb",
-        CONFORMAL_EMPTY,
-    )
+    # 0.4.1 : tous les labels interdits → raison all_forbidden (0.4.0 : conformal_empty) ;
+    # le repli et l'ensemble prédit vide sont inchangés.
+    assert (
+        everything.decide("PII").transition,
+        everything.decide("PII").reason,
+        everything.decide("PII").prediction_set,
+    ) == ("fb", ALL_FORBIDDEN, ())
 
 
 def test_global_mode_with_too_few_examples_never_routes():

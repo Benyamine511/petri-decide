@@ -10,6 +10,7 @@ seul changement demande une action :
 | Changement | Que faire |
 |---|---|
 | La calibration (`calibrate`, `--conformal`, `--eval`, `calibrate_conformal`, `sweep_tau`, `evaluate_gate`) mesure le **routeur seul** : détecteurs et contraintes ne sont plus appliqués aux exemples étiquetés | **recalibrer** : relancez `petri-decide calibrate … --conformal` (et le balayage de `tau`) sur un point qui a des `constraints` ; les seuils changent (un fichier calibré en 0.4.0 pouvait avoir `qhat = 1`, donc tout au repli). Sans contrainte, les résultats sont identiques |
+| Mode conforme : un message dont **toutes** les routes sont interdites sort avec la raison `all_forbidden` (comme en mode `tau`), plus `conformal_empty` ; la transition (repli) ne change pas | si vos tableaux de bord ou requêtes d'audit comptent `conformal_empty`, ajoutez `all_forbidden` (repli imposé par une règle, et non par l'incertitude) |
 | Nouvelle clé racine `detectors` et routeur `type: python` : un détecteur ou un routeur maison se déclare dans le YAML (la CLI l'accepte) | rien ; pour utiliser un détecteur maison avec la CLI, déclarez-le (`detectors: {nom: {class: "module:Classe", options: {...}}}`) |
 
 ## De 0.3.0 à 0.4.0
