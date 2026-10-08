@@ -33,8 +33,8 @@ en échec (*fail-closed* : pas de traitement sans trace), run déjà en cours
 
 Et à l'exécution : routage local sans LLM ; routes interdites dès qu'un détecteur se
 déclenche (la protection vaut ce que vaut le détecteur : `pii` intégré repère e-mails,
-téléphones, IBAN et cartes par expressions régulières, pas toutes les données
-personnelles) ; reprise après crash (le pas interrompu est rejoué : *au moins une
+même masqués, téléphones, IBAN, NIR et cartes par expressions régulières et sommes de
+contrôle, pas toutes les données personnelles : ni noms, ni adresses postales) ; reprise après crash (le pas interrompu est rejoué : *au moins une
 fois*) et un seul run actif par `run_id` ; fan-out parallèle ; audit sans texte de
 demande ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC avec
 `PETRI_AUDIT_KEY`) ; provenance de chaque résultat.
@@ -164,8 +164,9 @@ ruff check . && ruff format --check .
 
 - Les routeurs GLiNER2 sont testés contre l'API réelle de `gliner2` avec des doubles :
   validez la qualité de routage sur **vos** données avec les vrais poids (`calibrate`).
-- Le détecteur `pii` fourni repose sur des expressions régulières ; branchez le vôtre
-  (`Orchestrator(detectors={"pii": ...})`) en production.
+- Le détecteur `pii` fourni repose sur des expressions régulières et des sommes de
+  contrôle (voir `docs/routing.md`) ; il ne voit ni noms, ni adresses, ni numéros écrits
+  en lettres. Branchez le vôtre (`Orchestrator(detectors={"pii": ...})`) en production.
 - Un exécutant **sans** `on_failure` sort de la preuve : son échec arrête le run
   (`RunError`). `verify` le signale.
 - La reprise est *au moins une fois* : un exécutant à effet de bord externe doit être

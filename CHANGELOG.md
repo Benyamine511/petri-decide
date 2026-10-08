@@ -167,6 +167,14 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   valeur gardée dépendait de cet ordre) : nouvelle violation `store_conflict` de
   `verify` (avec chemin témoin), donc refus de démarrer par défaut. Des branches
   exclusives partageant une clé restent permises.
+- **Détecteur `pii` élargi et plus précis (P13).** Passaient inaperçus : e-mails masqués
+  (`(at)`, `[at]`, `arobase`, `[dot]`, `point`), IBAN en minuscules, NIR, `0033 6…`,
+  numéros internationaux non français ; à l'inverse un IBAN à clé fausse ou un SIRET
+  groupé étaient repérés. Nouvelles règles : e-mails masqués, IBAN toutes casses et
+  groupements avec clé mod 97 et longueur par pays, NIR avec clé (Corse comprise),
+  téléphones français (`+33`, `0033`, `(0)`) et internationaux (`+`/`00`, 8 à 15
+  chiffres), SIRET groupé exclu des cartes. 31 cas positifs et 24 négatifs testés ;
+  limites restantes documentées.
 
 ### Changements visibles
 
@@ -260,6 +268,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - Nouvelle violation `store_conflict` (constante `verify.STORE_CONFLICT`) : un réseau
   où deux exécutants d'un même lot parallèle partagent une clé `store` ne démarre plus
   (`VerificationError`) ; corrigez avec des clés distinctes ou `parallel: false`.
+- Détecteur `pii` : davantage de textes lèvent le drapeau (e-mails masqués, IBAN en
+  minuscules, NIR, numéros internationaux) ; un IBAN dont la clé mod 97 est fausse, ou un
+  SIRET groupé, ne le lèvent plus. Nouvelles fonctions `routing.detectors.iban_ok` et
+  `nir_ok`.
 
 ## 0.3.0
 

@@ -30,6 +30,25 @@ constraints:
   - {when: secret, forbid: [simple, complexe]}           # masse retirée : repli probable
 ```
 
+### Le détecteur `pii` intégré
+
+Il repère, par expressions régulières **et sommes de contrôle** (pour limiter les faux
+positifs) :
+
+| Donnée | Formes reconnues |
+|---|---|
+| e-mail | `jean@exemple.fr`, masqué : `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr` |
+| téléphone | `06 12 34 56 78`, `06.12.34.56.78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
+| IBAN | majuscules ou minuscules, groupé ou non, **clé mod 97 vérifiée** (longueur du pays contrôlée) |
+| NIR (sécurité sociale) | 15 chiffres groupés ou non, Corse `2A`/`2B`, **clé vérifiée** |
+| carte bancaire | 13 à 19 chiffres, **Luhn vérifié** (un SIRET groupé `3-3-3-5` est ignoré) |
+
+**Limites** : il ne voit ni noms, ni adresses postales, ni dates de naissance, ni numéros
+écrits en lettres (« zéro six… ») ou volontairement brouillés ; un IBAN ou un NIR à clé
+fausse (faute de frappe) n'est pas repéré. C'est un filet de sécurité, pas une garantie :
+en production, branchez un vrai détecteur (Presidio, modèle NER…) avec
+`Orchestrator(detectors={"pii": mon_detecteur})`.
+
 Une contrainte est **active** quand son drapeau (`when`) est levé. Toutes les contraintes
 actives sont appliquées **ensemble**, leur ordre est sans effet :
 
