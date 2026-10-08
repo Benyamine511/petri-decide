@@ -1,6 +1,16 @@
 # Migrer vers 0.4
 
-Deux étapes : de 0.4.0 à 0.4.1 (correctifs), puis, si vous venez de 0.3.0, de 0.3.0 à 0.4.0.
+Trois étapes : de 0.4.1 à 0.4.2 et de 0.4.0 à 0.4.1 (correctifs), puis, si vous venez de
+0.3.0, de 0.3.0 à 0.4.0.
+
+## De 0.4.1 à 0.4.2
+
+**Aucune rupture, aucune action requise.** 0.4.2 corrige l'import sous Python 3.11
+(`import petri_decide` échouait en 0.4.1 avec « mutable default … for field detectors ») ;
+sous 3.12 et 3.13 le comportement est identique. API, format YAML, valeurs par défaut,
+sorties de la CLI et événements d'audit sont inchangés : le reste de la version porte sur
+la qualité du code et la documentation. Les calibrations et checkpoints de 0.4.1 restent
+valides.
 
 ## De 0.4.0 à 0.4.1
 

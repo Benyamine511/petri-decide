@@ -1,5 +1,51 @@
 # Journal des modifications
 
+## 0.4.2 — 2026-10-08
+
+Correctif de 0.4.1 et travail de qualité. **Aucune rupture** : API, format YAML, valeurs
+par défaut, sorties de la CLI et événements d'audit inchangés
+([migration](docs/migration-0.4.md#de-041-à-042) : rien à faire).
+
+### Correction
+
+- **Python 3.11 : `import petri_decide` échouait.** Le défaut `MappingProxyType({})` du
+  champ `WorkflowConfig.detectors` (ajouté en 0.4.1) est refusé par les dataclasses de
+  Python 3.11 (« mutable default … use default_factory »). Il passe par
+  `field(default_factory=...)` : toujours vide et en lecture seule. Test de
+  non-régression `tests/test_python311_import.py` ; suite complète verte sous 3.11, 3.12
+  et 3.13.
+
+### Qualité du code
+
+- ruff : jeu de règles élargi et actif (bugbear, simplifications, pathlib, pylint,
+  code commenté, docstrings Google, nommage, `print`…), exclusions justifiées dans
+  `pyproject.toml` ; exceptions larges justifiées une à une (`noqa: BLE001 (raison)`) ;
+  la CI contrôle tout le dépôt (`ruff check .`, `ruff format --check .`, blocs Python des
+  pages Markdown compris).
+- Docstrings : tous les paramètres de l'API publique documentés (sections `Args:`),
+  exemples exécutables (doctest) sur les points d'entrée, testés par la suite ;
+  méthodes internes du cœur de l'`Orchestrator` documentées pour les contributeurs.
+
+### Documentation
+
+- Extraits testés automatiquement (`tests/test_doc_snippets.py`) : blocs Python
+  exécutés ou compilés, sessions console rejouées, lignes de commande analysées, YAML,
+  liens et ancres, options de la CLI et clés de configuration présentes dans les
+  références.
+- Nouvelle référence de l'API générée depuis le code (`docs/api.md`,
+  `scripts/gen_api_doc.py`).
+- Routage et calibration GLiNER : constats mesurés (formulation des labels à mesurer
+  sur ses données, INT8 à éviter avec l'export multilingue, `max_chars` bas, instruction
+  à renseigner, limites du détecteur `pii`, mode `global` avec peu d'exemples).
+- Corrections : options `--retention` et `--allow-approve-all` de `resume`, intertitre
+  perdu (persistance), imports manquants (production) ; référence de configuration
+  complétée (label, contrainte, exemple de contrôle) ; README (installation depuis les
+  sources, extra `[all]` sans les routeurs GLiNER).
+- Fichiers communautaires : `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md`
+  (Contributor Covenant 2.1, traduction française officielle).
+- Métadonnées du paquet : classifieurs (console, français, Python 3 seulement,
+  bibliothèque).
+
 ## 0.4.1 — 2026-10-08
 
 Corrige quatre défauts trouvés par un benchmark réel (routage d'intention en français,

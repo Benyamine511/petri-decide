@@ -280,13 +280,13 @@ GLiNER lit **une seule séquence** : `route: <instruction>`, chaque label avec s
 description, puis le texte (mis en minuscules). Conséquences :
 
 - **le nom de la tâche `route` est fixe** dans les deux routeurs (non configurable en
-  0.4.1) ;
+  0.4.2) ;
 - **instruction vide** : le routeur `gliner` (PyTorch) n'envoie aucune instruction, le
   routeur `gliner-onnx` envoie `Which label fits?`. Pour que les deux voient le même prompt,
   **renseignez toujours `instruction`**, dans la langue des demandes. Son effet mesuré est
   faible (3 à 4 points au plus) ;
 - les **parenthèses** sont réservées par la syntaxe de GLiNER2 : le chargeur les refuse
-  dans les noms et descriptions de labels, mais **pas dans `instruction`** en 0.4.1 ;
+  dans les noms et descriptions de labels, mais **pas dans `instruction`** en 0.4.2 ;
   évitez-les aussi là ;
 - les descriptions s'ajoutent au prompt : 12 labels décrits = 337 jetons de schéma pour
   ~15 jetons de phrase. Plus il y a de labels décrits, plus c'est lent et moins c'est
@@ -313,7 +313,7 @@ et ONNX fp32 donnent les mêmes logits (écart ≤ 5e-5).
 ### Threads
 
 `gliner` accepte `threads` (`torch.set_num_threads`, réglage global du processus).
-`gliner-onnx` n'a pas de clé `threads` en 0.4.1 : onnxruntime garde son réglage par défaut.
+`gliner-onnx` n'a pas de clé `threads` en 0.4.2 : onnxruntime garde son réglage par défaut.
 
 ## Plusieurs points de décision
 
