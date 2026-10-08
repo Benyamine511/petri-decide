@@ -18,7 +18,7 @@ from .conformal import (
 from .detectors import BUILTIN_DETECTORS, Detector, detect_pii
 from .factory import build_router
 from .gate import Decision, DecisionGate
-from .gliner import GlinerOnnxRouter, GlinerRouter
+from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
 from .keyword import KeywordRouter
 from .labels import LabelSpec, Router
 from .point import FALLBACK, Constraint, DecisionPoint, Example
@@ -43,6 +43,7 @@ __all__ = [
     "TauRow",
     "build_router",
     "calibrate_conformal",
+    "clear_shared_models",
     "conformal_quantile",
     "detect_pii",
     "evaluate_conformal",

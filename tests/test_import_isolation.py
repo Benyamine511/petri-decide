@@ -79,6 +79,8 @@ def test_gliner_onnx_runtime_is_loaded_from_its_own_file(tmp_path, clean_modules
         directory = tmp_path / name
         directory.mkdir()
         (directory / "gliner_onnx.py").write_text(FAKE_RUNTIME.format(value=value))
+        (directory / "model.onnx").write_bytes(b"")  # 0.4 : fichiers vérifiés
+        (directory / "tokenizer.json").write_text("{}")
         exports.append(directory)
     path_before = list(sys.path)
     router_a = GlinerOnnxRouter(exports[0])

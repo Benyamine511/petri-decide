@@ -17,6 +17,14 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
   donne la cause probable et quoi vérifier ; il ne contient plus le corps de la réponse
   (Pydantic AI affichait `ModelHTTPError: status_code: …, body: {…}`).
 
+- **Routeurs GLiNER chargés à la demande et partagés.** La construction ne vérifie que
+  les dépendances et les fichiers ; le modèle est chargé au premier texte routé (ou par
+  `router.load()`) et partagé entre routeurs et orchestrateurs du même processus
+  (`shared=False` pour une instance propre, `clear_shared_models()` pour libérer).
+  `verify --no-smoke`, `doctor` et la construction d'un `Orchestrator` ne paient plus
+  le chargement (≈ 24 s pour l'export ONNX multi). Un export incomplet (`model.onnx` ou
+  `tokenizer.json` absent) est signalé dès la construction.
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance

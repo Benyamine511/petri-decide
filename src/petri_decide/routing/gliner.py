@@ -10,13 +10,21 @@ nécessaire : le modèle lit le nom et la description de chaque label.
   fois plus rapide sur CPU mais déplace les probabilités : **recalibrez** ensuite.
 
 Pour le français, utilisez ``fastino/GLiNER2.5-multi-Decide``.
+
+**Chargement paresseux et partagé.** La construction d'un routeur vérifie seulement les
+dépendances et les fichiers (rapide, erreurs claires au démarrage) ; le modèle lui-même
+(plusieurs secondes) est chargé au **premier** appel, ou par :meth:`load`. Les routeurs
+qui désignent le même modèle (même export et même fichier ONNX, ou même dépôt et même
+device) **partagent** une seule instance dans le processus, y compris entre plusieurs
+orchestrateurs ; l'inférence sur une instance partagée est sérialisée par un verrou.
+``shared=False`` donne une instance propre ; :func:`clear_shared_models` libère le cache.
 """
 
 from __future__ import annotations
 
 import importlib
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +34,47 @@ from .labels import LabelSpec
 
 DEFAULT_MODEL = "fastino/GLiNER2.5-multi-Decide"
 _TASK = "route"
+
+
+class _SharedModel:
+    """Modèle chargé une seule fois, à la demande (thread-safe)."""
+
+    def __init__(self, factory: Callable[[], Any]) -> None:
+        self._factory = factory
+        self._value: Any = None
+        self._load_lock = threading.Lock()
+        self.lock = threading.Lock()  # sérialise l'inférence sur l'instance partagée
+
+    @property
+    def loaded(self) -> bool:
+        return self._value is not None
+
+    def get(self) -> Any:
+        if self._value is None:
+            with self._load_lock:
+                if self._value is None:
+                    self._value = self._factory()
+        return self._value
+
+
+_SHARED: dict[tuple[str, ...], _SharedModel] = {}
+_SHARED_LOCK = threading.Lock()
+
+
+def _shared_model(key: tuple[str, ...], factory: Callable[[], Any], share: bool) -> _SharedModel:
+    if not share:
+        return _SharedModel(factory)
+    with _SHARED_LOCK:
+        model = _SHARED.get(key)
+        if model is None:
+            model = _SHARED[key] = _SharedModel(factory)
+        return model
+
+
+def clear_shared_models() -> None:
+    """Oublie les modèles GLiNER partagés (ils seront rechargés au prochain usage)."""
+    with _SHARED_LOCK:
+        _SHARED.clear()
 
 
 def _label_map(labels: Sequence[LabelSpec]) -> dict[str, str | None]:
@@ -42,6 +91,7 @@ class GlinerRouter:
         device: str = "cpu",
         threads: int | None = None,
         examples: Sequence[tuple[str, str]] = (),
+        shared: bool = True,
     ) -> None:
         try:
             if threads:
@@ -51,7 +101,12 @@ class GlinerRouter:
         except ModuleNotFoundError as exc:
             raise _missing(exc, "gliner", "gliner2[local] : PyTorch, transformers") from None
         self._schema_cls = classification.ClassificationSchema
-        self._classifier = classification.Classifier.from_pretrained(model, device=device).eval()
+        classifier_cls = classification.Classifier
+        self._shared = _shared_model(
+            ("gliner", model, device),
+            lambda: classifier_cls.from_pretrained(model, device=device).eval(),
+            shared,
+        )
         self.model = model
         self.device = device
         self._examples = tuple(examples)
@@ -74,9 +129,22 @@ class GlinerRouter:
     def probabilities(
         self, text: str, labels: Sequence[LabelSpec], instruction: str
     ) -> Mapping[str, float]:
-        """Probabilités softmax des labels pour ``text``."""
-        result = self._classifier.classify(text, self._schema(labels, instruction))
+        """Probabilités softmax des labels pour ``text`` (charge le modèle au premier appel)."""
+        schema = self._schema(labels, instruction)
+        classifier = self._shared.get()
+        with self._shared.lock:
+            result = classifier.classify(text, schema)
         return {str(k): float(v) for k, v in dict(result.probabilities(_TASK)).items()}
+
+    def load(self) -> GlinerRouter:
+        """Charge le modèle maintenant (sinon : au premier appel) ; renvoie le routeur."""
+        self._shared.get()
+        return self
+
+    @property
+    def loaded(self) -> bool:
+        """Vrai si le modèle est déjà en mémoire."""
+        return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
         """Description pour la provenance."""
@@ -105,7 +173,12 @@ class GlinerOnnxRouter:
     """
 
     def __init__(
-        self, export_dir: str | Path, *, model_file: str = "model.onnx", instruction: str = ""
+        self,
+        export_dir: str | Path,
+        *,
+        model_file: str = "model.onnx",
+        instruction: str = "",
+        shared: bool = True,
     ) -> None:
         directory = Path(export_dir)
         runtime_file = directory / "gliner_onnx.py"
@@ -118,9 +191,19 @@ class GlinerOnnxRouter:
             runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
         except ModuleNotFoundError as exc:
             raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
+        model_path, tokenizer_path = directory / model_file, directory / "tokenizer.json"
+        missing = [p.name for p in (model_path, tokenizer_path) if not p.is_file()]
+        if missing:
+            raise ConfigError(
+                f"export GLiNER ONNX incomplet dans {directory} : {', '.join(missing)} "
+                "introuvable(s) (vérifiez export_dir et model_file)"
+            )
         self._task_cls = runtime.Task
-        self._model = runtime.GlinerOnnx(
-            str(directory / model_file), str(directory / "tokenizer.json")
+        engine = runtime.GlinerOnnx
+        self._shared = _shared_model(
+            ("onnx", str(model_path.resolve()), str(tokenizer_path.resolve())),
+            lambda: engine(str(model_path), str(tokenizer_path)),
+            shared,
         )
         self.model_file = model_file
         self._default_instruction = instruction or "Which label fits?"
@@ -130,8 +213,24 @@ class GlinerOnnxRouter:
     ) -> Mapping[str, float]:
         """Probabilités des labels pour ``text`` via onnxruntime."""
         task = self._task_cls(_TASK, _label_map(labels), instruction or self._default_instruction)
-        output = self._model.probabilities(text, [task])[_TASK]
+        model = self._shared.get()
+        with self._shared.lock:
+            output = model.probabilities(text, [task])[_TASK]
         return {str(k): float(v) for k, v in dict(output).items()}
+
+    @property
+    def _model(self) -> Any:
+        return self._shared.get()
+
+    def load(self) -> GlinerOnnxRouter:
+        """Charge le modèle maintenant (sinon : au premier appel) ; renvoie le routeur."""
+        self._shared.get()
+        return self
+
+    @property
+    def loaded(self) -> bool:
+        """Vrai si le modèle est déjà en mémoire."""
+        return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
         """Description pour la provenance."""

@@ -157,6 +157,15 @@ Python.
 
 Une dépendance absente lève une `ConfigError` qui nomme le module manquant et l'extra à
 installer.
+
+**Chargement à la demande, modèle partagé.** Construire un routeur `gliner` ou
+`gliner-onnx` ne vérifie que les dépendances et les fichiers de l'export (erreur claire
+immédiate si `model.onnx` ou `tokenizer.json` manque) ; le modèle (plusieurs secondes)
+est chargé au premier texte routé, ou tout de suite avec `router.load()`. Les routeurs
+qui désignent le même modèle (même export et même `model_file`, ou même dépôt et même
+`device`) partagent une seule instance dans le processus, y compris entre plusieurs
+`Orchestrator` construits sur la même configuration. `shared=False` donne une instance
+propre ; `petri_decide.routing.clear_shared_models()` libère la mémoire.
 - Votre routeur : tout objet qui a `probabilities(text, labels, instruction)`.
 
 ```python

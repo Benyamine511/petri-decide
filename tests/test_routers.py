@@ -114,6 +114,9 @@ def test_gliner_onnx_adapter(tmp_path, monkeypatch):
     )
     monkeypatch.delitem(sys.modules, "gliner_onnx", raising=False)
     monkeypatch.syspath_prepend(str(tmp_path))
+    # 0.4 : les fichiers de l'export sont vérifiés à la construction.
+    (tmp_path / "model_int8.onnx").write_bytes(b"")
+    (tmp_path / "tokenizer.json").write_text("{}")
     router = GlinerOnnxRouter(tmp_path, model_file="model_int8.onnx")
     p = router.probabilities("x", LABELS, "")
     assert p == pytest.approx({"simple": 1 / 3, "complexe": 1 / 3, "humain": 1 / 3})
@@ -166,6 +169,8 @@ def test_build_gliner_onnx_router_resolves_relative_export_dir(tmp_path, monkeyp
     )
     monkeypatch.delitem(sys.modules, "gliner_onnx", raising=False)
     monkeypatch.syspath_prepend(str(export))
+    (export / "model.onnx").write_bytes(b"")  # 0.4 : fichiers vérifiés à la construction
+    (export / "tokenizer.json").write_text("{}")
     router = build_router(_point({"type": "gliner-onnx", "export_dir": "export"}), tmp_path)
     assert isinstance(router, GlinerOnnxRouter)
     assert router._model.model == str(export / "model.onnx")
