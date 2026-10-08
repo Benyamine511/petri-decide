@@ -66,6 +66,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - HTTP 401 avec une clé passée directement (`api_key=`, sans variable) : le message dit « vérifiez la clé passée en api_key » au lieu de « la variable api_key ».
 
+- HTTP 403 : le message évoque aussi une clé invalide (Scaleway répond 403, et non 401, à une clé invalide : constaté lors de la revalidation réelle).
+
 ## 0.3.1 (non publiée)
 
 Corrections de sécurité du routage. Aucun changement du format de configuration ni du

@@ -30,8 +30,8 @@ def explain_http_error(
         )
     if status == 403:
         return (
-            f"{head} : accès refusé ; la clé ({key}) n'a pas les droits sur le modèle "
-            f"{model!r} ou le projet n'y a pas accès"
+            f"{head} : accès refusé ; vérifiez {key} : clé invalide (certains fournisseurs, "
+            f"dont Scaleway, répondent 403 plutôt que 401) ou sans droits sur le modèle {model!r}"
         )
     if status == 404:
         return (

@@ -79,3 +79,9 @@ def test_401_with_a_direct_key_does_not_talk_about_a_variable():
     message = explain_http_error(401, url="https://x/v1", model="m", key_env="api_key")
     assert "vérifiez la clé passée en api_key" in message and "variable api_key" not in message
 
+
+def test_403_mentions_an_invalid_key():
+    """Revalidation réelle (phase 4) : Scaleway répond 403, pas 401, à une clé invalide."""
+    message = explain_http_error(403, url="https://x/v1", model="m", key_env="SCW_SECRET_KEY")
+    assert "vérifiez la variable SCW_SECRET_KEY : clé invalide" in message
+    assert "sans droits sur le modèle 'm'" in message
