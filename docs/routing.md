@@ -138,6 +138,13 @@ jamais routées, sont comptées à part) puis, pour chaque seuil, le **routage a
 décidée sans repli, aussi appelée couverture du routage), l'exactitude sur cette part et
 le taux de repli. Les labels qui ont leur propre `tau` le gardent.
 
+Avec `--target-accuracy 0.9` (ou `90`), la commande **recommande** le `tau` qui route le
+plus de demandes automatiquement tout en gardant au moins 90 % d'exactitude sur la part
+routée (à égalité, le plus élevé), et l'indique à recopier dans la configuration. En
+dessous de 30 exemples routés, l'estimation est signalée comme peu fiable. `--json`
+donne le tableau, la recommandation et les avertissements pour un script
+(`petri_decide.routing.calibration.recommend_tau` en Python).
+
 Ne confondez pas ce « routage auto » avec la **couverture conforme** affichée par
 `--conformal --eval` (part des exemples dont le label vrai est dans l'ensemble prédit,
 cible ≥ 1 − α). L'évaluation doit se faire sur un jeu **disjoint** du jeu de calibration :

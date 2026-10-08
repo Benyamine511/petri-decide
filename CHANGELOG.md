@@ -25,6 +25,11 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
   le chargement (≈ 24 s pour l'export ONNX multi). Un export incomplet (`model.onnx` ou
   `tokenizer.json` absent) est signalé dès la construction.
 
+- **`calibrate --target-accuracy 0.9`** recommande le `tau` qui route le plus de demandes
+  automatiquement en tenant l'exactitude visée (fonction `recommend_tau`), avec un
+  avertissement sous 30 exemples routés. **`--json`** pour `calibrate` (balayage et
+  conforme) et `purge`. `--eval` sans `--conformal` est signalé au lieu d'être ignoré.
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance

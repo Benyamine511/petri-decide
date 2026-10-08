@@ -143,6 +143,27 @@ def sweep_tau(
     return rows
 
 
+MIN_RELIABLE_ROUTED = 30
+"""En dessous de ce nombre d'exemples routés automatiquement, l'exactitude mesurée est
+une estimation peu fiable (intervalle de confiance large)."""
+
+
+def recommend_tau(rows: Sequence[TauRow], target_accuracy: float) -> TauRow | None:
+    """Seuil qui route le plus de demandes automatiquement **en tenant** l'exactitude visée.
+
+    Parmi les lignes de :func:`sweep_tau` dont l'exactitude sur la part routée est
+    ``>= target_accuracy`` (et qui routent au moins un exemple), renvoie celle qui a le
+    plus fort routage automatique ; à égalité, le ``tau`` le plus élevé (plus prudent sur
+    des données nouvelles). ``None`` si aucun seuil n'atteint la cible.
+    """
+    if not 0.0 < target_accuracy <= 1.0:
+        raise ValueError("target_accuracy doit être dans ]0, 1] (par exemple 0.9)")
+    eligible = [r for r in rows if r.coverage > 0 and r.accuracy >= target_accuracy - 1e-12]
+    if not eligible:
+        return None
+    return max(eligible, key=lambda r: (r.coverage, r.tau))
+
+
 def calibrate_conformal(
     gate: DecisionGate,
     samples: Iterable[LabeledSample],

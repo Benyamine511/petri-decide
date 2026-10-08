@@ -33,9 +33,11 @@ from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
 from .persistence.store import FileCheckpointStore, check_run_id
 from .routing.calibration import (
+    MIN_RELIABLE_ROUTED,
     calibrate_conformal,
     evaluate_gate,
     load_labeled,
+    recommend_tau,
     shared_examples,
     sweep_tau,
     usable_count,
@@ -89,6 +91,12 @@ def _parser() -> argparse.ArgumentParser:
     calibrate.add_argument("--mode", choices=["mondrian", "global"], default="mondrian")
     calibrate.add_argument("--out", default="conformal.json", help="fichier de calibration écrit")
     calibrate.add_argument("--eval", help="jeu séparé pour mesurer la couverture réelle")
+    calibrate.add_argument(
+        "--target-accuracy",
+        type=_fraction,
+        help="exactitude visée sur la part routée (0.9 ou 90) : recommande un tau",
+    )
+    calibrate.add_argument("--json", action="store_true", help="résultat en JSON")
 
     audit_verify = sub.add_parser(
         "audit-verify", help="vérifie l'intégrité d'un fichier d'audit (chaînage, signatures)"
@@ -116,7 +124,21 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="inclut les runs non terminés (ils ne pourront plus être repris)",
     )
+    purge.add_argument("--json", action="store_true", help="résultat en JSON")
     return parser
+
+
+def _fraction(text: str) -> float:
+    """``0.9``, ``90`` ou ``90%`` → 0.9 (argparse)."""
+    try:
+        value = float(text.strip().rstrip("%"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"nombre attendu : {text!r}") from None
+    if value > 1:
+        value /= 100
+    if not 0 < value <= 1:
+        raise argparse.ArgumentTypeError(f"exactitude hors de ]0, 1] : {text!r}")
+    return value
 
 
 def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
@@ -283,57 +305,160 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
         raise PetriDecideError(f"point de décision inconnu : {name!r}")
     gate = orchestrator.gates[name]
     samples = load_labeled(args.labeled)
-
     usable = usable_count(gate, samples)
-    ignored = len(samples) - usable
-    counted = f"{usable} exemples exploitables" + (
-        f" ({ignored} entrée(s) malformée(s) ignorée(s) sur {len(samples)})" if ignored else ""
+    counts = {"usable": usable, "ignored": len(samples) - usable, "total": len(samples)}
+    if args.conformal:
+        return _calibrate_conformal(args, out, name, gate, samples, counts)
+    return _calibrate_sweep(args, out, name, gate, samples, counts)
+
+
+def _counted(counts: dict[str, int]) -> str:
+    ignored = counts["ignored"]
+    return f"{counts['usable']} exemples exploitables" + (
+        f" ({ignored} entrée(s) malformée(s) ignorée(s) sur {counts['total']})" if ignored else ""
     )
-    if not args.conformal:
-        print(f"Point {name!r} : {counted}", file=out)
-        print("  tau   routage auto  exactitude auto  repli", file=out)
-        for row in sweep_tau(gate, samples):
-            print(
-                f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {row.accuracy:6.1%}"
-                f"        {row.fallback_rate:6.1%}",
-                file=out,
+
+
+def _calibrate_sweep(
+    args: argparse.Namespace,
+    out: TextIO,
+    name: str,
+    gate: Any,
+    samples: list[Any],
+    counts: dict[str, int],
+) -> int:
+    rows = sweep_tau(gate, samples)
+    target = args.target_accuracy
+    best = recommend_tau(rows, target) if target is not None else None
+    warnings: list[str] = []
+    if args.eval:
+        warnings.append("--eval n'est utilisé qu'avec --conformal : ignoré")
+    if best is not None:
+        routed = round(best.coverage * counts["usable"])
+        if routed < MIN_RELIABLE_ROUTED:
+            warnings.append(
+                f"estimation fondée sur {routed} exemple(s) routé(s) automatiquement : "
+                f"peu fiable en dessous de {MIN_RELIABLE_ROUTED}, ajoutez des exemples étiquetés"
             )
+    if args.json:
+        payload: dict[str, Any] = {
+            "point": name,
+            **counts,
+            "rows": [
+                {
+                    "tau": r.tau,
+                    "auto_rate": r.auto_rate,
+                    "accuracy": r.accuracy,
+                    "fallback_rate": r.fallback_rate,
+                }
+                for r in rows
+            ],
+            "target_accuracy": target,
+            "recommended_tau": None if best is None else best.tau,
+            "warnings": warnings,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
+    print(f"Point {name!r} : {_counted(counts)}", file=out)
+    print("  tau   routage auto  exactitude auto  repli", file=out)
+    for row in rows:
+        mark = "  ← recommandé" if best is not None and row.tau == best.tau else ""
         print(
-            "  (routage auto = couverture du routage : part décidée sans repli ; à ne pas "
-            "confondre avec la couverture conforme de --conformal --eval)",
+            f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {row.accuracy:6.1%}"
+            f"        {row.fallback_rate:6.1%}{mark}",
             file=out,
         )
-        return 0
+    print(
+        "  (routage auto = couverture du routage : part décidée sans repli ; à ne pas "
+        "confondre avec la couverture conforme de --conformal --eval)",
+        file=out,
+    )
+    if target is not None:
+        if best is None:
+            print(
+                f"Aucun tau n'atteint {target:.0%} d'exactitude sur la part routée : "
+                "améliorez les descriptions des labels, ajoutez des exemples, ou visez moins.",
+                file=out,
+            )
+        else:
+            print(
+                f"tau recommandé : {best.tau:.2f} (routage auto {best.auto_rate:.1%}, "
+                f"exactitude {best.accuracy:.1%} ≥ {target:.0%}) ; dans la configuration, "
+                f"point {name!r} :  tau: {best.tau:.2f}",
+                file=out,
+            )
+    for warning in warnings:
+        print(f"  ⚠ {warning}", file=out)
+    return 0
 
+
+def _calibrate_conformal(
+    args: argparse.Namespace,
+    out: TextIO,
+    name: str,
+    gate: Any,
+    samples: list[Any],
+    counts: dict[str, int],
+) -> int:
     calibration = calibrate_conformal(gate, samples, alpha=args.alpha, mode=args.mode)
     calibration.save(args.out)
+    warnings = list(calibration.warnings)
+    evaluation_payload: dict[str, Any] | None = None
+    if args.eval:
+        evaluation = load_labeled(args.eval)
+        shared = shared_examples(samples, evaluation)
+        if shared:
+            warnings.append(
+                f"{len(shared)} exemple(s) d'évaluation figurent aussi dans le jeu de "
+                "calibration : la couverture mesurée sera optimiste ; utilisez des jeux "
+                "disjoints"
+            )
+        report = evaluate_gate(gate, calibration, evaluation)
+        evaluation_payload = {
+            "n": report.n,
+            "coverage": report.coverage,
+            "target_coverage": 1 - args.alpha,
+            "auto_rate": report.singleton_rate,
+            "auto_accuracy": report.singleton_accuracy,
+            "mean_set_size": report.mean_set_size,
+            "shared_with_calibration": len(shared),
+        }
+    if args.json:
+        payload = {
+            "point": name,
+            **counts,
+            "mode": args.mode,
+            "alpha": args.alpha,
+            "out": str(args.out),
+            "labels": {
+                label: {
+                    "threshold": calibration.threshold(label),
+                    "count": calibration.counts[label],
+                }
+                for label in calibration.labels
+            },
+            "warnings": warnings,
+            "evaluation": evaluation_payload,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
     print(f"Calibration conforme ({args.mode}, alpha={args.alpha}) écrite : {args.out}", file=out)
-    print(f"  {counted}", file=out)
+    print(f"  {_counted(counts)}", file=out)
     for label in calibration.labels:
         print(
             f"  {label:<14} seuil p ≥ {calibration.threshold(label):.3f}"
             f"  ({calibration.counts[label]} ex.)",
             file=out,
         )
-    for warning in calibration.warnings:
+    for warning in warnings:
         print(f"  ⚠ {warning}", file=out)
     print(f"Ajoutez au point {name!r} :  conformal: {args.out}", file=out)
-    if args.eval:
-        evaluation = load_labeled(args.eval)
-        shared = shared_examples(samples, evaluation)
-        if shared:
-            print(
-                f"  ⚠ {len(shared)} exemple(s) d'évaluation figurent aussi dans le jeu de "
-                "calibration : la couverture mesurée sera optimiste ; utilisez des jeux "
-                "disjoints",
-                file=out,
-            )
-        report = evaluate_gate(gate, calibration, evaluation)
+    if evaluation_payload is not None:
         print(
-            f"Évaluation ({report.n} ex.) : couverture conforme {report.coverage:.1%}"
-            f" (label vrai dans l'ensemble prédit ; cible ≥ {1 - args.alpha:.0%}),"
-            f" routage auto {report.singleton_rate:.1%},"
-            f" exactitude auto {report.singleton_accuracy:.1%}",
+            f"Évaluation ({evaluation_payload['n']} ex.) : couverture conforme "
+            f"{evaluation_payload['coverage']:.1%} (label vrai dans l'ensemble prédit ; "
+            f"cible ≥ {1 - args.alpha:.0%}), routage auto {evaluation_payload['auto_rate']:.1%},"
+            f" exactitude auto {evaluation_payload['auto_accuracy']:.1%}",
             file=out,
         )
     return 0
@@ -372,6 +497,10 @@ def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
         raise PetriDecideError(f"dossier de checkpoints introuvable : {directory}")
     store = FileCheckpointStore(directory)
     purged = store.purge(_duration(args.older_than), finished_only=not args.all)
+    if args.json:
+        payload = {"directory": str(directory), "finished_only": not args.all, "purged": purged}
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
     kind = "runs" if args.all else "runs terminés"
     print(f"{len(purged)} checkpoint(s) supprimé(s) ({kind}) dans {directory}", file=out)
     for run_id in purged:
