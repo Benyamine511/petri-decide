@@ -93,7 +93,8 @@ def sweep_tau(
         for probabilities, truth in scored:
             best = max(gate.point.label_names, key=lambda n: probabilities[n])
             own = gate.point.label(best).tau
-            if probabilities[best] >= (own if own is not None else tau):
+            # Même règle que la porte : une probabilité nulle ne route jamais.
+            if 0.0 < probabilities[best] >= (own if own is not None else tau):
                 routed += 1
                 correct += best == truth
         n = len(scored)

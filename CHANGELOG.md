@@ -32,6 +32,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   même point (elle-même comprise), quel que soit le drapeau de cette contrainte. Avant,
   un `redirect` présent dans son propre `forbid` était accepté et ignoré ; il est
   maintenant refusé. Voir `docs/routing.md`, section « Contraintes ».
+- Une probabilité nulle ne route plus jamais automatiquement, même avec `tau: 0` (global
+  ou du label) : décision `below_tau` vers le repli. Avant, avec des probabilités toutes
+  nulles, l'ordre de déclaration désignait un label arbitraire. `sweep_tau` applique la
+  même règle.
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),
   `conformal_undercalibrated`.
 - Nouvelle méthode `DecisionGate.forbidden(flags)` : labels interdits pour ces drapeaux.

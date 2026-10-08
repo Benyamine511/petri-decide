@@ -73,6 +73,31 @@ def test_tau_zero_with_null_probabilities_never_selects_a_forbidden_label():
     assert d.label != "a" and d.transition != "ta"
 
 
+@pytest.mark.parametrize(
+    "labels", [LABELS, (LabelSpec("a", "ta", tau=0.0), LabelSpec("b", "tb"), LabelSpec("h", "th"))]
+)
+def test_null_probability_never_routes_automatically(labels):
+    """tau = 0 (global ou du label) et probabilités nulles : repli, pas un label arbitraire.
+
+    Variante r01 : avec « simple » interdit, la version corrigée des seules contraintes
+    choisissait le premier label autorisé (« complexe », donc le LLM) avec p = 0.
+    """
+    zero = {"a": 0.0, "b": 0.0, "h": 0.0}
+    tau = 0.0 if labels is LABELS else 0.6
+    assert make_gate(zero, (), tau=tau, labels=labels).decide("rien").transition == "fb"
+    forbid_first = [Constraint("pii", ("a",))]
+    d = make_gate(zero, forbid_first, tau=tau, labels=labels).decide("PII")
+    assert (d.transition, d.label) == ("fb", None)
+
+
+def test_sweep_tau_does_not_count_null_probabilities_as_routed():
+    from petri_decide.routing import LabeledSample, sweep_tau
+
+    gate = make_gate({"a": 0.0, "b": 0.0, "h": 0.0}, ())
+    (row,) = sweep_tau(gate, [LabeledSample("x", "a")], taus=(0.0,))
+    assert row.coverage == 0.0
+
+
 def test_all_labels_forbidden_goes_to_fallback():
     constraints = (Constraint("pii", ("a", "b")), Constraint("f2", ("h",)))
     d = make_gate({"a": 0.5, "b": 0.3, "h": 0.2}, constraints, tau=0.0).decide("PII F2")

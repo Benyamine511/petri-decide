@@ -12,7 +12,7 @@ Pipeline appliqué à **tout** routeur, dans cet ordre :
 5. **sélection** parmi les labels non interdits : prédiction conforme si une
    calibration est chargée (labels interdits retirés de l'ensemble prédit ; ensemble
    vide, ambigu ou contenant un label sous-calibré → ``fallback``), sinon seuil
-   ``tau`` (celui du label s'il en a un) ; en dessous → ``fallback`` ;
+   ``tau`` (celui du label s'il en a un) ; en dessous, ou probabilité nulle, → ``fallback`` ;
 6. **garde-fou final** : si la décision désigne malgré tout un label interdit, elle
    part au ``fallback`` (raison ``forbidden_label``).
 
@@ -274,7 +274,9 @@ class DecisionGate:
         best = max(allowed, key=lambda n: probabilities[n])
         label = point.label(best)
         tau = label.tau if label.tau is not None else point.tau
-        if probabilities[best] < tau:
+        # Une probabilité nulle ne route jamais automatiquement, même avec tau = 0 :
+        # sans aucune information, l'ordre de déclaration désignerait un label arbitraire.
+        if probabilities[best] <= 0.0 or probabilities[best] < tau:
             return Decision(
                 point.name,
                 point.fallback,

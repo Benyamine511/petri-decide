@@ -14,7 +14,8 @@ ensuite, à **tout** routeur :
    `redirect`) **avant** le choix, voir [Contraintes](#contraintes) ;
 5. **sélection** parmi les labels non interdits : prédiction conforme si `conformal` est
    configuré (les labels interdits sont retirés de l'ensemble prédit), sinon `tau`
-   (celui du label s'il en a un). En dessous → `fallback` ;
+   (celui du label s'il en a un). En dessous → `fallback` ; une probabilité nulle ne
+   route jamais automatiquement, même avec `tau: 0` ;
 6. **garde-fou final** : une décision qui désignerait malgré tout un label interdit part
    au `fallback` (raison `…+forbidden_label`). Un label interdit ne peut donc jamais sortir.
 
