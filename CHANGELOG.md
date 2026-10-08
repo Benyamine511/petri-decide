@@ -50,6 +50,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - `petri-decide run` / `resume` refusent l'approbation automatique **implicite** (relecteur sans politique dans `humans`) : code 2 avec la marche à suivre. Migration : déclarer `humans: {default: {type: approve_all}}` (choix explicite, avertissement sur stderr) ou passer `--allow-approve-all` ; mieux, configurer une vraie politique. Le workflow de référence (qui déclare `approve_all`) et l'API Python sont inchangés.
 
+- Un conflit `store` **certain** (deux exécutants d'un réseau parallèle écrivant la même clé, dont les entrées exclusives sont produites d'un coup par une même transition ou présentes dès le départ) est refusé dès le chargement (`ConfigError: store_conflict : ...`, qui nomme la transition déclenchante), y compris avec `require_verified=False` ou `load_config` seul. Avant : `VerificationError` à la construction de l'`Orchestrator` (ou rien sans vérification). Migration : clés `store` distinctes ou `net.parallel: false` ; attraper `PetriDecideError` couvre les deux cas. Les conflits dépendant du déroulement restent signalés par `verify`.
+
 ### Corrections et robustesse
 
 ## 0.3.1 (non publiée)

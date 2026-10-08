@@ -21,7 +21,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .model import DecisionSite, Kind, Marking, Net, Transition, has_tokens
+from .model import SELECTABLE, DecisionSite, Kind, Marking, Net, Transition, has_tokens
 
 
 @dataclass(frozen=True)
@@ -89,3 +89,60 @@ def route_options(
     if site.error:
         names.append(site.error)
     return tuple(net.transitions[n] for n in dict.fromkeys(names))
+
+
+def certain_store_conflicts(net: Net) -> list[str]:
+    """Conflits ``store`` *certains*, détectables sans explorer le réseau.
+
+    Deux exécutants A et B (réseau parallèle) écrivant la même clé ``store`` finissent
+    forcément dans le même lot quand :
+
+    * leurs entrées sont disjointes et **exclusives** (aucune autre transition
+      choisissable ou de routage ne consomme ces places : personne ne peut leur voler
+      un jeton, donc une fois franchissables elles le restent) ;
+    * et une même transition T produit d'un coup les entrées des deux (ou le marquage
+      initial les contient déjà).
+
+    Dès que T est tirée, A et B sont franchissables ensemble et le premier lot
+    d'exécutants les contient tous les deux (``next_step``). Les cas qui dépendent du
+    déroulement (routage, ordre des tirs) restent l'affaire de ``verify``.
+    """
+    if not net.parallel:
+        return []
+    choosers: dict[str, set[str]] = {}
+    for t in net.transitions.values():
+        if t.kind in SELECTABLE or t.kind is Kind.ROUTE:
+            for place in t.pre:
+                choosers.setdefault(place, set()).add(t.name)
+    exclusive = {
+        t.name: t
+        for t in net.selectable
+        if t.kind is Kind.EXECUTE
+        and t.store
+        and t.pre
+        and all(choosers.get(p) == {t.name} for p in t.pre)
+    }
+    feeders: list[tuple[str | None, Mapping[str, int]]] = [(None, net.initial)]
+    feeders += [(t.name, t.post) for t in net.transitions.values()]
+    found: list[str] = []
+    seen: set[tuple[str, str]] = set()
+    members = sorted(exclusive.values(), key=lambda t: t.order)
+    for i, a in enumerate(members):
+        for b in members[i + 1 :]:
+            if a.store != b.store or (a.name, b.name) in seen:
+                continue
+            if not set(a.pre).isdisjoint(b.pre):
+                continue
+            needs = {**a.pre, **b.pre}
+            for feeder, produced in feeders:
+                if has_tokens(produced, needs):
+                    seen.add((a.name, b.name))
+                    when = "dès le départ" if feeder is None else f"dès que {feeder} est tirée"
+                    found.append(
+                        f"{a.name} et {b.name} écrivent la même clé store {a.store!r} et "
+                        f"seront exécutées dans le même lot parallèle {when} : la valeur "
+                        "gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes "
+                        "(ou net.parallel: false)"
+                    )
+                    break
+    return found

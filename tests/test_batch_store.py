@@ -10,7 +10,8 @@ from __future__ import annotations
 import pytest
 
 from helpers import fan_config
-from petri_decide import Orchestrator, VerificationError, load_config, verify_net
+from petri_decide import ConfigError, Orchestrator, load_config, verify_net
+from petri_decide.net.model import Net
 
 
 def _shared_store(parallel=True):
@@ -21,12 +22,25 @@ def _shared_store(parallel=True):
 
 
 def test_same_store_in_a_parallel_batch_is_a_violation():
-    report = verify_net(load_config(_shared_store()).net)
+    # Phase 4 (A11) : ce conflit est certain, il est donc refusé dès le chargement (avant :
+    # VerificationError à la construction de l'Orchestrator). verify_net le détecte toujours
+    # sur un Net construit directement, sans passer par le chargeur.
+    sequential = load_config(_shared_store(parallel=False)).net
+    net = Net(
+        places=sequential.places,
+        transitions=sequential.transitions.values(),
+        initial=sequential.initial,
+        terminal=sequential.terminal,
+        parallel=True,
+    )
+    report = verify_net(net)
     conflicts = [v for v in report.violations if v.kind == "store_conflict"]
     assert len(conflicts) == 1
     assert "run_a et run_b" in conflicts[0].message and "'meme_cle'" in conflicts[0].message
-    with pytest.raises(VerificationError):
+    with pytest.raises(ConfigError, match="store_conflict : run_a et run_b"):
         Orchestrator(_shared_store(), executors={"ea": lambda t: "A", "eb": lambda t: "B"})
+    with pytest.raises(ConfigError, match="store_conflict"):
+        Orchestrator(_shared_store(), executors={"ea": str, "eb": str}, require_verified=False)
 
 
 def test_same_store_on_exclusive_branches_is_fine():

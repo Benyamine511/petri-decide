@@ -23,6 +23,7 @@ from typing import Any
 from ..audit.hashing import stable_hash
 from ..errors import ConfigError
 from ..human.policies import DEFAULT_REVIEWER
+from ..net.engine import certain_store_conflicts
 from ..net.model import BudgetPair, Kind, Net, Transition
 from ..routing.conformal import ConformalCalibration
 from ..routing.labels import LabelSpec
@@ -693,6 +694,9 @@ def load_config(
         max_calls=None if max_calls is None else _int(max_calls, "net.max_calls", 0),
         parallel=_bool(net_spec.get("parallel", True), "net.parallel"),
     )
+    conflicts = certain_store_conflicts(net)
+    if conflicts:
+        raise ConfigError("store_conflict : " + " ; ".join(conflicts))
     try:
         fingerprint = stable_hash(
             {

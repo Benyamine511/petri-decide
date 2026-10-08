@@ -37,6 +37,9 @@ elle est l'issue : elle consomme les mêmes jetons.
    décroissante, puis ordre de déclaration (le dernier appliqué fournit `task.output`).
    Deux exécutants d'un même lot ne peuvent pas écrire la même clé `store` : `verify`
    le signale (violation `store_conflict`), donc l'orchestrateur refuse de démarrer.
+   Quand le conflit est **certain** d'après la seule structure (entrées exclusives
+   produites d'un coup par une même transition, ou présentes dès le départ), il est
+   refusé dès le chargement (`ConfigError`), même avec `require_verified=False`.
 3. Si rien n'est franchissable, le run est terminé. Il doit alors rester exactement un
    jeton terminal et aucun jeton hors des places de budget.
 
