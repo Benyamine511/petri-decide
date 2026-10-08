@@ -30,6 +30,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
+from .feedback import summarize_errors
 from .secrets import Secret
 from .task import TaskView
 
@@ -153,9 +154,9 @@ class PydanticAIExecutor:
             raise BudgetExceeded("max_calls = 0 : aucun appel au modèle autorisé")
         prompt = task.text
         if task.errors:
-            prompt += "\n\nTentatives précédentes en échec :\n" + "\n".join(
-                f"- {e}" for e in task.errors
-            )
+            # Les échecs précédents aident le modèle à se corriger ; résumé borné et
+            # nettoyé (jamais le corps brut d'une erreur de serveur).
+            prompt += "\n\nTentatives précédentes en échec :\n" + summarize_errors(task.errors)
         limits = self._usage_limits(request_limit=task.max_calls)
         usage = self._run_usage()
         sent = _Sent()

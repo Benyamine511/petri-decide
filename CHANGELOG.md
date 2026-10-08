@@ -186,6 +186,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `data`, ni sorties, ni messages d'erreur (marqueur `redacted`) ; un run interrompu
   garde ce qu'il faut pour la reprise. Défaut inchangé (`True`) pour ne pas modifier
   `resume` d'un run terminé.
+- **Erreurs résumées dans le prompt de reprise (P14 c).** `task.errors` était recopié
+  tel quel dans le prompt de la tentative suivante : corps brut d'une réponse d'erreur
+  du serveur (PydanticAI), URL du serveur, caractères de contrôle, longueur et nombre
+  illimités. Nouveau `execution.feedback.summarize_errors` utilisé par les deux
+  exécutants : 3 derniers échecs, erreurs de serveur réduites à leur statut HTTP (ou
+  « serveur injoignable » / « délai dépassé »), URL et caractères de contrôle retirés,
+  200 caractères au plus par ligne.
 
 ### Changements visibles
 
@@ -286,6 +293,8 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - Nouveau paramètre `Orchestrator(keep_finished_data=...)` (défaut `True`, inchangé) ;
   avec `False`, `resume` d'un run terminé renvoie un résultat sans texte, `data`,
   sorties ni erreurs.
+- Le prompt de reprise d'`OpenAICompatible` / `PydanticAIExecutor` ne contient plus que
+  les 3 derniers échecs, résumés (voir `summarize_errors`).
 
 ## 0.3.0
 

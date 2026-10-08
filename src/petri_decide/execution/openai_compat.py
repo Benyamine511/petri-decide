@@ -27,6 +27,7 @@ from collections.abc import Callable, Mapping
 from typing import Any
 
 from ..errors import ExecutionError
+from .feedback import summarize_errors
 from .secrets import Secret, redact, resolve_secret
 from .task import TaskView
 
@@ -111,10 +112,9 @@ class OpenAICompatible:
             ).lstrip()
         user = task.text
         if task.errors:
-            # Renvoyer les échecs précédents aide le modèle à se corriger à la tentative suivante.
-            user += "\n\nTentatives précédentes en échec :\n" + "\n".join(
-                f"- {e}" for e in task.errors
-            )
+            # Les échecs précédents aident le modèle à se corriger ; résumé borné et
+            # nettoyé (jamais le corps brut d'une erreur de serveur).
+            user += "\n\nTentatives précédentes en échec :\n" + summarize_errors(task.errors)
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": user})
         return messages

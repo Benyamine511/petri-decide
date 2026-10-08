@@ -21,6 +21,13 @@ La lecture seule est profonde : les dictionnaires et listes imbriqués sont des
 objets (modèles Pydantic…) sont des copies propres à l'exécution. Pour travailler sur
 une copie modifiable : `copy.deepcopy(task.data["x"])`, `dict(...)` ou `list(...)`.
 
+**Reprises et échecs précédents.** À une nouvelle tentative, `OpenAICompatible` et
+`PydanticAIExecutor` ajoutent au prompt un **résumé** des échecs précédents
+(`task.errors`) pour aider le modèle à se corriger : les 3 derniers seulement, une erreur
+de serveur réduite à « erreur du serveur (HTTP 403) » (jamais le corps de la réponse ni
+l'URL), caractères de contrôle retirés, 200 caractères au plus par ligne
+(`petri_decide.execution.feedback.summarize_errors`, réutilisable dans vos exécutants).
+
 ## `max_calls` : la borne qui couvre les boucles internes
 
 Chaque exécution a un budget d'appels de modèle (`max_calls`, défaut 1). `verify` en
