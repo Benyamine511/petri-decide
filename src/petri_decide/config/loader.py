@@ -26,6 +26,7 @@ from ..human.policies import DEFAULT_REVIEWER
 from ..net.engine import certain_store_conflicts
 from ..net.model import BudgetPair, Kind, Net, Transition
 from ..routing.conformal import ConformalCalibration
+from ..routing.gliner import check_prompt_text
 from ..routing.labels import LabelSpec
 from ..routing.plugins import parse_detector_spec
 from ..routing.point import FALLBACK, Constraint, DecisionPoint, Example
@@ -391,7 +392,7 @@ def _parse_point(
     examples = _parse_examples(entry, where, label_names)
     router = dict(_mapping(entry.get("router", {"type": "keyword"}), f"{where}.router"))
     conformal = _load_conformal(entry, where, name, label_names, base_dir)
-    return DecisionPoint(
+    point = DecisionPoint(
         name=name,
         source=source,
         labels=tuple(labels),
@@ -411,6 +412,24 @@ def _parse_point(
         max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
         conformal=conformal,
     )
+    if router.get("type") in _GLINER_ROUTERS:
+        _check_gliner_prompt(point, where)
+    return point
+
+
+_GLINER_ROUTERS = ("gliner", "gliner-onnx")
+
+
+def _check_gliner_prompt(point: DecisionPoint, where: str) -> None:
+    """Texts of a GLiNER point go verbatim into the prompt: no reserved marker (0.5.0).
+
+    gliner2 refuses ``(``, ``)``, ``[P]``, ``[L]``... in the instruction and descriptions
+    (``SchemaError`` at the first request, so every decision fell back with
+    ``router_error``); the ONNX runtime sent them as is. Refused at load time instead.
+    """
+    check_prompt_text(point.instruction, f"{where}.instruction")
+    for label in point.labels:
+        check_prompt_text(label.description, f"{where}.labels.{label.name}.description")
 
 
 def _parse_labels(entry: Mapping[str, Any], where: str, names: set[str]) -> list[LabelSpec]:

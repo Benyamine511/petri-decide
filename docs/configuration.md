@@ -70,7 +70,9 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 
 Chaque route doit consommer exactement 1 jeton de la source. Une route appartient à un
 seul point. Les caractères `(` et `)` sont interdits dans les noms et descriptions de
-labels (réservés par GLiNER2). Pour un routeur GLiNER, `instruction` et `max_chars` ont
+labels (réservés par GLiNER2). For a GLiNER point (0.5.0), the instruction, the label
+descriptions and the few-shot example texts may not contain any GLiNER2 reserved marker
+(`(`, `)`, `[P]`, `[L]`, `[C]`, `[E]`, `[R]`, `[DESCRIPTION]`, `[EXAMPLE]`, `[OUTPUT]`). Pour un routeur GLiNER, `instruction` et `max_chars` ont
 un effet mesuré sur la qualité et la latence : voir
 [Régler un routeur GLiNER](routing.md#régler-un-routeur-gliner--ce-quil-faut-savoir).
 

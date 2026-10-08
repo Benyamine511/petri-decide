@@ -52,7 +52,12 @@ def few_shot_examples(point: DecisionPoint) -> tuple[tuple[str, str], ...]:
         raise ConfigError(f"routing.{point.name}.router.few_shot : booléen attendu")
     if not few_shot:
         return ()
-    return tuple((ex.text, ex.expect) for ex in point.examples if ex.expect in point.label_names)
+    examples = tuple(
+        (ex.text, ex.expect) for ex in point.examples if ex.expect in point.label_names
+    )
+    for index, (text, _) in enumerate(examples):
+        check_prompt_text(text, f"routing.{point.name}.examples[{index}].text (few_shot)")
+    return examples
 
 
 def _threads(spec: Mapping[str, Any], where: str) -> int | None:

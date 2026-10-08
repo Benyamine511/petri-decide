@@ -2,6 +2,16 @@
 
 ## 0.5.0 — unreleased
 
+What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
+
+### Changed (breaking, safety or reliability)
+
+- GLiNER points: the GLiNER2 reserved markers (`(`, `)`, `[P]`, `[L]`, `[DESCRIPTION]`,
+  `[EXAMPLE]`...) are refused at load time in `instruction`, label descriptions and
+  few-shot example texts (GUIDE point 12). gliner2 refused them at the first request, so
+  every decision went to the fallback with `router_error`; the ONNX router sent them
+  verbatim into the prompt.
+
 ### Added
 
 - Package logger: `logging.getLogger("petri_decide")` with a `NullHandler` only (nothing

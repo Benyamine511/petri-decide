@@ -290,9 +290,11 @@ description, puis le texte (mis en minuscules). Conséquences :
   `instruction`**, in the language of the requests; its measured effect is small (3 to 4
   points at most); `petri-decide doctor` points out a `gliner-onnx` point that relies on
   the historical default;
-- les **parenthèses** sont réservées par la syntaxe de GLiNER2 : le chargeur les refuse
-  dans les noms et descriptions de labels, mais **pas dans `instruction`** en 0.4.2 ;
-  évitez-les aussi là ;
+- **reserved markers**: `(`, `)`, `[P]`, `[L]`, `[C]`, `[E]`, `[R]`, `[DESCRIPTION]`,
+  `[EXAMPLE]` and `[OUTPUT]` belong to the GLiNER2 prompt syntax. The loader refuses
+  parentheses in label names and descriptions for every router, and since 0.5.0 refuses
+  all these markers in the `instruction`, the label descriptions and the few-shot example
+  texts of a GLiNER point (gliner2 refuses them too; see [migration](migration-0.5.md));
 - les descriptions s'ajoutent au prompt : 12 labels décrits = 337 jetons de schéma pour
   ~15 jetons de phrase. Plus il y a de labels décrits, plus c'est lent et moins c'est
   juste (60 intentions décrites : 36,8 % d'exactitude et ~3,6 s par message ; 60 noms
