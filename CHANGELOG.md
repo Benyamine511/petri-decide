@@ -93,6 +93,18 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   default. Python API: `GlinerRouter(task=..., default_instruction=...)`,
   `GlinerOnnxRouter(threads=..., task=..., default_instruction=...)`.
 
+### Project
+
+- Package metadata: maintainer (Benyamine Mazouni, bmazouni@bigapps.fr) and project URLs
+  (repository, documentation, issues, changelog, security policy) on
+  https://github.com/Benyamine511/petri-decide. README links are absolute so that they
+  work on the PyPI page.
+- Release workflow `.github/workflows/publish.yml`: a `v*` tag builds the wheel and the
+  sdist, checks that the tag matches the package version, runs `twine check --strict`
+  and a fresh-venv smoke test, then publishes on PyPI with Trusted Publishing (OpenID
+  Connect, no stored token). The CI workflow is in English (jobs `quality`, `tests` on
+  Linux, Windows and macOS × Python 3.11, 3.12 and 3.13, `package`).
+
 ### Internal
 
 - The seven most complex functions (radon grades D to F: `verify_audit`, the loader's
@@ -108,6 +120,8 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   ten of the timing test under load). Both now give the deadline message.
 - Tests: shared GLiNER models are cleared between tests (`tests/conftest.py`), so a fake
   model loaded by one test can no longer leak into another under pytest-xdist.
+  The ONNX export runtimes loaded by another test file are also forgotten before each
+  `test_gliner_options` test.
 
 ## 0.4.2 — 2026-10-08
 

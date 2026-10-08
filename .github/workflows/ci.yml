@@ -1,5 +1,5 @@
-# Intégration continue de petri-decide : qualité, tests multi-plateformes, paquet.
-# Aucun secret n'est utilisé : le test réel (tests/test_real_llm.py) reste ignoré.
+# Continuous integration of petri-decide: quality, multi-platform tests, package.
+# No secret is used: the real LLM test (tests/test_real_llm.py) stays skipped.
 name: CI
 
 on:
@@ -20,7 +20,7 @@ env:
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
 jobs:
-  qualite:
+  quality:
     name: ruff, format, mypy
     runs-on: ubuntu-latest
     steps:
@@ -30,8 +30,8 @@ jobs:
           python-version: "3.12"
           cache: pip
       - run: python -m pip install -e ".[dev]"
-      - run: ruff check .                # src, tests, examples (règles : pyproject.toml)
-      - run: ruff format --check .       # y compris les blocs Python des docs Markdown
+      - run: ruff check .                # src, tests, examples (rules: pyproject.toml)
+      - run: ruff format --check .       # including the Python blocks of the Markdown docs
       - run: mypy
 
   tests:
@@ -48,12 +48,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-      # [onnx] : adaptateur GLiNER ONNX (léger) ; [gliner] (PyTorch) n'est pas installé.
+      # [onnx]: GLiNER ONNX adapter (light); [gliner] (PyTorch) is not installed.
       - run: python -m pip install -e ".[dev,onnx]"
       - run: python -m pytest -p no:cacheprovider --durations=10
 
-  paquet:
-    name: build, twine check, installation de la roue
+  package:
+    name: build, twine check, wheel installation
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -67,7 +67,7 @@ jobs:
       - run: python -m pip install build twine
       - run: python -m build
       - run: python -m twine check --strict dist/*
-      - name: roue dans un venv neuf (hello world, doctor, init, verify, run)
+      - name: wheel in a fresh venv (hello world, doctor, init, verify, run)
         shell: bash
         run: |
           python -m venv "$RUNNER_TEMP/venv"
@@ -81,9 +81,9 @@ jobs:
           "$PY" "$GITHUB_WORKSPACE/examples/hello.py"
           "$BIN/petri-decide" --version
           "$BIN/petri-decide" doctor
-          "$BIN/petri-decide" init projet
-          "$BIN/petri-decide" doctor projet/workflow.yaml
-          "$BIN/petri-decide" verify projet/workflow.yaml
-          "$BIN/petri-decide" run projet/workflow.yaml projet/requests.jsonl --out resultats.jsonl
-          "$BIN/petri-decide" init projet-llm --template openai --provider ollama
-          "$BIN/petri-decide" verify projet-llm/workflow.yaml --no-smoke
+          "$BIN/petri-decide" init my-project
+          "$BIN/petri-decide" doctor my-project/workflow.yaml
+          "$BIN/petri-decide" verify my-project/workflow.yaml
+          "$BIN/petri-decide" run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl
+          "$BIN/petri-decide" init llm-project --template openai --provider ollama
+          "$BIN/petri-decide" verify llm-project/workflow.yaml --no-smoke

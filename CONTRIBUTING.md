@@ -77,3 +77,16 @@ documentation snippets (`tests/test_doc_snippets.py`, see below). With `pytest-x
   in the table of `docs/cli.md` (two tests check it).
 - A figure quoted in the documentation (accuracy, latency...) comes from a reproducible
   measurement: state the dataset and the conditions.
+
+## Releasing (maintainer)
+
+1. Set the version in `pyproject.toml` and `src/petri_decide/_version.py`, date the
+   CHANGELOG section, check the migration note.
+2. Run the checks above, then `python -m build && twine check --strict dist/*`.
+3. Tag and push the tag: `git tag v0.5.0 && git push origin v0.5.0`. The `Publish`
+   workflow (`.github/workflows/publish.yml`) refuses a tag that does not match the
+   version, rebuilds, checks and publishes on PyPI through Trusted Publishing.
+
+One-time setup on pypi.org: add a trusted publisher for the project (owner
+`Benyamine511`, repository `petri-decide`, workflow `publish.yml`, environment `pypi`)
+and create the `pypi` environment in the repository settings. No API token is stored.
