@@ -85,7 +85,10 @@ def test_pydantic_ai_settings_are_passed_to_the_model():
     )
     assert executor(view()) == "ok"
     assert not seen[0]  # défaut : aucun réglage transmis
-    assert seen[1] == {"temperature": 0.2, "max_tokens": 64, "timeout": 30, "seed": 3}
+    # 0.4 : timeout est l'échéance totale de l'appel (comme OpenAICompatible), plus un
+    # réglage par requête transmis au modèle (voir test_pydantic_ai_total_deadline).
+    assert seen[1] == {"temperature": 0.2, "max_tokens": 64, "seed": 3}
+    assert executor.timeout == 30.0
 
 
 def test_pydantic_ai_settings_reach_the_http_request():
@@ -153,7 +156,8 @@ def test_yaml_keys_for_both_executors():
         },
         Path("."),
     )
-    assert agent.model_settings == {"seed": 1, "temperature": 0, "timeout": 20}
+    assert agent.model_settings == {"seed": 1, "temperature": 0}
+    assert agent.timeout == 20.0  # échéance totale (0.4)
     legacy = build_executor("llm", {"type": "openai", "model": "m", "timeout": "30"}, Path("."))
     assert legacy.timeout == 30.0  # « "30" » reste accepté comme avant
 

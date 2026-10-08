@@ -1,5 +1,29 @@
 # Journal des modifications
 
+## 0.4.0 (non publiée)
+
+Version « utilisable en production » : démarrage en une commande, diagnostic, erreurs
+expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (ci-dessous).
+
+### Nouveautés
+
+- **Mêmes noms et même `timeout` dans les deux exécutants LLM.** `OpenAICompatible` et
+  `PydanticAIExecutor` acceptent `instructions`, `output_type`, `temperature`,
+  `max_tokens`, `timeout`, `settings` (Python et YAML). Anciens noms conservés comme
+  alias : `system`, `output_model`, `extra_body`.
+
+### Changements de comportement (migration : docs/migration-0.4.md)
+
+- **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
+  (jusqu'à 600 s par requête, défaut du SDK OpenAI) ; le `timeout` de 0.3.1 s'appliquait
+  à chaque requête. `timeout` est désormais, comme pour `OpenAICompatible`, l'échéance de
+  tout l'appel (requêtes et outils compris) : « délai total dépassé (60 s)… ».
+  Migration : `timeout=None` (YAML `timeout: null`) pour retrouver l'absence d'échéance,
+  ou une valeur plus grande pour un agent à outils ; un délai par requête se règle dans
+  `settings={"timeout": …}`. `OpenAICompatible` accepte aussi `timeout=None`.
+
+### Corrections et robustesse
+
 ## 0.3.1 (non publiée)
 
 Corrections de sécurité du routage. Aucun changement du format de configuration ni du

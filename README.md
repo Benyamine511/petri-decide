@@ -84,7 +84,7 @@ orch = Orchestrator(
     executors={
         "agent": lambda task: f"traité : {task.text}",
         "llm": OpenAICompatible(
-            "qwen2.5:7b", base_url="http://localhost:11434/v1", output_model=Analyse
+            "qwen2.5:7b", base_url="http://localhost:11434/v1", output_type=Analyse
         ),
     },
     audit=JsonlAuditSink("audit.jsonl"),

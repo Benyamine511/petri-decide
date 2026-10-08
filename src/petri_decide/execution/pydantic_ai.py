@@ -17,10 +17,14 @@ il compte les requêtes rapportées par Pydantic AI (requêtes abouties, y compr
 le run échoue ensuite) ; les nouvelles tentatives internes du SDK de ce fournisseur ne
 sont ni désactivées ni comptées.
 
-Réglages optionnels, tous absents par défaut (comportement inchangé) : ``temperature``,
-``max_tokens``, ``timeout`` (secondes, par requête au modèle) et ``settings`` (tout
-autre réglage ``ModelSettings`` de Pydantic AI : ``top_p``, ``seed``, ``extra_body``...).
-Un délai dépassé ou un serveur injoignable lève :class:`ExecutionError`.
+``timeout`` (60 s par défaut, ``None`` = aucune) est une **échéance totale** pour tout
+l'appel (toutes les requêtes au modèle et les outils), comme pour ``OpenAICompatible`` ;
+dépassée, elle lève :class:`ExecutionError` (« délai total dépassé »).
+
+Réglages optionnels, absents par défaut : ``temperature``, ``max_tokens`` et
+``settings`` (tout autre réglage ``ModelSettings`` de Pydantic AI : ``top_p``, ``seed``,
+``extra_body``, ou ``timeout`` par requête HTTP). Un serveur injoignable lève aussi
+:class:`ExecutionError`.
 
 Le modèle peut tourner en local : passez ``base_url`` (Ollama, vLLM...) et le nom du
 modèle, ou directement un objet modèle Pydantic AI.
@@ -37,7 +41,7 @@ from typing import Any
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
 from .feedback import summarize_errors
 from .secrets import Secret, missing_key_error
-from .settings import check_generation_settings
+from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
 from .task import TaskView
 
 _OPENAI_PREFIXES = ("openai:", "openai-chat:")
@@ -54,19 +58,14 @@ def _openai_model_name(model: str) -> str | None:
 def _model_settings(
     temperature: float | None,
     max_tokens: int | None,
-    timeout: float | None,
     settings: Mapping[str, Any] | None,
 ) -> dict[str, Any] | None:
     """Fusionne les réglages dédiés et ``settings`` ; ``None`` si rien n'est réglé."""
     check_generation_settings(temperature, max_tokens)
-    if timeout is not None and (
-        isinstance(timeout, bool) or not isinstance(timeout, int | float) or not timeout > 0
-    ):
-        raise ValueError(f"timeout doit être un nombre de secondes > 0 (reçu {timeout!r})")
     if settings is not None and not isinstance(settings, Mapping):
         raise TypeError("settings doit être un dictionnaire de réglages Pydantic AI")
     merged = dict(settings or {})
-    dedicated = {"temperature": temperature, "max_tokens": max_tokens, "timeout": timeout}
+    dedicated = {"temperature": temperature, "max_tokens": max_tokens}
     for name, value in dedicated.items():
         if value is None:
             continue
@@ -94,15 +93,23 @@ class PydanticAIExecutor:
         base_url: str | None = None,
         api_key: str | Secret | None = None,
         api_key_env: str | None = None,
-        output_type: Any = str,
+        output_type: Any = None,
         instructions: str | None = None,
         tools: Sequence[Any] = (),
         temperature: float | None = None,
         max_tokens: int | None = None,
-        timeout: float | None = None,
+        timeout: float | None = DEFAULT_TIMEOUT,
         settings: Mapping[str, Any] | None = None,
+        system: str | None = None,
+        output_model: Any = None,
     ) -> None:
-        self.model_settings = _model_settings(temperature, max_tokens, timeout, settings)
+        instructions = alias("instructions", instructions, "system", system)
+        output_type = alias("output_type", output_type, "output_model", output_model)
+        if output_type is None:
+            output_type = str
+        self.timeout = check_timeout(timeout)
+        self.instructions = instructions
+        self.model_settings = _model_settings(temperature, max_tokens, settings)
         pydantic_ai: Any = importlib.import_module("pydantic_ai")
         self._usage_limits = pydantic_ai.UsageLimits
         self._run_usage = importlib.import_module("pydantic_ai.usage").RunUsage
@@ -193,7 +200,13 @@ class PydanticAIExecutor:
         usage = self._run_usage()
         sent = _Sent()
         try:
-            result = asyncio.run(self._call(prompt, limits, usage, sent))
+            result = asyncio.run(self._within_deadline(prompt, limits, usage, sent))
+        except TimeoutError:
+            self._record(task, usage, sent, failing=True)
+            raise ExecutionError(
+                f"délai total dépassé ({self.timeout:g} s) en attendant le modèle "
+                f"{self.model_name!r}"
+            ) from None
         except self._limit_error as exc:
             self._record(task, usage, sent, failing=True)
             raise BudgetExceeded(f"limite de requêtes atteinte : {exc}") from None
@@ -214,6 +227,12 @@ class PydanticAIExecutor:
         except BudgetExceeded:
             if not failing:
                 raise
+
+    async def _within_deadline(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
+        """Appel complet (toutes requêtes et outils compris) dans l'échéance ``timeout``."""
+        if self.timeout is None:
+            return await self._call(prompt, limits, usage, sent)
+        return await asyncio.wait_for(self._call(prompt, limits, usage, sent), self.timeout)
 
     async def _call(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
         if self._openai_name is None:

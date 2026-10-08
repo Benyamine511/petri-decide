@@ -11,35 +11,27 @@ from .builtin import EchoExecutor, Executor, PythonExecutor, import_callable
 
 EXECUTOR_TYPES = ("echo", "openai", "pydantic-ai", "python")
 
+# Noms communs aux deux exécutants LLM (0.4) ; les anciens noms restent des alias.
+_LLM_KEYS = {
+    "type",
+    "model",
+    "base_url",
+    "api_key_env",
+    "instructions",
+    "system",
+    "output_type",
+    "output_model",
+    "temperature",
+    "max_tokens",
+    "timeout",
+    "settings",
+}
+
 _ALLOWED: dict[str, set[str]] = {
     "echo": {"type"},
     "python": {"type", "callable"},
-    "openai": {
-        "type",
-        "model",
-        "base_url",
-        "api_key_env",
-        "system",
-        "output_model",
-        "temperature",
-        "max_tokens",
-        "extra_body",
-        "timeout",
-        "json_mode",
-        "headers",
-    },
-    "pydantic-ai": {
-        "type",
-        "model",
-        "base_url",
-        "api_key_env",
-        "output_type",
-        "instructions",
-        "temperature",
-        "max_tokens",
-        "timeout",
-        "settings",
-    },
+    "openai": _LLM_KEYS | {"extra_body", "json_mode", "headers"},
+    "pydantic-ai": set(_LLM_KEYS),
 }
 
 
@@ -96,42 +88,52 @@ def build_executor(name: str, spec: Mapping[str, Any], base_dir: Path) -> Execut
     if "model" not in spec:
         raise ConfigError(f"{where}.model : obligatoire")
 
+    common = _llm_options(spec, where, base_dir)
     if kind == "openai":
         from .openai_compat import OpenAICompatible
 
+        if "settings" in spec and "extra_body" in spec:
+            raise ConfigError(f"{where} : settings et extra_body désignent le même réglage")
+        settings = _mapping(spec, "settings", where) or _mapping(spec, "extra_body", where)
         try:
             return OpenAICompatible(
                 str(spec["model"]),
                 base_url=str(spec.get("base_url", "http://localhost:11434/v1")),
-                api_key_env=spec.get("api_key_env"),
-                system=spec.get("system"),
-                output_model=_model_class(
-                    spec.get("output_model"), f"{where}.output_model", base_dir
-                ),
+                settings=settings,
                 temperature=_number(spec, "temperature", where, 0.0),
-                max_tokens=_number(spec, "max_tokens", where),
-                extra_body=_mapping(spec, "extra_body", where),
-                timeout=float(_number(spec, "timeout", where, 60.0)),
                 json_mode=bool(spec.get("json_mode", False)),
                 headers=spec.get("headers"),
+                **common,
             )
         except (TypeError, ValueError) as exc:
             raise ConfigError(f"{where} : {exc}") from None
 
     from .pydantic_ai import PydanticAIExecutor
 
-    output_type = _model_class(spec.get("output_type"), f"{where}.output_type", base_dir) or str
     try:
         return PydanticAIExecutor(
             str(spec["model"]),
             base_url=spec.get("base_url"),
-            api_key_env=spec.get("api_key_env"),
-            output_type=output_type,
-            instructions=spec.get("instructions"),
             temperature=_number(spec, "temperature", where),
-            max_tokens=_number(spec, "max_tokens", where),
-            timeout=_number(spec, "timeout", where),
             settings=_mapping(spec, "settings", where),
+            **common,
         )
     except (TypeError, ValueError) as exc:
         raise ConfigError(f"{where} : {exc}") from None
+
+
+def _llm_options(spec: Mapping[str, Any], where: str, base_dir: Path) -> dict[str, Any]:
+    """Options communes aux exécutants LLM, anciens noms (alias) compris."""
+    for name, old in (("instructions", "system"), ("output_type", "output_model")):
+        if name in spec and old in spec:
+            raise ConfigError(f"{where} : {name} et {old} désignent le même réglage")
+    output_key = "output_type" if "output_type" in spec else "output_model"
+    options: dict[str, Any] = {
+        "api_key_env": spec.get("api_key_env"),
+        "instructions": spec.get("instructions", spec.get("system")),
+        "output_type": _model_class(spec.get(output_key), f"{where}.{output_key}", base_dir),
+        "max_tokens": _number(spec, "max_tokens", where),
+    }
+    if "timeout" in spec:  # null = aucune échéance ; absent = défaut (60 s)
+        options["timeout"] = _number(spec, "timeout", where)
+    return options

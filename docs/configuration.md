@@ -85,8 +85,8 @@ labels (réservés par GLiNER2).
 |---|---|
 | `echo` | — |
 | `python` | `callable: "module:fonction"` (le dossier de la configuration est importable) |
-| `openai` | `model`, `base_url`, `api_key_env`, `system`, `output_model` (`module:Classe`), `temperature`, `max_tokens`, `extra_body`, `timeout`, `json_mode`, `headers` |
-| `pydantic-ai` | `model`, `base_url`, `api_key_env`, `output_type` (`module:Classe`), `instructions`, `temperature`, `max_tokens`, `timeout`, `settings` |
+| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Classe`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers` ; alias : `system`, `output_model`, `extra_body` |
+| `pydantic-ai` | mêmes clés que `openai` (sauf `json_mode`, `headers`) ; alias : `system`, `output_model` |
 
 Les exécutants passés en Python (`Orchestrator(executors=...)`) remplacent ceux de la
 configuration. Un exécutant fourni mais non référencé est une erreur (faute de frappe).

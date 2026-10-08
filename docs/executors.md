@@ -64,26 +64,50 @@ Les reprises passent par le réseau (voir les budgets dans [Concepts](concepts.m
 échecs précédents sont transmis : `task.errors`, et les exécutants fournis les ajoutent
 au prompt pour que le modèle se corrige.
 
+## Réglages communs aux deux exécutants LLM
+
+`OpenAICompatible` et `PydanticAIExecutor` acceptent les **mêmes noms** (en Python comme
+dans le YAML) :
+
+| Réglage | Rôle | Défaut |
+|---|---|---|
+| `model`, `base_url` | modèle et serveur compatible OpenAI | — |
+| `api_key_env` / `api_key` | variable relue à chaque appel / clé fixe | aucune clé |
+| `instructions` | prompt système | aucun |
+| `output_type` | classe Pydantic de la sortie (validée) | texte |
+| `temperature`, `max_tokens` | génération | 0.0 / rien (OpenAI) ; rien (Pydantic AI) |
+| `timeout` | **échéance totale** de l'appel, en secondes ; `None` = aucune | **60 s** |
+| `settings` | autres champs (`top_p`, `seed`…) | aucun |
+
+Anciens noms toujours acceptés (alias) : `system` (= `instructions`), `output_model`
+(= `output_type`) et, pour `OpenAICompatible`, `extra_body` (= `settings`). Donner un nom
+et son alias à la fois lève `ValueError` (`ConfigError` depuis le YAML).
+
+Le `timeout` couvre tout l'appel : connexion, envoi, attente et lecture de la réponse
+(et, pour un agent Pydantic AI, toutes ses requêtes et ses outils). Dépassé, il lève
+`ExecutionError` (« délai total dépassé (60 s)… ») et le réseau prend `on_failure`.
+
+> **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
+> qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
+> incohérent : chaque exécutant borne lui-même sa durée (`timeout` ; pour vos fonctions
+> Python, utilisez les délais de vos clients HTTP/SQL).
+
 ## LLM compatible OpenAI (local ou distant)
 
 ```python
 OpenAICompatible(
     "qwen2.5:7b",
     base_url="http://localhost:11434/v1",  # Ollama, vLLM, TGI...
-    output_model=Analyse,
+    output_type=Analyse,
     json_mode=True,
     api_key_env="MON_API_KEY",
 )
 ```
 
-Sans dépendance (`urllib`). Avec `output_model` (un `BaseModel` Pydantic), la réponse est
-validée ; une sortie non conforme lève `ExecutionError` avec les champs fautifs.
-
-`timeout` (défaut 60 s) est une **échéance totale** : connexion, envoi, attente et
-lecture de la réponse compris. Un serveur lent ou qui répond au goutte-à-goutte fait
-échouer l'appel (`ExecutionError` « délai total dépassé »), donc `on_failure`. La réponse
-est bornée à `max_response_bytes` (défaut 10 Mio, `ExecutionError` « réponse trop
-volumineuse » au-delà).
+Sans dépendance (`urllib`). Avec `output_type` (un `BaseModel` Pydantic), la réponse est
+validée ; une sortie non conforme lève `ExecutionError` avec les champs fautifs. La
+réponse est bornée à `max_response_bytes` (défaut 10 Mio, `ExecutionError` « réponse
+trop volumineuse » au-delà).
 
 Clé : `api_key_env="MA_VARIABLE"` est relue à chaque appel. Si la variable est absente
 ou vide, l'appel échoue avec `ExecutionError` (« variable d'environnement MA_VARIABLE
@@ -91,18 +115,10 @@ absente ou vide : définissez-la… », jamais une valeur) **sans rien envoyer n
 comme avec `PydanticAIExecutor` ; dans un run, le réseau prend `on_failure`. Sans
 `api_key_env` (serveur local), aucune clé n'est demandée.
 
-Réglages de génération, optionnels (défauts inchangés) : `temperature` (0.0 par défaut ;
-`None` = ne pas l'envoyer, pour les modèles qui la refusent), `max_tokens` (aucune limite
-envoyée par défaut) et `extra_body` (champs ajoutés tels quels : `top_p`, `seed`…). Une
-valeur invalide lève `ValueError` dès la construction (`ConfigError` depuis le YAML) ;
-`extra_body` ne peut pas redéfinir `model`, `messages`, `temperature`, `max_tokens`,
+`temperature=None` n'envoie pas de température (modèles qui la refusent) ; `max_tokens`
+n'est envoyé que s'il est réglé ; `settings` ajoute des champs tels quels à la requête
+mais ne peut pas redéfinir `model`, `messages`, `temperature`, `max_tokens`,
 `response_format` ni `stream`.
-
-> **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
-> qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
-> incohérent : chaque exécutant borne lui-même sa durée (`timeout` ici ; pour vos
-> fonctions Python, utilisez les délais de vos clients HTTP/SQL). `PydanticAIExecutor`
-> accepte `settings={"timeout": ...}` (voir plus bas).
 
 ## Pydantic AI
 
@@ -117,22 +133,12 @@ PydanticAIExecutor(
 ```
 
 `retries=0` est imposé à l'agent : toutes les reprises passent par le réseau. Un objet
-modèle Pydantic AI peut aussi être passé directement.
-
-Réglages optionnels, tous absents par défaut (comportement inchangé) : `temperature`,
-`max_tokens`, `timeout` (secondes, par requête au modèle) et `settings` (tout autre
-réglage `ModelSettings` de Pydantic AI : `top_p`, `seed`, `extra_body`…) :
-
-```python
-PydanticAIExecutor("openai:gpt-4o-mini", api_key_env="OPENAI_API_KEY",
-                   timeout=30, settings={"seed": 1})
-```
-
-Un même réglage donné deux fois (`timeout=` et `settings={"timeout": …}`) lève
-`ValueError`. Pour un modèle OpenAI ou compatible donné par son nom, un délai dépassé
-lève `ExecutionError` (« délai dépassé (30 s) en attendant le modèle ») et un serveur
-injoignable `ExecutionError` (« serveur injoignable (URL) ») : le réseau prend
-`on_failure`. Pydantic AI envoie `max_tokens` sous le nom `max_completion_tokens`.
+modèle Pydantic AI peut aussi être passé directement. `settings` reçoit tout réglage
+`ModelSettings` de Pydantic AI (`top_p`, `seed`, `extra_body`, ou `timeout` **par
+requête** HTTP, en plus de l'échéance totale) ; un réglage donné à la fois en paramètre
+et dans `settings` lève `ValueError`. Un serveur injoignable lève `ExecutionError`
+(« serveur injoignable (URL) »). Pydantic AI envoie `max_tokens` sous le nom
+`max_completion_tokens`.
 
 Clé d'API d'un modèle donné par son nom :
 

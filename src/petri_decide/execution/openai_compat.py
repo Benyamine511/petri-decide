@@ -1,7 +1,7 @@
 """Exécutant pour tout serveur exposant ``/chat/completions`` au format OpenAI.
 
 Aucune dépendance (``urllib``). Fonctionne en local (Ollama, vLLM, TGI, LM Studio)
-comme avec un fournisseur distant (OpenAI, Mistral, Groq...). Avec ``output_model``
+comme avec un fournisseur distant (OpenAI, Mistral, Groq...). Avec ``output_type``
 (un ``BaseModel`` Pydantic, extra ``[pydantic]``), la réponse est validée et un
 échec de validation lève :class:`~petri_decide.errors.ExecutionError` : le réseau
 décide alors de la suite (``on_failure``, nouvelle tentative dans le budget...).
@@ -11,7 +11,7 @@ nouvelle tentative cachée : toutes les reprises passent par le réseau, donc pa
 
 Réglages optionnels (défauts inchangés) : ``temperature`` (0.0 ; ``None`` = ne pas
 l'envoyer, pour les modèles qui la refusent), ``max_tokens`` (``None`` = pas de limite
-envoyée) et ``extra_body`` (champs ajoutés tels quels à la requête : ``top_p``,
+envoyée) et ``settings`` (champs ajoutés tels quels à la requête : ``top_p``,
 ``seed``...).
 
 ``timeout`` est une **échéance totale** (connexion, envoi, attente et lecture de la
@@ -25,7 +25,6 @@ import contextlib
 import json
 import re
 import threading
-import time
 import urllib.error
 import urllib.request
 from collections.abc import Callable, Mapping
@@ -34,7 +33,7 @@ from typing import Any
 from ..errors import ExecutionError
 from .feedback import summarize_errors
 from .secrets import Secret, redact, require_secret
-from .settings import check_generation_settings
+from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
 from .task import TaskView
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -77,43 +76,67 @@ class OpenAICompatible:
         base_url: str = "http://localhost:11434/v1",
         api_key: str | Secret | None = None,
         api_key_env: str | None = None,
-        system: str | None = None,
-        output_model: type[Any] | None = None,
+        instructions: str | None = None,
+        output_type: type[Any] | None = None,
         temperature: float | None = 0.0,
         max_tokens: int | None = None,
-        extra_body: Mapping[str, Any] | None = None,
-        timeout: float = 60.0,
+        settings: Mapping[str, Any] | None = None,
+        timeout: float | None = DEFAULT_TIMEOUT,
         json_mode: bool = False,
         headers: Mapping[str, str] | None = None,
         opener: Opener | None = None,
         max_response_bytes: int = DEFAULT_MAX_RESPONSE_BYTES,
+        system: str | None = None,
+        output_model: type[Any] | None = None,
+        extra_body: Mapping[str, Any] | None = None,
     ) -> None:
-        if output_model is not None and not hasattr(output_model, "model_validate_json"):
-            raise TypeError("output_model doit être une classe pydantic.BaseModel")
-        if not timeout > 0:
-            raise ValueError("timeout doit être un nombre de secondes > 0")
+        instructions = alias("instructions", instructions, "system", system)
+        output_type = alias("output_type", output_type, "output_model", output_model)
+        extra_body = alias("settings", settings, "extra_body", extra_body)
+        if output_type is not None and not hasattr(output_type, "model_validate_json"):
+            raise TypeError("output_type doit être une classe pydantic.BaseModel")
+        timeout = check_timeout(timeout)
+        if extra_body is not None and not isinstance(extra_body, Mapping):
+            raise TypeError("settings doit être un dictionnaire de champs de requête")
         if max_response_bytes < 1:
             raise ValueError("max_response_bytes doit être >= 1")
         check_generation_settings(temperature, max_tokens)
         reserved = sorted(set(extra_body or {}) & _RESERVED_BODY)
         if reserved:
             raise ValueError(
-                f"extra_body ne peut pas redéfinir {reserved} : utilisez les paramètres dédiés"
+                f"settings (extra_body) ne peut pas redéfinir {reserved} : utilisez les "
+                "paramètres dédiés"
             )
         self.model = model
         self.base_url = base_url.rstrip("/")
         self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else api_key
         self._api_key_env = api_key_env
-        self.system = system
-        self.output_model = output_model
+        self.instructions = instructions
+        self.output_type = output_type
         self.temperature = temperature
         self.max_tokens = max_tokens
-        self.extra_body = dict(extra_body or {})
+        self.settings = dict(extra_body or {})
         self.timeout = timeout
         self.json_mode = json_mode
         self._headers = dict(headers or {})
         self._opener: Opener = opener or urllib.request.urlopen
         self.max_response_bytes = max_response_bytes
+
+    # Anciens noms (alias en lecture) : system, output_model, extra_body.
+    @property
+    def system(self) -> str | None:
+        """Alias de :attr:`instructions` (nom antérieur à 0.4)."""
+        return self.instructions
+
+    @property
+    def output_model(self) -> type[Any] | None:
+        """Alias de :attr:`output_type` (nom antérieur à 0.4)."""
+        return self.output_type
+
+    @property
+    def extra_body(self) -> dict[str, Any]:
+        """Alias de :attr:`settings` (nom de 0.3.1)."""
+        return self.settings
 
     def __repr__(self) -> str:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
@@ -123,9 +146,9 @@ class OpenAICompatible:
         return {"type": "openai", "model": self.model, "base_url": self.base_url}
 
     def _messages(self, task: TaskView) -> list[dict[str, str]]:
-        system = self.system or ""
-        if self.output_model is not None:
-            schema = json.dumps(self.output_model.model_json_schema(), ensure_ascii=False)
+        system = self.instructions or ""
+        if self.output_type is not None:
+            schema = json.dumps(self.output_type.model_json_schema(), ensure_ascii=False)
             instruction = "Réponds uniquement par un objet JSON valide conforme à ce schéma :\n"
             # Paragraphe séparé du prompt système de l'utilisateur (avant 0.3.1, le
             # lstrip() collait les deux : « …bref.Réponds uniquement… »).
@@ -172,10 +195,12 @@ class OpenAICompatible:
             except BaseException as exc:  # relevée dans le thread appelant
                 outcome["error"] = exc
 
-        deadline = time.monotonic() + self.timeout
         worker = threading.Thread(target=work, name="petri-openai-call", daemon=True)
         worker.start()
-        worker.join(max(0.0, deadline - time.monotonic()))
+        if self.timeout is None:
+            worker.join()
+        else:
+            worker.join(self.timeout)
         if worker.is_alive():
             cancelled.set()
             for response in opened:  # interrompt une lecture en cours si possible
@@ -200,12 +225,12 @@ class OpenAICompatible:
         raise error
 
     def __call__(self, task: TaskView) -> Any:
-        """Un appel au modèle ; renvoie le texte ou l'objet ``output_model`` validé."""
+        """Un appel au modèle ; renvoie le texte ou l'objet ``output_type`` validé."""
         # Clé lue avant de compter l'appel : une variable déclarée mais absente lève une
         # erreur claire sans rien envoyer (ni requête anonyme, ni appel compté).
         key = require_secret(self._api_key, self._api_key_env, self.model)
         task.charge(1)
-        payload: dict[str, Any] = {**self.extra_body, "model": self.model}
+        payload: dict[str, Any] = {**self.settings, "model": self.model}
         payload["messages"] = self._messages(task)
         if self.temperature is not None:
             payload["temperature"] = self.temperature
@@ -234,11 +259,11 @@ class OpenAICompatible:
             raise ExecutionError("réponse sans choices[0].message.content") from None
         if not isinstance(content, str):
             raise ExecutionError("contenu de réponse non textuel")
-        if self.output_model is None:
+        if self.output_type is None:
             return content
 
         try:
-            return self.output_model.model_validate_json(extract_json(content))
+            return self.output_type.model_validate_json(extract_json(content))
         except ExecutionError:
             raise
         except Exception as exc:  # pydantic.ValidationError, sans dépendance obligatoire
@@ -248,5 +273,5 @@ class OpenAICompatible:
                 for e in (errors() if callable(errors) else [])
             )
             raise ExecutionError(
-                f"sortie non conforme à {self.output_model.__name__} : {detail}"
+                f"sortie non conforme à {self.output_type.__name__} : {detail}"
             ) from None
