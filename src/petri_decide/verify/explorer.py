@@ -56,6 +56,12 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
     Args:
         net: réseau à vérifier (avec ses points de décision).
         state_limit: nombre maximal d'états explorés ; au-delà, violation ``state_limit``.
+
+    Example:
+        >>> from petri_decide import example_config, load_config, verify_net
+        >>> report = verify_net(load_config(example_config()).net)
+        >>> report.ok, report.states, sorted(report.final_states)
+        (True, 15, ['deployed', 'rejected'])
     """
     places = net.places
 

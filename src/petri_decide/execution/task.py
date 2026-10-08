@@ -85,6 +85,12 @@ class Outcome:
     ``Outcome("refuse", details)`` tire la transition déclarée dans
     ``outcomes: {refuse: ...}``. C'est la façon d'exprimer une **décision métier**
     (refus, montant hors plafond...) sans la déguiser en échec technique.
+
+    Example:
+        >>> def payer(task):
+        ...     if task.data["montant"] > 1000:
+        ...         return Outcome("plafond", {"montant": task.data["montant"]})
+        ...     return {"virement": task.data["montant"]}
     """
 
     name: str

@@ -33,6 +33,16 @@ class KeywordRouter:
         ambiguity: mots (préfixes) dont la présence divise les logits, ce qui abaisse la
             confiance.
         ambiguity_temperature: diviseur appliqué aux logits en cas d'ambiguïté (défaut 2.0).
+
+    Example:
+        >>> from petri_decide import KeywordRouter, LabelSpec
+        >>> labels = [
+        ...     LabelSpec("simple", "route_simple", keywords=("résum",)),
+        ...     LabelSpec("complexe", "route_llm", keywords=("compar",)),
+        ... ]
+        >>> probabilities = KeywordRouter().probabilities("Compare A et B", labels, "")
+        >>> {label: round(p, 3) for label, p in probabilities.items()}
+        {'simple': 0.047, 'complexe': 0.953}
     """
 
     def __init__(

@@ -30,6 +30,10 @@ def sha256_text(text: str) -> str:
 
     Args:
         text: texte à hacher (UTF-8).
+
+    Example:
+        >>> sha256_text("abc")[:20]
+        'sha256:ba7816bf8f01c'
     """
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 

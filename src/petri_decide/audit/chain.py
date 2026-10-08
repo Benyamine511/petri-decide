@@ -290,6 +290,17 @@ def verify_audit(
         key: clé d'audit (``str`` ou :class:`Secret`).
         key_env: variable lue si ``key`` est absente (``None`` : jamais).
         allow_incomplete: accepte un run sans ``run_finished`` (en cours ou interrompu).
+
+    Example:
+        >>> import petri_decide
+        >>> from petri_decide import MemoryAuditSink, verify_audit
+        >>> sink = MemoryAuditSink()
+        >>> workflow = petri_decide.load(
+        ...     petri_decide.example_config(), audit=sink, audit_key_env=None
+        ... )
+        >>> _ = workflow.run("Résume ce paragraphe.")
+        >>> verify_audit(sink.events, key_env=None).ok
+        True
     """
     secret = resolve_audit_key(key, key_env)
     hasher = AuditHasher(secret)

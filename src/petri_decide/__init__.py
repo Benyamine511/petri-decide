@@ -6,13 +6,11 @@ porte de décision sûre ; chaque pas est audité sans données brutes.
 
 Démarrage rapide (sans clé ni modèle) :
 
-.. code-block:: python
-
-    import petri_decide
-
-    workflow = petri_decide.load(petri_decide.example_config())
-    result = workflow.run("Compare les offres A et B et recommande la meilleure.")
-    print(result.final_state, " > ".join(result.path))
+>>> import petri_decide
+>>> workflow = petri_decide.load(petri_decide.example_config())
+>>> result = workflow.run("Compare les offres A et B et recommande la meilleure.")
+>>> print(result.final_state, " > ".join(result.path))
+deployed route_llm > run_llm > approve
 
 ``load`` accepte un chemin ``.yaml``/``.json``, un ``dict`` ou un ``WorkflowConfig`` ;
 ``petri-decide init mon-projet`` crée un projet de départ, ``petri-decide doctor`` le

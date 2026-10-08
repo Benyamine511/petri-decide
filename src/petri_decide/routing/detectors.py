@@ -131,7 +131,12 @@ def _digits_count(text: str) -> int:
 
 
 def detect_pii(text: str) -> bool:
-    """Vrai si ``text`` semble contenir une donnée personnelle (voir le module)."""
+    """Vrai si ``text`` semble contenir une donnée personnelle (voir le module).
+
+    Example:
+        >>> detect_pii("Écrivez-moi à jean@exemple.fr"), detect_pii("Bonjour")
+        (True, False)
+    """
     if _EMAIL.search(text) or _PHONE_FR.search(text):
         return True
     for match in _PHONE_INTL.finditer(text):

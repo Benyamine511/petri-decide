@@ -30,5 +30,12 @@ def example_config() -> Path:
     Routeur par mots-clés, exécutants ``echo`` et relecteur ``approve_all`` déclaré : il
     tourne tel quel, pour essayer l'API. ``petri-decide init`` en écrit une copie
     commentée à modifier.
+
+    Example:
+        >>> from petri_decide import example_config, load_config
+        >>> example_config().name
+        'workflow.yaml'
+        >>> [point.name for point in load_config(example_config()).points]
+        ['tri']
     """
     return Path(str(resources.files("petri_decide").joinpath("templates", "workflow.yaml")))

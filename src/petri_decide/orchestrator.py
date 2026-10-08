@@ -440,7 +440,15 @@ class Orchestrator:
         return tuple(warnings)
 
     def decide(self, text: str, point: str | None = None) -> Decision:
-        """Décision d'un point (le premier par défaut) sans rien exécuter."""
+        """Décision d'un point (le premier par défaut) sans rien exécuter.
+
+        Example:
+            >>> import petri_decide
+            >>> workflow = petri_decide.load(petri_decide.example_config())
+            >>> decision = workflow.decide("Compare les offres A et B")
+            >>> decision.label, decision.transition, decision.reason
+            ('complexe', 'route_llm', 'confident')
+        """
         if not self.gates:
             raise ConfigError("aucun point de décision configuré")
         name = point or next(iter(self.gates))

@@ -80,6 +80,10 @@ def parse_duration(value: str | float | timedelta) -> float:
 
     Accepte un ``timedelta``, un nombre de secondes, ou ``"30d"``, ``"12h"``, ``"45m"``,
     ``"3600s"`` ; lève une ``ValueError`` claire sinon (durée négative comprise).
+
+    Example:
+        >>> parse_duration("30d"), parse_duration("12h"), parse_duration(90)
+        (2592000.0, 43200.0, 90.0)
     """
     if isinstance(value, timedelta):
         seconds = value.total_seconds()

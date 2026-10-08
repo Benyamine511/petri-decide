@@ -23,6 +23,13 @@ class Secret:
 
     Args:
         value: valeur secrète ; lisible seulement par :meth:`reveal`.
+
+    Example:
+        >>> key = Secret("sk-123")
+        >>> key, f"{key}"
+        (Secret('***'), "Secret('***')")
+        >>> key.reveal()
+        'sk-123'
     """
 
     __slots__ = ("_value",)
