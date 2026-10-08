@@ -10,8 +10,9 @@ Pipeline appliqué à **tout** routeur, dans cet ordre :
    transfère sur ``redirect`` que si ce label n'est lui-même pas interdit (sinon elle
    est retirée) ; l'ordre des contraintes ne peut donc pas réintroduire un label interdit ;
 5. **sélection** parmi les labels non interdits : prédiction conforme si une
-   calibration est chargée, sinon seuil ``tau`` (celui du label s'il en a un) ;
-   en dessous → ``fallback`` ;
+   calibration est chargée (labels interdits retirés de l'ensemble prédit ; ensemble
+   vide, ambigu ou contenant un label sous-calibré → ``fallback``), sinon seuil
+   ``tau`` (celui du label s'il en a un) ; en dessous → ``fallback`` ;
 6. **garde-fou final** : si la décision désigne malgré tout un label interdit, elle
    part au ``fallback`` (raison ``forbidden_label``).
 
@@ -39,6 +40,8 @@ BELOW_TAU = "below_tau"
 CONFORMAL_SINGLETON = "conformal_singleton"
 CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
 CONFORMAL_EMPTY = "conformal_empty"
+CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
+"""L'ensemble prédit contient un label sans garantie (trop peu d'exemples, seuil nul)."""
 MALFORMED = "malformed"
 NOT_ENABLED = "not_enabled"
 ALL_FORBIDDEN = "all_forbidden"
@@ -217,8 +220,19 @@ class DecisionGate:
         allowed = tuple(name for name in point.label_names if name not in forbidden)
 
         if point.conformal is not None:
-            predicted = point.conformal.prediction_set(probabilities)
-            if len(predicted) == 1:
+            raw_set = point.conformal.prediction_set(probabilities)
+            undercalibrated = point.conformal.undercalibrated
+            # Un label interdit ne peut pas être une route : il sort de l'ensemble prédit.
+            predicted = tuple(name for name in raw_set if name not in forbidden)
+            if any(name in undercalibrated for name in raw_set):
+                # Vérifié AVANT le retrait des labels interdits : un label sous-calibré
+                # (seuil nul, toujours inclus) envoie au repli, comme documenté.
+                reason = CONFORMAL_UNDERCALIBRATED
+            elif not predicted:
+                reason = CONFORMAL_EMPTY
+            elif len(predicted) > 1:
+                reason = CONFORMAL_AMBIGUOUS
+            else:
                 label = point.label(predicted[0])
                 return Decision(
                     point.name,
@@ -231,7 +245,6 @@ class DecisionGate:
                     predicted,
                     content_hash,
                 )
-            reason = CONFORMAL_EMPTY if not predicted else CONFORMAL_AMBIGUOUS
             best = max(point.label_names, key=lambda n: probabilities[n])
             return Decision(
                 point.name,

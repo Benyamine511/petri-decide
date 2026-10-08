@@ -13,7 +13,8 @@ ensuite, à **tout** routeur :
 4. **contraintes** : la probabilité des labels interdits est retirée (ou transférée sur
    `redirect`) **avant** le choix, voir [Contraintes](#contraintes) ;
 5. **sélection** parmi les labels non interdits : prédiction conforme si `conformal` est
-   configuré, sinon `tau` (celui du label s'il en a un). En dessous → `fallback` ;
+   configuré (les labels interdits sont retirés de l'ensemble prédit), sinon `tau`
+   (celui du label s'il en a un). En dessous → `fallback` ;
 6. **garde-fou final** : une décision qui désignerait malgré tout un label interdit part
    au `fallback` (raison `…+forbidden_label`). Un label interdit ne peut donc jamais sortir.
 
@@ -67,8 +68,17 @@ calibre un seuil sur des exemples étiquetés et donne une **garantie** : la bon
 appartient à l'ensemble prédit avec une probabilité d'au moins `1 - alpha`, quel que soit
 le routeur, tant que la production ressemble aux données de calibration.
 
-- ensemble à **un** label → route automatique ;
-- ensemble vide ou à plusieurs labels → `fallback`.
+- ensemble à **un** label correctement calibré → route automatique
+  (raison `conformal_singleton`) ;
+- ensemble vide → `fallback` (`conformal_empty`) ;
+- ensemble à plusieurs labels → `fallback` (`conformal_ambiguous`) ;
+- ensemble qui contient un label **sous-calibré** → `fallback`
+  (`conformal_undercalibrated`), même s'il est réduit à ce label.
+
+Les labels interdits par une contrainte active sont retirés de l'ensemble prédit
+(`prediction_set` dans la décision et l'audit est l'ensemble **après** ce retrait). La
+présence d'un label sous-calibré est vérifiée **avant** ce retrait : un label sous-calibré
+est toujours inclus, il envoie donc au repli même quand il est interdit pour ce texte.
 
 ```bash
 petri-decide calibrate workflow.yaml calibration.jsonl --conformal --alpha 0.05 \
@@ -79,9 +89,18 @@ puis, dans le point de décision : `conformal: tri.json`.
 
 - `mondrian` (défaut) : un seuil par label, garantie **par label**, à préférer pour les
   routes critiques. Il faut au moins `⌈(1 - α) / α⌉` exemples par label (19 pour
-  α = 0,05) ; sinon le label est toujours inclus, ce qui envoie au repli (sûr par défaut),
-  et la commande l'indique.
-- `global` : un seul seuil, garantie en moyenne seulement.
+  α = 0,05, 9 pour α = 0,1) ; sinon le seuil du label est nul, il est toujours inclus et
+  **tout ensemble qui le contient part au repli** : en pratique le point entier part au
+  repli jusqu'à une recalibration avec assez d'exemples (sûr par défaut). La commande
+  l'indique.
+- `global` : un seul seuil, garantie en moyenne seulement. Avec moins de `⌈(1 - α) / α⌉`
+  exemples au total, tout part au repli.
+
+Un label est **sous-calibré** si son seuil est nul, ou si `counts` du fichier de
+calibration indique moins de `⌈(1 - α) / α⌉` exemples pour lui (un label absent de
+`counts` compte pour 0) ; si `counts` est absent du fichier, seul le seuil nul compte. Le
+format du fichier (`petri-decide/conformal@1`) est inchangé. Le « routage auto » affiché
+par `calibrate --eval` applique la même règle.
 
 À faire : évaluer sur un jeu **séparé** (`--eval`), recalibrer à chaque changement de
 modèle, de descriptions de labels, de quantification (INT8) ou de type de demandes.

@@ -6,10 +6,12 @@ l'ensemble prédit avec une probabilité d'au moins ``1 - alpha``, quel que soit
 routeur, tant que les données de production ressemblent aux données de
 calibration (échangeabilité).
 
-Règle de décision dans la porte :
+Règle de décision dans la porte (après retrait des labels interdits par les
+contraintes actives) :
 
-* ensemble prédit = un seul label → route automatique ;
-* ensemble vide ou à plusieurs labels → ``fallback`` (revue humaine en général).
+* ensemble prédit = un seul label, **correctement calibré** → route automatique ;
+* ensemble vide, à plusieurs labels, ou contenant un label **sous-calibré**
+  (voir :attr:`ConformalCalibration.undercalibrated`) → ``fallback``.
 
 Deux modes :
 
@@ -33,6 +35,22 @@ _EPS = 1e-12
 GLOBAL_KEY = "*"
 
 
+def _check_alpha(alpha: float) -> None:
+    if not 0.0 < alpha < 1.0:
+        raise ValueError("alpha doit être dans ]0, 1[")
+
+
+def minimum_calibration_size(alpha: float) -> int:
+    """Plus petit nombre d'exemples ``n`` tel que ``⌈(n + 1)(1 - alpha)⌉ ≤ n``.
+
+    En dessous, le quantile conforme vaut ``1.0`` : le seuil est nul et le label n'a
+    aucune garantie (19 exemples pour alpha = 0,05 ; 9 pour 0,1 ; 4 pour 0,2).
+    """
+    _check_alpha(alpha)
+    # Arrondi : évite qu'une erreur flottante décale le résultat.
+    return math.ceil(round((1.0 - alpha) / alpha, 9))
+
+
 def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
     """Quantile conforme des scores de non-conformité.
 
@@ -40,8 +58,7 @@ def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
     pour garantir la couverture et le quantile vaut ``1.0`` (tous les labels sont
     alors inclus, ce qui envoie au repli : comportement sûr par défaut).
     """
-    if not 0.0 < alpha < 1.0:
-        raise ValueError("alpha doit être dans ]0, 1[")
+    _check_alpha(alpha)
     n = len(scores)
     if n == 0:
         return 1.0
@@ -64,6 +81,9 @@ class ConformalCalibration:
     point: str = ""
     warnings: tuple[str, ...] = field(default=())
 
+    def __post_init__(self) -> None:
+        _check_alpha(self.alpha)
+
     def threshold(self, label: str) -> float:
         """Probabilité minimale pour qu'un label entre dans l'ensemble prédit."""
         q = self.qhat[label] if self.mode == "mondrian" else self.qhat[GLOBAL_KEY]
@@ -75,6 +95,30 @@ class ConformalCalibration:
             label
             for label in self.labels
             if probabilities.get(label, 0.0) >= self.threshold(label) - _EPS
+        )
+
+    @property
+    def undercalibrated(self) -> frozenset[str]:
+        """Labels **sans garantie** : tout ensemble prédit qui en contient un part au repli.
+
+        Un label est sous-calibré si son seuil est nul (il est alors toujours dans
+        l'ensemble prédit) ou si ``counts`` indique moins de
+        :func:`minimum_calibration_size` exemples. Un label absent de ``counts`` compte
+        pour 0 exemple ; si ``counts`` est entièrement absent (fichier écrit à la main),
+        seul le critère du seuil nul s'applique. En mode ``global``, le critère porte sur
+        le seuil commun et le nombre total d'exemples, donc sur tous les labels à la fois.
+        """
+        minimum = minimum_calibration_size(self.alpha)
+        if self.mode == "global":
+            too_few = bool(self.counts) and sum(self.counts.values()) < minimum
+            if too_few or self.threshold(GLOBAL_KEY) <= _EPS:
+                return frozenset(self.labels)
+            return frozenset()
+        return frozenset(
+            label
+            for label in self.labels
+            if self.threshold(label) <= _EPS
+            or (bool(self.counts) and self.counts.get(label, 0) < minimum)
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -156,7 +200,7 @@ def fit_conformal(
 
     counts = {label: len(scores) for label, scores in by_label.items()}
     warnings: list[str] = []
-    minimum = math.ceil(round((1.0 - alpha) / alpha, 9))  # plus petit n avec ⌈(n+1)(1-α)⌉ ≤ n
+    minimum = minimum_calibration_size(alpha)
     if mode == "global":
         qhat = {GLOBAL_KEY: conformal_quantile(all_scores, alpha)}
         if len(all_scores) < minimum:
@@ -166,7 +210,8 @@ def fit_conformal(
     else:
         qhat = {label: conformal_quantile(by_label[label], alpha) for label in labels}
         warnings.extend(
-            f"label {label!r} : {counts[label]} exemple(s) < {minimum}, il sera toujours inclus"
+            f"label {label!r} : {counts[label]} exemple(s) < {minimum}, il sera toujours "
+            "inclus et tout ensemble qui le contient ira au repli"
             for label in labels
             if counts[label] < minimum
         )
@@ -189,7 +234,7 @@ class ConformalReport:
     coverage: float
     """Part des exemples dont le label vrai est dans l'ensemble prédit (cible ≥ 1 - α)."""
     singleton_rate: float
-    """Part routée automatiquement (ensemble à un seul label)."""
+    """Part routée automatiquement (ensemble à un seul label, correctement calibré)."""
     singleton_accuracy: float
     """Exactitude sur la part routée automatiquement."""
     mean_set_size: float
@@ -200,12 +245,14 @@ def evaluate_conformal(
 ) -> ConformalReport:
     """Évalue une calibration ; à faire sur des exemples **non** utilisés pour la calibrer."""
     n = covered = singletons = correct = total_size = 0
+    undercalibrated = calibration.undercalibrated
     for probabilities, truth in samples:
         predicted = calibration.prediction_set(probabilities)
         n += 1
         covered += truth in predicted
         total_size += len(predicted)
-        if len(predicted) == 1:
+        # Même règle que la porte : un singleton sous-calibré part au repli.
+        if len(predicted) == 1 and predicted[0] not in undercalibrated:
             singletons += 1
             correct += predicted[0] == truth
     if n == 0:

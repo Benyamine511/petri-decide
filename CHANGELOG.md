@@ -17,6 +17,14 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   ne considère que les labels autorisés (tous interdits → repli, raison `all_forbidden`)
   et un garde-fou final envoie au repli toute décision qui désignerait un label interdit
   (raison `…+forbidden_label`).
+- **Prédiction conforme sûre par défaut (C2).** En Mondrian, un label avec trop peu
+  d'exemples reçoit un seuil nul : il est toujours dans l'ensemble prédit et, si
+  l'ensemble se réduisait à lui, il était routé automatiquement (`conformal_singleton`),
+  même interdit par une contrainte (un texte contenant un IBAN pouvait partir au LLM),
+  contrairement à la documentation (« toujours inclus → repli »). Désormais les labels
+  interdits sont retirés de l'ensemble prédit, tout ensemble qui contient un label
+  sous-calibré part au repli (nouvelle raison `conformal_undercalibrated`) et un
+  ensemble vide part au repli. Le format de calibration est inchangé.
 
 ### Changements visibles
 
@@ -24,8 +32,22 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   même point (elle-même comprise), quel que soit le drapeau de cette contrainte. Avant,
   un `redirect` présent dans son propre `forbid` était accepté et ignoré ; il est
   maintenant refusé. Voir `docs/routing.md`, section « Contraintes ».
-- Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe).
+- Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),
+  `conformal_undercalibrated`.
 - Nouvelle méthode `DecisionGate.forbidden(flags)` : labels interdits pour ces drapeaux.
+- Une calibration Mondrian avec un label sous-calibré (moins de `⌈(1 - α) / α⌉`
+  exemples, ou seuil nul) envoie désormais au repli tout ensemble qui le contient, donc
+  en pratique toutes les demandes du point ; en mode global, une calibration sur trop peu
+  d'exemples envoie tout au repli, y compris pour un point à un seul label.
+- `prediction_set` (décision, audit) ne contient plus de label interdit.
+- `ConformalCalibration` : nouvelle propriété `undercalibrated`, nouvelle fonction
+  `minimum_calibration_size(alpha)` ; un `alpha` hors de ]0, 1[ lève `ValueError` dès la
+  construction (un fichier de calibration avec un tel `alpha` est refusé au chargement :
+  « calibration illisible »).
+- `evaluate_conformal` / `calibrate --eval` : le « routage auto » ne compte plus les
+  singletons d'un label sous-calibré.
+- Avertissement de `calibrate` reformulé : « il sera toujours inclus et tout ensemble
+  qui le contient ira au repli ».
 
 ## 0.3.0
 
