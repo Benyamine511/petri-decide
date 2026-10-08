@@ -54,6 +54,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `FileCheckpointStore`, réservation en mémoire pour `MemoryCheckpointStore` et sans
   stockage. Un second lancement lève `RunLockedError` sans rien exécuter. Interface
   facultative `SupportsClaims` (`claim`/`release`) pour les stockages maison.
+- **`PydanticAIExecutor` : clé relue à chaque appel, sans repli silencieux (I6).** La clé
+  de `api_key_env` était lue une seule fois à la construction (rotation ignorée, contrairement
+  à la documentation), ignorée sans `base_url`, et une variable absente envoyait la clé
+  `"none"`. Le client est désormais construit à chaque appel avec la clé du moment ;
+  `api_key_env` fonctionne aussi sans `base_url` (modèles OpenAI) ; une variable absente ou
+  vide fait échouer l'appel (`ExecutionError`, message sans valeur, aucune requête).
 
 ### Changements visibles
 
@@ -74,6 +80,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - Nouvelle exception `RunLockedError` (sous-classe de `CheckpointError`) : un lancement
   simultané du même `run_id` échoue au lieu de s'exécuter en double ; `FileCheckpointStore`
   crée un fichier `<run_id>.lock` pendant le run (supprimé à la fin).
+- `PydanticAIExecutor` : `api_key`/`api_key_env` avec un objet modèle ou un fournisseur
+  non OpenAI lève `ConfigError` (était ignoré) ; variable de clé absente : `ExecutionError`
+  à l'appel (était : clé `"none"` envoyée).
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),

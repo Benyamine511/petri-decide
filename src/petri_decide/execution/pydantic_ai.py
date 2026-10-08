@@ -14,17 +14,37 @@ modèle, ou directement un objet modèle Pydantic AI.
 
 from __future__ import annotations
 
+import asyncio
 import importlib
+import os
 from collections.abc import Sequence
 from typing import Any
 
-from ..errors import BudgetExceeded, ExecutionError
-from .secrets import Secret, resolve_secret
+from ..errors import BudgetExceeded, ConfigError, ExecutionError
+from .secrets import Secret
 from .task import TaskView
+
+_OPENAI_PREFIXES = ("openai:", "openai-chat:")
+
+
+def _openai_model_name(model: str) -> str | None:
+    """Nom du modèle OpenAI (sans préfixe), ou ``None`` pour un autre fournisseur."""
+    for prefix in _OPENAI_PREFIXES:
+        if model.startswith(prefix):
+            return model[len(prefix) :]
+    return None if ":" in model else model
 
 
 class PydanticAIExecutor:
-    """Exécute un ``pydantic_ai.Agent`` avec les garanties décrites dans le module."""
+    """Exécute un ``pydantic_ai.Agent`` avec les garanties décrites dans le module.
+
+    Clé d'API (modèle donné par son nom) : ``api_key``, ou ``api_key_env`` **relue à chaque
+    appel** (rotation sans redémarrage), avec ou sans ``base_url``. Si la variable est
+    absente ou vide au moment d'un appel, l'appel échoue (``ExecutionError``, message sans
+    valeur) au lieu d'envoyer une clé de remplacement. Sans ``api_key`` ni
+    ``api_key_env`` : avec ``base_url``, serveur local sans clé ; sans ``base_url``, la
+    variable standard du fournisseur (``OPENAI_API_KEY``...), lue par Pydantic AI.
+    """
 
     def __init__(
         self,
@@ -44,14 +64,36 @@ class PydanticAIExecutor:
         self._agent_errors = (exceptions.AgentRunError, exceptions.UserError)
         self.model_name = model if isinstance(model, str) else type(model).__name__
         self.base_url = base_url
+        self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else None
+        if isinstance(api_key, Secret):
+            self._api_key = api_key
+        self._api_key_env = api_key_env or None
+        has_key = self._api_key is not None or self._api_key_env is not None
+
+        # Modèle construit par nous (à chaque appel, avec la clé du moment) ?
+        self._openai_name: str | None = None
         if isinstance(model, str) and base_url:
-            openai_models: Any = importlib.import_module("pydantic_ai.models.openai")
-            providers: Any = importlib.import_module("pydantic_ai.providers.openai")
-            key = resolve_secret(api_key, api_key_env)
-            provider = providers.OpenAIProvider(
-                base_url=base_url, api_key=key.reveal() if key else "none"
+            self._openai_name = model
+        elif isinstance(model, str) and has_key:
+            self._openai_name = _openai_model_name(model)
+            if self._openai_name is None:
+                raise ConfigError(
+                    f"modèle {model!r} : api_key / api_key_env ne s'appliquent qu'aux modèles "
+                    "OpenAI ou compatibles (préfixe 'openai:' ou base_url) ; pour un autre "
+                    "fournisseur, définissez la variable d'environnement qu'il attend"
+                )
+        elif has_key:
+            raise ConfigError(
+                "api_key / api_key_env ne s'appliquent qu'à un modèle donné par son nom ; "
+                "un objet modèle Pydantic AI porte déjà sa propre configuration"
             )
-            model = openai_models.OpenAIChatModel(model, provider=provider)
+        if self._openai_name is not None:
+            self._openai: Any = importlib.import_module("openai")
+            self._openai_models: Any = importlib.import_module("pydantic_ai.models.openai")
+            self._providers: Any = importlib.import_module("pydantic_ai.providers.openai")
+            # Modèle de référence de l'agent ; chaque appel le remplace par un modèle
+            # construit avec la clé lue à ce moment-là (voir _call).
+            model = self._build_model(self._openai.AsyncOpenAI(base_url=base_url, api_key="-"))
         self._agent = pydantic_ai.Agent(
             model,
             output_type=output_type,
@@ -67,6 +109,29 @@ class PydanticAIExecutor:
         """Description pour la provenance (sans secret)."""
         return {"type": "pydantic-ai", "model": self.model_name, "base_url": self.base_url}
 
+    # -- clé et modèle ---------------------------------------------------------------
+
+    def _current_key(self) -> str:
+        """Clé à utiliser pour cet appel (variable relue maintenant)."""
+        if self._api_key is not None:
+            return self._api_key.reveal()
+        if self._api_key_env is not None:
+            value = os.environ.get(self._api_key_env)
+            if not value:
+                raise ExecutionError(
+                    f"variable d'environnement {self._api_key_env} absente ou vide : "
+                    f"définissez-la avec la clé d'API du modèle {self.model_name!r} "
+                    "(aucune requête envoyée)"
+                )
+            return value
+        return "none"  # serveur local (base_url) sans authentification
+
+    def _build_model(self, client: Any) -> Any:
+        provider = self._providers.OpenAIProvider(openai_client=client)
+        return self._openai_models.OpenAIChatModel(self._openai_name, provider=provider)
+
+    # -- exécution -------------------------------------------------------------------
+
     def __call__(self, task: TaskView) -> Any:
         """Lance l'agent dans la limite de ``max_calls`` requêtes au modèle."""
         if task.max_calls < 1:
@@ -76,10 +141,9 @@ class PydanticAIExecutor:
             prompt += "\n\nTentatives précédentes en échec :\n" + "\n".join(
                 f"- {e}" for e in task.errors
             )
+        limits = self._usage_limits(request_limit=task.max_calls)
         try:
-            result = self._agent.run_sync(
-                prompt, usage_limits=self._usage_limits(request_limit=task.max_calls)
-            )
+            result = asyncio.run(self._call(prompt, limits))
         except self._limit_error as exc:
             raise BudgetExceeded(f"limite de requêtes atteinte : {exc}") from None
         except self._agent_errors as exc:
@@ -87,3 +151,13 @@ class PydanticAIExecutor:
         usage = result.usage() if callable(result.usage) else result.usage
         task.charge(int(getattr(usage, "requests", 1)))
         return result.output
+
+    async def _call(self, prompt: str, limits: Any) -> Any:
+        if self._openai_name is None:
+            return await self._agent.run(prompt, usage_limits=limits)
+        key = self._current_key()
+        # Client neuf à chaque appel : clé du moment, fermé à la fin de l'appel.
+        async with self._openai.AsyncOpenAI(base_url=self.base_url, api_key=key) as client:
+            return await self._agent.run(
+                prompt, model=self._build_model(client), usage_limits=limits
+            )

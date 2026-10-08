@@ -62,6 +62,20 @@ PydanticAIExecutor(
 `retries=0` est imposé à l'agent : toutes les reprises passent par le réseau. Un objet
 modèle Pydantic AI peut aussi être passé directement.
 
+Clé d'API d'un modèle donné par son nom :
+
+- `api_key_env="MA_VARIABLE"` : la variable est **relue à chaque appel** (rotation sans
+  redémarrage), avec `base_url` (serveur compatible OpenAI) ou sans (`"openai:gpt-4o"`,
+  ou un nom sans préfixe : API OpenAI). Si elle est absente ou vide au moment d'un appel,
+  l'appel échoue avec `ExecutionError` (« variable d'environnement MA_VARIABLE absente
+  ou vide : définissez-la… », jamais la valeur) **sans rien envoyer** ; dans un run, le
+  réseau prend la transition `on_failure`.
+- `api_key=` : clé fixe (`str` ou `Secret`).
+- ni l'un ni l'autre : avec `base_url`, serveur local sans authentification ; sans
+  `base_url`, la variable standard du fournisseur (`OPENAI_API_KEY`…), lue par Pydantic AI.
+- `api_key` / `api_key_env` avec un autre fournisseur (`"anthropic:..."`) ou avec un objet
+  modèle : `ConfigError` au démarrage (avant 0.3.1, l'option était ignorée en silence).
+
 ## Fonction Python
 
 ```yaml
