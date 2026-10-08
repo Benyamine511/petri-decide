@@ -104,6 +104,12 @@ Orchestrator(
 L'audit est **fail-closed** : si une destination échoue, le run s'arrête. Aucun
 traitement n'a lieu sans trace.
 
+`JsonlAuditSink` est **durable par défaut** : chaque `emit` attend que la ligne soit sur
+le disque (`os.fsync`, et le dossier à la création du fichier). Pour un gros volume où
+la perte des dernières lignes en cas de coupure de courant est acceptable,
+`JsonlAuditSink("audit.jsonl", fsync=False)` se contente de `flush` (la ligne survit à
+un arrêt du processus, pas à une panne du système).
+
 `DbApiAuditSink` peut être partagé par plusieurs runs en parallèle (`run_many`, fan-out) :
 toutes les écritures passent par un thread d'écriture dédié qui possède l'unique
 connexion. Une fabrique simple comme `lambda: sqlite3.connect("audit.db")` suffit (pas

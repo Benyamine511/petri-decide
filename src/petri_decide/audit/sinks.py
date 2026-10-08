@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import os
 import queue
 import re
 import threading
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .._fs import fsync_directory
 from .events import AuditEvent
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
@@ -32,19 +34,34 @@ class MemoryAuditSink:
 
 
 class JsonlAuditSink:
-    """Ajoute un événement par ligne dans un fichier JSON Lines (thread-safe, flush immédiat)."""
+    """Ajoute un événement par ligne dans un fichier JSON Lines (thread-safe).
 
-    def __init__(self, path: str | Path) -> None:
+    Avec ``fsync=True`` (défaut), ``emit`` ne rend la main qu'une fois la ligne écrite
+    **sur le disque** (``flush`` puis ``os.fsync`` ; le dossier est aussi synchronisé à la
+    création du fichier) : un événement émis survit à un arrêt brutal du processus comme
+    à une coupure de courant. ``fsync=False`` se contente de ``flush`` (la ligne est
+    transmise au système, qui l'écrira plus tard) : plus rapide, survit à un arrêt du
+    processus mais **pas** à une coupure de courant ou à un plantage du système.
+    """
+
+    def __init__(self, path: str | Path, *, fsync: bool = True) -> None:
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.fsync = fsync
         self._lock = threading.Lock()
 
     def emit(self, event: AuditEvent) -> None:
-        """Écrit l'événement et force l'écriture sur disque."""
+        """Écrit l'événement (sur disque si ``fsync``, voir la classe)."""
         line = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
-        with self._lock, self.path.open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
-            handle.flush()
+        with self._lock:
+            created = not self.path.exists()
+            with self.path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+                handle.flush()
+                if self.fsync:
+                    os.fsync(handle.fileno())
+            if self.fsync and created:
+                fsync_directory(self.path.parent)
 
 
 class DbApiAuditSink:

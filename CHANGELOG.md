@@ -122,6 +122,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `state_limit=100` et k = 18, 262 146 états et ~4 s avant la violation (k = 22 : plusieurs
   secondes et centaines de Mo). L'énumération est paresseuse et la limite vérifiée à
   chaque successeur : arrêt immédiat, message qui désigne le lot en cause.
+- **Écritures durables (P7).** `JsonlAuditSink` promettait « force l'écriture sur
+  disque » mais ne faisait que `flush` : une coupure de courant pouvait perdre des
+  événements déjà émis (donc un run tracé « fail-closed » sans trace). Nouveau paramètre
+  `fsync` (défaut `True` : `os.fsync` à chaque événement et du dossier à la création ;
+  `False` : `flush` seul, documenté). `FileCheckpointStore.save` synchronise désormais
+  aussi le dossier après `os.replace` (le renommage pouvait être perdu).
 
 ### Changements visibles
 
@@ -194,6 +200,8 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   sous le nom global `gliner_onnx`.
 - Un fichier de configuration contenant une clé en double (même objet) est refusé
   (`ConfigError`) ; il était accepté avec la dernière valeur.
+- `JsonlAuditSink` fait un `fsync` par événement par défaut (plus lent sur disque lent ;
+  `fsync=False` retrouve le comportement 0.3.0, désormais documenté exactement).
 
 ## 0.3.0
 

@@ -2,7 +2,8 @@
 
 Le marquage du réseau, plus les données de la tâche, constitue l'état **complet** d'un
 run. Avec un stockage de checkpoints, il est sauvegardé après chaque pas (écriture
-atomique : jamais de fichier à moitié écrit).
+atomique : jamais de fichier à moitié écrit ; `FileCheckpointStore` synchronise le
+fichier puis le dossier, donc un checkpoint écrit survit à une coupure de courant).
 
 ```python
 from petri_decide import FileCheckpointStore, Orchestrator

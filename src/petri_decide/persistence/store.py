@@ -31,6 +31,7 @@ import time
 from pathlib import Path
 from typing import IO, Any, Protocol, runtime_checkable
 
+from .._fs import fsync_directory
 from ..errors import CheckpointError, RunLockedError
 
 if sys.platform == "win32":  # pragma: no cover - Windows
@@ -210,7 +211,11 @@ class FileCheckpointStore:
             stream.close()  # rend le verrou du système
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
-        """Écrit l'état sans jamais laisser un fichier à moitié écrit."""
+        """Écrit l'état sans jamais laisser un fichier à moitié écrit.
+
+        Fichier temporaire synchronisé (``fsync``), renommage atomique (``os.replace``),
+        puis ``fsync`` du dossier : après le retour, l'état survit à une coupure de courant.
+        """
         target = self._path(run_id)
         handle, temporary = tempfile.mkstemp(dir=self.directory, prefix=".tmp-", suffix=".json")
         try:
@@ -219,6 +224,7 @@ class FileCheckpointStore:
                 stream.flush()
                 os.fsync(stream.fileno())
             os.replace(temporary, target)
+            fsync_directory(self.directory)  # le renommage lui-même survit à une coupure
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
