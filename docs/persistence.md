@@ -133,7 +133,7 @@ système le rend à la fermeture ou à la mort du processus. Différences :
   par ses ACL ;
 - `run_id` refuse partout les noms réservés par Windows (`CON`, `NUL`, `COM1`…).
 
-
+## Stockage maison
 
 Tout objet qui implémente `save`, `load`, `delete` et `list_runs`
 (`petri_decide.persistence.CheckpointStore`) convient : Redis, base SQL, stockage objet.

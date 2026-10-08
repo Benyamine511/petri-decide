@@ -72,6 +72,9 @@ NFSv4 ; certains montages SMB ne le font pas). `run_many(..., concurrency=4)` et
 Un checkpoint contient le texte de la demande et les sorties **en clair**.
 
 ```python
+import petri_decide
+from petri_decide import FileCheckpointStore
+
 petri_decide.load("workflow.yaml", checkpoints=FileCheckpointStore("ck/"), retention="30d")
 ```
 
@@ -99,6 +102,7 @@ traduits en messages qui disent quoi vérifier, sans recopier la réponse du ser
 ## Supervision (OpenTelemetry)
 
 ```python
+import petri_decide
 from petri_decide import JsonlAuditSink, OtelObserver
 
 workflow = petri_decide.load("workflow.yaml", audit=[JsonlAuditSink("audit.jsonl"), OtelObserver()])

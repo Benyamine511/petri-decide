@@ -89,7 +89,7 @@ Le `timeout` couvre tout l'appel : connexion, envoi, attente et lecture de la r�
 
 ### Erreurs HTTP expliquées
 
-Les deux exécutants traduisent les réponses en erreur courantes (message `ExecutionError`
+Les deux exécutants traduisent les réponses d'erreur courantes (message `ExecutionError`
 commençant par `HTTP <code>`, sans clé ni corps de réponse) :
 
 | Code | Message (extrait) | À vérifier |
