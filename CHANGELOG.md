@@ -117,6 +117,11 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   (ligne 7, colonne 5 ; première occurrence ligne 6) » (YAML, fusion `<<` permise) ou
   « clé en double … dans un même objet JSON ». Les erreurs de syntaxe YAML/JSON indiquent
   aussi ligne et colonne.
+- **`state_limit` contrôlé pendant l'énumération (P6).** Les 2^k issues d'un lot de k
+  exécutants avec `on_failure` étaient toutes construites avant le contrôle : avec
+  `state_limit=100` et k = 18, 262 146 états et ~4 s avant la violation (k = 22 : plusieurs
+  secondes et centaines de Mo). L'énumération est paresseuse et la limite vérifiée à
+  chaque successeur : arrêt immédiat, message qui désigne le lot en cause.
 
 ### Changements visibles
 

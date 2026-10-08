@@ -53,4 +53,7 @@ rapport dans `.report`). `require_verified=False` le permet, pour l'outillage se
 - les ressources partagées **entre** runs (un budget global commun n'est pas modélisé).
 
 L'exploration est exhaustive : au-delà de 200 000 états, elle s'arrête avec une
-violation `state_limit` plutôt que de donner une fausse assurance.
+violation `state_limit` plutôt que de donner une fausse assurance. La limite est contrôlée
+à chaque état produit, y compris pendant l'énumération des issues d'un lot : un lot de k
+exécutants avec `on_failure` (2^k combinaisons) s'arrête dès la limite atteinte, sans
+construire d'abord la liste complète.

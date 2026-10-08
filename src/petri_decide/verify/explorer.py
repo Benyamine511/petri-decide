@@ -26,10 +26,10 @@ from __future__ import annotations
 
 import itertools
 from collections import deque
-from collections.abc import Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 
-from ..net.engine import consume, next_step, produce, route_options
+from ..net.engine import Step, consume, next_step, produce, route_options
 from ..net.model import Kind, Net
 from .report import (
     BUDGET,
@@ -107,35 +107,31 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
                 )
             continue
 
+        # Énumération paresseuse : un lot de k exécutants avec on_failure a 2^k issues ;
+        # state_limit est contrôlé à chaque successeur, avant d'énumérer la suite.
         successors: list[Edge] = []
-        if step.site is not None:
-            for transition in route_options(net, step.site, marking):
-                after = produce(consume(marking, transition.pre), transition.post)
-                successors.append((key(after), (transition.name,), 1, 0))
-        else:
-            consumed = dict(marking)
-            for representative in step.batch:
-                consumed = consume(consumed, representative.pre)
-            calls = sum(t.max_calls for t in step.batch if t.kind is Kind.EXECUTE)
-            for combination in itertools.product(*(t.alternatives() for t in step.batch)):
-                after = consumed
-                for name in combination:
-                    after = produce(after, net.transitions[name].post)
-                successors.append((key(after), combination, len(step.batch), calls))
-
-        edges[state] = successors
-        for successor, names, _, _ in successors:
+        for edge in _successors(net, step, marking, key):
+            successors.append(edge)
+            successor, names, _, _ = edge
             fired.update(names)
             if successor not in parent:
                 parent[successor] = (state, names)
                 queue.append(successor)
-        if len(parent) > state_limit:
-            violations.append(
-                Violation(
-                    STATE_LIMIT, f"plus de {state_limit} états : réseau trop grand ou non borné"
+            if len(parent) > state_limit or len(successors) > state_limit:
+                violations.append(
+                    Violation(
+                        STATE_LIMIT,
+                        f"plus de {state_limit} états : réseau trop grand ou non borné"
+                        + (
+                            f" (un lot de {len(step.batch)} transitions a trop de combinaisons "
+                            "d'issues)"
+                            if step.site is None and len(step.batch) > 1
+                            else ""
+                        ),
+                    )
                 )
-            )
-            return VerificationReport(len(parent), tuple(violations), (), (), None, None)
+                return VerificationReport(len(parent), tuple(violations), (), (), None, None)
+        edges[state] = successors
 
     cycle = _find_cycle(start, edges)
     fires_bound = calls_bound = None
@@ -191,6 +187,26 @@ class _Frame:
     state: Key
     via: tuple[str, ...]  # transitions tirées pour arriver dans cet état
     index: int = 0
+
+
+def _successors(
+    net: Net, step: Step, marking: Mapping[str, int], key: Callable[[Mapping[str, int]], Key]
+) -> Iterator[Edge]:
+    """Successeurs d'un pas, produits un à un (jamais la liste complète d'avance)."""
+    if step.site is not None:
+        for transition in route_options(net, step.site, marking):
+            after = produce(consume(marking, transition.pre), transition.post)
+            yield (key(after), (transition.name,), 1, 0)
+        return
+    consumed = dict(marking)
+    for representative in step.batch:
+        consumed = consume(consumed, representative.pre)
+    calls = sum(t.max_calls for t in step.batch if t.kind is Kind.EXECUTE)
+    for combination in itertools.product(*(t.alternatives() for t in step.batch)):
+        after = consumed
+        for name in combination:
+            after = produce(after, net.transitions[name].post)
+        yield (key(after), combination, len(step.batch), calls)
 
 
 def _find_cycle(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[Key, tuple[str, ...]] | None:
