@@ -71,8 +71,11 @@ def missing_key_error(env: str, model: str) -> ExecutionError:
 def require_secret(
     api_key: str | Secret | None, api_key_env: str | None, model: str
 ) -> Secret | None:
-    """Comme :func:`resolve_secret`, mais une ``api_key_env`` déclarée et absente ou vide
-    lève :func:`missing_key_error` au lieu de renvoyer ``None``."""
+    """Comme :func:`resolve_secret`, mais exige la variable déclarée.
+
+    Une ``api_key_env`` déclarée et absente ou vide lève :func:`missing_key_error` au lieu
+    de renvoyer ``None``.
+    """
     key = resolve_secret(api_key, api_key_env)
     if key is None and api_key_env and not api_key:
         raise missing_key_error(api_key_env, model)

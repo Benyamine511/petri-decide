@@ -91,6 +91,8 @@ def encode(value: Any, *, models: MutableMapping[str, type] | None = None) -> An
     """Valeur JSON équivalente à ``value`` (réversible avec :func:`decode`).
 
     Args:
+        value: valeur JSON, ``tuple``, ``set``/``frozenset``, dictionnaire (clés
+            quelconques) ou modèle Pydantic, imbriqués à volonté.
         models: si fourni, reçoit la classe de chaque modèle Pydantic encodé (registre
             pour la reprise dans le même processus).
     """
@@ -141,6 +143,7 @@ def decode(value: Any, *, models: Mapping[str, type] | None = None) -> Any:
     """Inverse de :func:`encode`.
 
     Args:
+        value: valeur produite par :func:`encode` (relue depuis un checkpoint).
         models: registre ``{"module:Classe": classe}`` des modèles autorisés (voir
             :func:`model_registry`). Un modèle absent du registre lève ``CheckpointError``.
     """

@@ -616,11 +616,11 @@ _COMMANDS = {
 
 
 def _safe_console(stream: TextIO) -> TextIO:
-    """Sortie standard qui ne plante jamais sur un caractère non représentable.
+    r"""Sortie standard qui ne plante jamais sur un caractère non représentable.
 
     Sous Windows, une sortie redirigée (fichier, tube) prend l'encodage de la page de
     code (cp1252...) : ``✓``, ``→`` ou un texte étranger y lèveraient
-    ``UnicodeEncodeError``. Ils sont alors écrits en échappement ``\\uXXXX`` (valide
+    ``UnicodeEncodeError``. Ils sont alors écrits en échappement ``\uXXXX`` (valide
     dans du JSON). Une console déjà en UTF-8 n'est pas modifiée.
     """
     encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")

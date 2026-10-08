@@ -86,8 +86,11 @@ class DecisionPoint:
         raise KeyError(name)
 
     def threshold(self, name: str, point_tau: float | None = None) -> float:
-        """Seuil appliqué au label ``name`` : son propre ``tau`` s'il en a un, sinon
-        ``point_tau`` (balayage) ou, à défaut, le ``tau`` du point."""
+        """Seuil appliqué au label ``name``.
+
+        Son propre ``tau`` s'il en a un, sinon ``point_tau`` (balayage) ou, à défaut, le
+        ``tau`` du point.
+        """
         own = self.label(name).tau
         if own is not None:
             return own

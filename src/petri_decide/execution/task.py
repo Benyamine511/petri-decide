@@ -143,8 +143,11 @@ class TaskView:
         self._counter.charge(n)
 
     def record(self, n: int) -> None:
-        """Enregistre ``n`` appels déjà effectués (comptés même en cas d'échec ou de
-        dépassement) ; lève :class:`BudgetExceeded` si ``max_calls`` est dépassé."""
+        """Enregistre ``n`` appels déjà effectués.
+
+        Ils sont comptés même en cas d'échec ou de dépassement ; lève
+        :class:`BudgetExceeded` si ``max_calls`` est dépassé.
+        """
         self._counter.record(n)
 
     @property

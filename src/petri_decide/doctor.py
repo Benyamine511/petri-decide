@@ -56,15 +56,19 @@ class DoctorReport:
 
     @property
     def ok(self) -> bool:
+        """Vrai si aucun contrôle n'est en erreur (les avertissements n'y changent rien)."""
         return not any(c.status == "error" for c in self.checks)
 
     def count(self, status: Status) -> int:
+        """Nombre de contrôles qui ont ce statut (``"ok"``, ``"warn"``, ``"error"``…)."""
         return sum(1 for c in self.checks if c.status == status)
 
     def add(self, name: str, status: Status, message: str) -> None:
+        """Ajoute le résultat d'un contrôle."""
         self.checks.append(Check(name, status, message))
 
     def to_dict(self) -> dict[str, Any]:
+        """Représentation JSON (sortie de ``petri-decide doctor --json``)."""
         return {
             "version": self.version,
             "config": self.config,

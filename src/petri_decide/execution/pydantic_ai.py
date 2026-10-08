@@ -275,8 +275,11 @@ class PydanticAIExecutor:
                 raise network from None
 
     def _network_error(self, exc: BaseException) -> ExecutionError | None:
-        """Délai dépassé ou serveur injoignable (erreur du SDK, éventuellement enveloppée
-        par Pydantic AI) → message clair ; ``None`` pour toute autre erreur."""
+        """Traduit un délai dépassé ou un serveur injoignable en message clair.
+
+        L'erreur du SDK peut être enveloppée par Pydantic AI ; ``None`` pour toute autre
+        erreur.
+        """
         seen: BaseException | None = exc
         for _ in range(4):
             if seen is None:

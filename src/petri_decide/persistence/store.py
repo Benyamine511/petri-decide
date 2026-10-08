@@ -71,8 +71,11 @@ _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 def parse_duration(value: str | float | timedelta) -> float:
-    """Durée en secondes : ``timedelta``, nombre de secondes, ou ``"30d"``, ``"12h"``,
-    ``"45m"``, ``"3600s"`` ; ``ValueError`` claire sinon (négatif compris)."""
+    """Convertit une durée en secondes.
+
+    Accepte un ``timedelta``, un nombre de secondes, ou ``"30d"``, ``"12h"``, ``"45m"``,
+    ``"3600s"`` ; lève une ``ValueError`` claire sinon (durée négative comprise).
+    """
     if isinstance(value, timedelta):
         seconds = value.total_seconds()
     elif isinstance(value, bool):
@@ -411,8 +414,11 @@ def _try_lock(stream: IO[str]) -> None:
 
 
 def _replace(source: str, target: Path) -> None:
-    """``os.replace`` ; sous Windows, réessaie brièvement si la cible est ouverte ailleurs
-    (lecteur concurrent, antivirus, indexation), ce qui y lève ``PermissionError``."""
+    """Renomme atomiquement ``source`` en ``target`` (``os.replace``).
+
+    Sous Windows, réessaie brièvement si la cible est ouverte ailleurs (lecteur
+    concurrent, antivirus, indexation), ce qui y lève ``PermissionError``.
+    """
     for attempt in range(_REPLACE_ATTEMPTS):
         try:
             Path(source).replace(target)

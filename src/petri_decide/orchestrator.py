@@ -530,8 +530,10 @@ class Orchestrator:
 
     @contextmanager
     def _claim(self, run_id: str) -> Iterator[None]:
-        """Réserve ``run_id`` pendant le run : une seconde exécution simultanée échoue
-        (``RunLockedError``) avant tout traitement."""
+        """Réserve ``run_id`` pendant le run.
+
+        Une seconde exécution simultanée échoue (``RunLockedError``) avant tout traitement.
+        """
         store = self._checkpoints
         key = (None if store is None else id(store), run_id)
         with _ACTIVE_RUNS_LOCK:
@@ -686,8 +688,11 @@ class Orchestrator:
         return transition.kind is Kind.EXECUTE and not (budget == 0 and transition.max_calls > 0)
 
     def _allocate_calls(self, state: _RunState, batch: tuple[Transition, ...]) -> list[int]:
-        """Budget d'appels de chaque exécution du lot : ``max_calls`` de la transition,
-        dans la limite de ce qui reste de ``net.max_calls`` (dans l'ordre du lot)."""
+        """Budget d'appels de chaque exécution du lot.
+
+        ``max_calls`` de la transition, dans la limite de ce qui reste de
+        ``net.max_calls`` (dans l'ordre du lot).
+        """
         remaining = None if self.net.max_calls is None else self.net.max_calls - state.calls
         budgets: list[int] = []
         for transition in batch:
