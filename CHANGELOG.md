@@ -1,4 +1,8 @@
-# Journal des modifications
+# Changelog
+
+Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kept in
+French, as they were published; a French README is available in
+[README.fr.md](README.fr.md).
 
 ## 0.5.0 — unreleased
 
@@ -15,6 +19,27 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   and `verify` / `doctor` warn when a GLiNER point accepts more (GUIDE point 7): the
   model reads the whole text, which is slow (13.6 s measured at ~2,500 tokens) and less
   accurate. Restore with `max_chars: 20000`. Other routers keep 20000.
+
+### Changed (English, no configuration switch)
+
+- The library is now in English: error messages, warnings, `verify`, `doctor` and
+  `audit-verify` reports, CLI help and output, docstrings and comments, documentation,
+  README (French translation in `README.fr.md`), CONTRIBUTING, SECURITY and the code of
+  conduct (Contributor Covenant 2.1, English). Machine-readable identifiers are
+  unchanged: decision reasons, audit event names and fields, YAML keys, exception
+  classes, exit codes, `--json` structures, and the audit verification values
+  `"terminé"`/`"incomplet"` and `"mixte"`/`"inconnu"`.
+- `doctor` check names are English (`audit key`, `verification`, `orchestrator`,
+  `control examples`, `router <point>`, `detector <name>`, `executor <name>`): scripts
+  that filter `doctor --json` by name must be updated.
+- The two technical instructions that the LLM executors add to the prompt are English:
+  the JSON-schema instruction of `OpenAICompatible` with `output_type`, and the
+  "Previous failed attempts:" header on retries. User `instructions` are sent unchanged.
+  Summaries of previous failures written in French by 0.4 are still recognized.
+- `petri-decide init --template no-llm` replaces `sans-llm`, which stays accepted as an
+  alias. Generated files (comments, README, LLM instruction) are English; the routing
+  data of the reference workflow (labels, descriptions, keywords, examples) stays French,
+  the language its measurements were made in.
 
 ### Added
 
@@ -68,6 +93,14 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   default. Python API: `GlinerRouter(task=..., default_instruction=...)`,
   `GlinerOnnxRouter(threads=..., task=..., default_instruction=...)`.
 
+### Internal
+
+- The seven most complex functions (radon grades D to F: `verify_audit`, the loader's
+  `_classify`, `verify_net`, `_parse_points`, `load_config`, `doctor._check_config`,
+  `certain_store_conflicts`) were split into smaller units, after characterization tests
+  (`tests/test_characterization_*.py`, snapshot `tests/data/characterization.json`)
+  pinned their exact outputs. No behavior change.
+
 ### Fixed
 
 - `openai` executor: when the socket timeout fired just before the total deadline, the
@@ -80,7 +113,7 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
 
 Correctif de 0.4.1 et travail de qualité. **Aucune rupture** : API, format YAML, valeurs
 par défaut, sorties de la CLI et événements d'audit inchangés
-([migration](docs/migration-0.4.md#de-041-à-042) : rien à faire).
+([migration](docs/migration-0.4.md#from-041-to-042) : rien à faire).
 
 ### Correction
 
@@ -126,7 +159,7 @@ par défaut, sorties de la CLI et événements d'audit inchangés
 
 Corrige quatre défauts trouvés par un benchmark réel (routage d'intention en français,
 détecteur PII GLiNER, LLM Scaleway). Ce qui peut demander une action (en particulier :
-**recalibrer**) : [docs/migration-0.4.md](docs/migration-0.4.md#de-040-à-041).
+**recalibrer**) : [docs/migration-0.4.md](docs/migration-0.4.md#from-040-to-041).
 
 ### Corrections
 

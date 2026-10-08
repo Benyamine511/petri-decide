@@ -1,60 +1,60 @@
-# Vérification
+# Verification
 
 ```bash
-petri-decide verify workflow.yaml          # code 0 si tout est prouvé et contrôlé
+petri-decide verify workflow.yaml          # exit code 0 if everything is proven and checked
 ```
 
-## Ce qui est prouvé
+## What is proven
 
-L'exploration parcourt **tous** les marquages atteignables avec la même fonction de pas
-que le moteur, en énumérant toutes les issues possibles : chaque label, repli et erreur
-de chaque point de décision ; succès, issues typées et échec de chaque exécutant ;
-approbation et rejet de chaque revue.
+The exploration walks through **all** reachable markings with the same step function as
+the engine, enumerating every possible outcome: each label, fallback and error of each
+decision point; success, typed outcomes and failure of each executor; approval and
+rejection of each review.
 
-| Propriété | Signification |
+| Property | Meaning |
 |---|---|
-| absence de blocage | tout run finit avec un seul jeton terminal et aucun jeton orphelin |
-| terminaison | aucun cycle : aucun run infini |
-| conservation des budgets | `pool + used` constant dans tous les états |
-| `max_fires` | le plus long run possible ne dépasse pas le garde-fou |
-| `max_calls` | le run le plus coûteux ne dépasse pas la borne d'appels déclarée |
-| `store` sans collision | deux exécutants d'un même lot parallèle n'écrivent jamais la même clé `store` (violation `store_conflict`) ; les cas certains d'après la structure sont refusés dès le chargement (`ConfigError`) |
+| no deadlock | every run ends with a single terminal token and no orphan token |
+| termination | no cycle: no infinite run |
+| budget conservation | `pool + used` constant in every state |
+| `max_fires` | the longest possible run does not exceed the safeguard |
+| `max_calls` | the most expensive run does not exceed the declared call bound |
+| `store` without collision | two executors of the same parallel batch never write the same `store` key (violation `store_conflict`); cases that are certain from the structure are refused at load time (`ConfigError`) |
 
-Chaque violation est accompagnée d'un **chemin témoin** : la suite de transitions qui y
-mène depuis l'état initial.
+Each violation comes with a **witness path**: the sequence of transitions that leads to it
+from the initial state.
 
 ```
-✗ deadlock : run bloqué, jetons restants : {'fraud_failed': 1, 'coverage_failed': 1}
-    témoin : route_complet → fraud_error → coverage_error
+✗ deadlock: run stuck, tokens left: {'fraud_failed': 1, 'coverage_failed': 1}
+    witness: route_complet → fraud_error → coverage_error
 ```
 
-Les **avertissements** signalent ce qui n'est pas une violation mais mérite attention :
-transition jamais tirable, place terminale jamais atteinte, exécutant sans `on_failure`,
-point de décision sans transition `error`.
+**Warnings** report what is not a violation but deserves attention: a transition never
+fireable, a terminal place never reached, an executor without `on_failure`, a decision
+point without an `error` transition.
 
-Les **exemples de contrôle** (`examples` des points de décision) vérifient que des
-textes connus partent sur la route attendue avec le routeur configuré.
+The **control examples** (`examples` of the decision points) check that known texts go to
+the expected route with the configured router.
 
-## Au démarrage
+## At startup
 
-`Orchestrator(...)` refuse de démarrer si la preuve échoue (`VerificationError`, avec le
-rapport dans `.report`). `require_verified=False` le permet, pour l'outillage seulement.
+`Orchestrator(...)` refuses to start if the proof fails (`VerificationError`, with the
+report in `.report`). `require_verified=False` allows it, for tooling only.
 
-## Ce qui n'est pas prouvé
+## What is not proven
 
-- la justesse des réponses des modèles et du routage (elle se mesure : `calibrate`) ;
-- un exécutant sans `on_failure` : son échec arrête le run par une `RunError` ;
-- un point de décision sans `error` : une entrée malformée arrête le run (`MalformedInput`) ;
-- les arrêts hors réseau : destination d'audit ou stockage de checkpoints en échec
-  (*fail-closed*), run déjà en cours (`RunLockedError`), dépassement de budget déclaré
-  après coup par un exécutant (`RunError`) ;
-- les appels de modèle non comptés (code maison qui n'appelle ni `task.charge()` ni
-  `task.record()`) : les bornes `max_calls` ne portent que sur les appels comptés ;
-- les effets de bord externes des exécutants (paiement, e-mail...) ;
-- les ressources partagées **entre** runs (un budget global commun n'est pas modélisé).
+- the correctness of model answers and of routing (it is measured: `calibrate`);
+- an executor without `on_failure`: its failure stops the run with a `RunError`;
+- a decision point without `error`: a malformed input stops the run (`MalformedInput`);
+- stops outside the net: failing audit destination or checkpoint storage
+  (*fail-closed*), run already in progress (`RunLockedError`), budget overrun declared
+  afterwards by an executor (`RunError`);
+- uncounted model calls (custom code that calls neither `task.charge()` nor
+  `task.record()`): the `max_calls` bounds only cover counted calls;
+- external side effects of executors (payment, e-mail...);
+- resources shared **between** runs (a common global budget is not modeled).
 
-L'exploration est exhaustive : au-delà de 200 000 états, elle s'arrête avec une
-violation `state_limit` plutôt que de donner une fausse assurance. La limite est contrôlée
-à chaque état produit, y compris pendant l'énumération des issues d'un lot : un lot de k
-exécutants avec `on_failure` (2^k combinaisons) s'arrête dès la limite atteinte, sans
-construire d'abord la liste complète.
+The exploration is exhaustive: beyond 200,000 states, it stops with a `state_limit`
+violation rather than give false assurance. The limit is checked at every state produced,
+including while enumerating the outcomes of a batch: a batch of k executors with
+`on_failure` (2^k combinations) stops as soon as the limit is reached, without first
+building the complete list.

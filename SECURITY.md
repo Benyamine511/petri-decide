@@ -1,52 +1,54 @@
-# Politique de sécurité
+# Security policy
 
-petri-decide sert à encadrer des agents qui traitent des demandes réelles : une faille
-qui contourne une garantie documentée est traitée comme une priorité.
+petri-decide supervises agents that handle real requests: a flaw that bypasses a
+documented guarantee is treated as a priority.
 
-## Signaler une vulnérabilité
+## Reporting a vulnerability
 
-**N'ouvrez pas de ticket public.** Écrivez à
-**[contact à compléter par le mainteneur avant publication]** en indiquant :
+**Do not open a public issue.** Write to
+**[bmazouni@bigapps.fr](mailto:bmazouni@bigapps.fr)** with:
 
-- la version (`petri-decide --version`) et la sortie de `petri-decide doctor` (elle ne
-  contient jamais la valeur d'une clé) ;
-- une configuration minimale et les étapes qui reproduisent le problème ;
-- ce que vous avez observé, ce qui était attendu, et l'impact selon vous.
+- the version (`petri-decide --version`) and the output of `petri-decide doctor` (it
+  never contains the value of a key);
+- a minimal configuration and the steps that reproduce the problem;
+- what you observed, what you expected, and the impact as you see it.
 
-N'envoyez ni clé, ni donnée personnelle réelle, ni fichier d'audit de production.
+Do not send keys, real personal data or production audit files.
 
-## Versions concernées
+## Supported versions
 
-Les corrections sont faites sur la dernière version publiée (actuellement la série
-0.4). Une version qui corrige une faille le signale dans le [CHANGELOG](CHANGELOG.md).
+Fixes are made on the latest published version (currently the 0.5 series). A release
+that fixes a vulnerability says so in the [CHANGELOG](CHANGELOG.md).
 
-## Ce qui est une vulnérabilité
+## What is a vulnerability
 
-Tout contournement d'une garantie décrite dans la documentation, par exemple :
+Any bypass of a guarantee described in the documentation, for example:
 
-- un run qui atteint un état que `verify` a déclaré impossible, ou dépasse une borne
-  prouvée (`max_fires`, `max_calls`, budgets) ([Vérification](docs/verification.md)) ;
-- un label interdit par une contrainte active qui sort malgré tout de la porte de
-  décision ([Routage](docs/routing.md#la-porte-de-décision)) ;
-- le texte d'une demande, une sortie de modèle ou la valeur d'une clé qui apparaît dans
-  l'audit, un message d'erreur, la sortie de `doctor` ou de la CLI
-  ([Gouvernance](docs/governance.md)) ;
-- une falsification d'un audit **signé** (`PETRI_AUDIT_KEY`) que `audit-verify` ne
-  détecte pas ;
-- un `run_id` ou un chemin de la configuration qui permet d'écrire hors du dossier
-  prévu ([Persistance](docs/persistence.md)) ;
-- un module importé alors qu'il n'est pas déclaré dans la configuration.
+- a run that reaches a state that `verify` declared impossible, or exceeds a proven
+  bound (`max_fires`, `max_calls`, budgets) ([Verification](docs/verification.md));
+- a label forbidden by an active constraint that still comes out of the decision gate
+  ([Routing](docs/routing.md#the-decision-gate));
+- the text of a request, a model output or the value of a key that appears in the
+  audit, an error message, the output of `doctor` or of the CLI
+  ([Governance](docs/governance.md));
+- a tampering with a **signed** audit (`PETRI_AUDIT_KEY`) that `audit-verify` does not
+  detect;
+- a `run_id` or a configuration path that allows writing outside the intended folder
+  ([Persistence](docs/persistence.md));
+- a module imported although it is not declared in the configuration.
 
-## Ce qui n'en est pas une (limites documentées)
+## What is not (documented limits)
 
-- **Une configuration est du code** : `callable`, `class`, `output_type`, les hooks et
-  le `gliner_onnx.py` d'un export ONNX sont exécutés au chargement. Ne chargez que des
-  configurations et des exports de confiance ([Configuration](docs/configuration.md#executors)).
-- Les **checkpoints** contiennent la demande, les données et les sorties **en clair** :
-  protégez leur dossier et purgez-les ([Persistance](docs/persistence.md#rétention--purger-les-checkpoints-terminés)).
-- Un audit **non signé** est chaîné (SHA-256) mais peut être entièrement recalculé par
-  quelqu'un qui réécrit tout le fichier ([Production](docs/production.md#audit-signé)).
-- Le détecteur `pii` intégré est un filet de sécurité : il ne voit ni noms ni adresses
-  ([Routage](docs/routing.md#le-détecteur-pii-intégré)).
-- La justesse du routage et la qualité des réponses d'un modèle se **mesurent** ; elles
-  ne sont pas garanties.
+- **A configuration is code**: `callable`, `class`, `output_type`, hooks and the
+  `gliner_onnx.py` of an ONNX export are executed at load time. Only load trusted
+  configurations and exports ([Configuration](docs/configuration.md#executors)).
+- **Checkpoints** contain the request, the data and the outputs **in clear text**:
+  protect their folder and purge them
+  ([Persistence](docs/persistence.md#retention-purging-finished-checkpoints)).
+- An **unsigned** audit is chained (SHA-256) but can be entirely recomputed by someone
+  who rewrites the whole file ([Production](docs/production.md#signed-audit)).
+- The built-in `pii` detector is a safety net: it sees neither names nor addresses
+  ([Routing](docs/routing.md#the-built-in-pii-detector)); the `gliner-entities` detector
+  improves recall but does not guarantee it.
+- Routing accuracy and the quality of a model's answers are **measured**; they are not
+  guaranteed.

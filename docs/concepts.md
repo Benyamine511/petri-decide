@@ -1,74 +1,73 @@
 # Concepts
 
-## Principe
+## Principle
 
-Un workflow est un **réseau de Petri** : des places (états), des jetons (où en est le
-travail) et des transitions (ce qui peut se passer). Le réseau est le *squelette* du
-système : il fixe ce qui peut arriver, dans quel ordre, avec quelles validations. Les
-parties non déterministes (routeur, LLM, humains) n'en sont que des issues possibles.
+A workflow is a **Petri net**: places (states), tokens (where the work stands) and
+transitions (what can happen). The net is the *skeleton* of the system: it fixes what can
+happen, in which order, with which approvals. The non-deterministic parts (router, LLM,
+humans) are only possible outcomes of it.
 
-Comme le moteur et le vérificateur utilisent **la même fonction de pas**
-(`petri_decide.net.engine`), ce qui est prouvé est exactement ce qui est exécuté.
+Since the engine and the verifier use **the same step function**
+(`petri_decide.net.engine`), what is proven is exactly what is executed.
 
-## Rôles des transitions
+## Transition roles
 
-Le rôle est déduit de la configuration :
+The role is deduced from the configuration:
 
-| Rôle | Reconnu par | Qui choisit |
+| Role | Recognized by | Who chooses |
 |---|---|---|
-| `route` | référencée par un label, `fallback` ou `error` d'un point de décision | la porte de ce point |
-| `execute` | a une clé `executor` | l'exécutant : succès, issue typée ou échec |
-| `alternative` | référencée par `on_failure` ou `outcomes` | jamais seule : c'est une issue |
-| `approve` / `reject` | a `human: approve` ou `human: reject` | la politique de son `reviewer` |
-| `plain` | tout le reste | le moteur, par priorité puis ordre de déclaration |
+| `route` | referenced by a label, `fallback` or `error` of a decision point | the gate of that point |
+| `execute` | has an `executor` key | the executor: success, typed outcome or failure |
+| `alternative` | referenced by `on_failure` or `outcomes` | never on its own: it is an outcome |
+| `approve` / `reject` | has `human: approve` or `human: reject` | the policy of its `reviewer` |
+| `plain` | everything else | the engine, by priority then declaration order |
 
-Une issue (`alternative`, `reject`) a toujours le **même `pre`** que la transition dont
-elle est l'issue : elle consomme les mêmes jetons.
+An outcome (`alternative`, `reject`) always has the **same `pre`** as the transition it is
+an outcome of: it consumes the same tokens.
 
-## Règle d'un pas
+## The one-step rule
 
-1. Si la place source d'un point de décision est marquée, ce point décide (points pris
-   dans l'ordre de déclaration). Si la route choisie n'est pas franchissable (budget
-   épuisé), la décision retombe sur `fallback`.
-2. Sinon, la transition choisissable de plus haute `priority` (puis la première
-   déclarée) est tirée. Si c'est un exécutant, les autres exécutants franchissables
-   **indépendants** (aucune place d'entrée commune) sont tirés dans le même lot, en
-   parallèle. Leurs résultats sont appliqués dans l'ordre du lot : `priority`
-   décroissante, puis ordre de déclaration (le dernier appliqué fournit `task.output`).
-   Deux exécutants d'un même lot ne peuvent pas écrire la même clé `store` : `verify`
-   le signale (violation `store_conflict`), donc l'orchestrateur refuse de démarrer.
-   Quand le conflit est **certain** d'après la seule structure (entrées exclusives
-   produites d'un coup par une même transition, ou présentes dès le départ), il est
-   refusé dès le chargement (`ConfigError`), même avec `require_verified=False`.
-3. Si rien n'est franchissable, le run est terminé. Il doit alors rester exactement un
-   jeton terminal et aucun jeton hors des places de budget.
+1. If the source place of a decision point is marked, that point decides (points are
+   taken in declaration order). If the chosen route cannot fire (budget exhausted), the
+   decision falls back to `fallback`.
+2. Otherwise, the choosable transition with the highest `priority` (then the first
+   declared) fires. If it is an executor, the other fireable executors that are
+   **independent** (no common input place) fire in the same batch, in parallel. Their
+   results are applied in batch order: decreasing `priority`, then declaration order (the
+   last one applied provides `task.output`). Two executors of the same batch cannot write
+   the same `store` key: `verify` reports it (violation `store_conflict`), so the
+   orchestrator refuses to start. When the conflict is **certain** from the structure
+   alone (exclusive inputs produced at once by the same transition, or present from the
+   start), it is refused at load time (`ConfigError`), even with `require_verified=False`.
+3. If nothing can fire, the run is over. Exactly one terminal token must then remain, and
+   no token outside the budget places.
 
-## Les trois issues d'un exécutant
+## The three outcomes of an executor
 
-<!-- doc-test: fragment (variables du contexte : PLAFOND, banque_disponible) -->
+<!-- doc-test: fragment (context variables: LIMIT, bank_available) -->
 ```python
 from petri_decide import ExecutionError, Outcome, TaskView
 
 
-def payer(task: TaskView):
-    if task.data["montant"] > PLAFOND:
-        return Outcome("plafond", {"montant": task.data["montant"]})  # décision métier
-    if not banque_disponible():
-        raise ExecutionError("banque indisponible")  # échec technique
-    return {"virement": task.data["montant"]}  # succès
+def pay(task: TaskView):
+    if task.data["amount"] > LIMIT:
+        return Outcome("over_limit", {"amount": task.data["amount"]})  # business decision
+    if not bank_available():
+        raise ExecutionError("bank unavailable")  # technical failure
+    return {"transfer": task.data["amount"]}  # success
 ```
 
 ```yaml
 pay_claim:     {pre: {pay: 1}, post: {paid: 1}, executor: payment,
-                outcomes: {plafond: over_limit}, on_failure: payment_error}
+                outcomes: {over_limit: over_limit}, on_failure: payment_error}
 over_limit:    {pre: {pay: 1}, post: {manager_review: 1}}
 payment_error: {pre: {pay: 1}, post: {manager_review: 1}}
 ```
 
-## Budgets et reprises
+## Budgets and retries
 
-Les reprises ne sont jamais cachées dans un exécutant : elles passent par le réseau,
-donc par la preuve. Un budget est une paire de places dont la somme est constante :
+Retries are never hidden inside an executor: they go through the net, hence through the
+proof. A budget is a pair of places whose sum is constant:
 
 ```yaml
 budgets: [{pool: budget_llm, used: used_llm}]
@@ -76,9 +75,9 @@ relaunch: {pre: {retry: 1, budget_llm: 1}, post: {llm: 1, used_llm: 1}, priority
 give_up:  {pre: {retry: 1}, post: {review: 1}}
 ```
 
-## Fan-out et fan-in
+## Fan-out and fan-in
 
-Une transition dont le `post` marque plusieurs places ouvre des branches parallèles ; une
-transition dont le `pre` exige plusieurs places les referme. Pour chaque combinaison
-d'échecs possible, il faut une branche dégradée : sinon `verify` signale un blocage et
-donne le chemin témoin (voir `examples/claims/claims.yaml`).
+A transition whose `post` marks several places opens parallel branches; a transition
+whose `pre` requires several places closes them. For every possible combination of
+failures, a degraded branch is needed: otherwise `verify` reports a deadlock and gives the
+witness path (see `examples/claims/claims.yaml`).

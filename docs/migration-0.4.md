@@ -1,106 +1,104 @@
-# Migrer vers 0.4
+# Migrating to 0.4
 
-Trois étapes : de 0.4.1 à 0.4.2 et de 0.4.0 à 0.4.1 (correctifs), puis, si vous venez de
-0.3.0, de 0.3.0 à 0.4.0.
+Three steps: from 0.4.1 to 0.4.2 and from 0.4.0 to 0.4.1 (fixes), then, if you come from
+0.3.0, from 0.3.0 to 0.4.0. To go on to 0.5, see [Migrating to 0.5](migration-0.5.md).
 
-## De 0.4.1 à 0.4.2
+## From 0.4.1 to 0.4.2
 
-**Aucune rupture, aucune action requise.** 0.4.2 corrige l'import sous Python 3.11
-(`import petri_decide` échouait en 0.4.1 avec « mutable default … for field detectors ») ;
-sous 3.12 et 3.13 le comportement est identique. API, format YAML, valeurs par défaut,
-sorties de la CLI et événements d'audit sont inchangés : le reste de la version porte sur
-la qualité du code et la documentation. Les calibrations et checkpoints de 0.4.1 restent
-valides.
+**No breaking change, no action required.** 0.4.2 fixes the import on Python 3.11
+(`import petri_decide` failed in 0.4.1 with "mutable default … for field detectors"); on
+3.12 and 3.13 the behavior is identical. API, YAML format, default values, CLI outputs and
+audit events are unchanged: the rest of the release is about code quality and
+documentation. Calibrations and checkpoints from 0.4.1 remain valid.
 
-## De 0.4.0 à 0.4.1
+## From 0.4.0 to 0.4.1
 
-0.4.1 corrige quatre défauts trouvés par un benchmark réel. API Python conservée (seuls
-des arguments et des clés ont été ajoutés). Ce qui peut demander une action :
+0.4.1 fixes four defects found by a real benchmark. Python API kept (only arguments and
+keys were added). What may require an action:
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| La calibration (`calibrate`, `--conformal`, `--eval`, `calibrate_conformal`, `sweep_tau`, `evaluate_gate`) mesure le **routeur seul** : détecteurs et contraintes ne sont plus appliqués aux exemples étiquetés | **recalibrer** : relancez `petri-decide calibrate … --conformal` (et le balayage de `tau`) sur un point qui a des `constraints` ; les seuils changent (un fichier calibré en 0.4.0 pouvait avoir `qhat = 1`, donc tout au repli). Sans contrainte, les résultats sont identiques |
-| Mode conforme : un message dont **toutes** les routes sont interdites sort avec la raison `all_forbidden` (comme en mode `tau`), et non plus `conformal_empty` (ni `conformal_undercalibrated`) ; la transition (repli) ne change pas | si vos tableaux de bord ou requêtes d'audit comptent `conformal_empty`, ajoutez `all_forbidden` (repli imposé par une règle, et non par l'incertitude) |
-| Few-shot GLiNER explicite : les `examples` ne sont plus injectés dans le prompt du routeur `gliner` (PyTorch) sauf `router.few_shot: true` ; `gliner-onnx` les transmet aussi avec `few_shot: true` (il les ignorait en silence) | routeur `gliner` avec `examples` : les probabilités changent, **recalibrez** (ou mettez `few_shot: true` pour garder exactement le comportement 0.4.0) ; `gliner-onnx` : rien (comportement par défaut inchangé) ; un runtime ONNX sans `examples` + `few_shot: true` est refusé |
-| Nouvelle clé racine `detectors` et routeur `type: python` : un détecteur ou un routeur maison se déclare dans le YAML (la CLI l'accepte) | rien ; pour utiliser un détecteur maison avec la CLI, déclarez-le (`detectors: {nom: {class: "module:Classe", options: {...}}}`) |
+| Calibration (`calibrate`, `--conformal`, `--eval`, `calibrate_conformal`, `sweep_tau`, `evaluate_gate`) measures the **router alone**: detectors and constraints are no longer applied to the labeled examples | **recalibrate**: run `petri-decide calibrate … --conformal` again (and the `tau` sweep) on a point that has `constraints`; the thresholds change (a file calibrated with 0.4.0 could have `qhat = 1`, hence everything to the fallback). Without constraints, the results are identical |
+| Conformal mode: a message whose routes are **all** forbidden comes out with the reason `all_forbidden` (as in `tau` mode), no longer `conformal_empty` (nor `conformal_undercalibrated`); the transition (fallback) does not change | if your dashboards or audit queries count `conformal_empty`, add `all_forbidden` (a fallback imposed by a rule, not by uncertainty) |
+| Explicit GLiNER few-shot: the `examples` are no longer injected into the prompt of the `gliner` router (PyTorch) unless `router.few_shot: true`; `gliner-onnx` also passes them with `few_shot: true` (it silently ignored them) | `gliner` router with `examples`: the probabilities change, **recalibrate** (or set `few_shot: true` to keep exactly the 0.4.0 behavior); `gliner-onnx`: nothing (default behavior unchanged); an ONNX runtime without `examples` + `few_shot: true` is refused |
+| New root key `detectors` and router `type: python`: a custom detector or router is declared in the YAML (the CLI accepts it) | nothing; to use a custom detector with the CLI, declare it (`detectors: {name: {class: "module:Class", options: {...}}}`) |
 
-## De 0.3.0 à 0.4.0
+## From 0.3.0 to 0.4.0
 
-0.4.0 regroupe les corrections de 0.3.1 (jamais publiée) et la phase « facilité
-d'usage ». L'API Python publique est conservée : aucun nom n'a été retiré, les anciens
-noms de réglages restent des alias. Les changements ci-dessous peuvent toutefois
-modifier le comportement d'un projet existant ; chacun a un chemin de migration. Le
-détail figure dans le [CHANGELOG](../CHANGELOG.md).
+0.4.0 gathers the fixes of 0.3.1 (never published) and the "ease of use" phase. The
+public Python API is kept: no name was removed, the old setting names remain aliases. The
+changes below may nevertheless modify the behavior of an existing project; each one has a
+migration path. The details are in the [CHANGELOG](../CHANGELOG.md).
 
-## En bref
+## In short
 
-1. `pip install -U petri-decide` (PyYAML est désormais installé d'office).
-2. `petri-decide doctor workflow.yaml` puis `petri-decide verify workflow.yaml`.
-3. Lisez les sections qui vous concernent ci-dessous.
+1. `pip install -U petri-decide` (PyYAML is now installed automatically).
+2. `petri-decide doctor workflow.yaml` then `petri-decide verify workflow.yaml`.
+3. Read the sections below that concern you.
 
 ## Installation
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| PyYAML devient une dépendance du cœur | rien ; l'extra `[yaml]` reste accepté |
+| PyYAML becomes a core dependency | nothing; the `[yaml]` extra is still accepted |
 
 ## Configuration
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| Clé en double dans un fichier YAML/JSON → `ConfigError` (était : dernière valeur gardée) | supprimer le doublon (le message donne les lignes) |
-| `redirect` vers un label interdit par une contrainte du point → `ConfigError` | choisir un `redirect` autorisé |
-| Conflit `store` (deux exécutants d'un même lot parallèle, même clé) : `VerificationError` au démarrage ; refusé **dès le chargement** (`ConfigError`) quand il est certain | clés `store` distinctes ou `net.parallel: false` ; attraper `PetriDecideError` couvre les deux |
-| Nom de réglage **et** son alias donnés ensemble (`instructions` + `system`…) → `ConfigError` | n'en garder qu'un (de préférence le nouveau nom) |
-| Configuration `dict` contenant un objet non sérialisable → `ConfigError` | n'y mettre que des valeurs JSON/YAML |
-| Module local importé tard (dans une fonction) depuis un module de configuration | faire les imports en tête de fichier |
+| Duplicate key in a YAML/JSON file → `ConfigError` (was: last value kept) | delete the duplicate (the message gives the lines) |
+| `redirect` to a label forbidden by a constraint of the point → `ConfigError` | choose an allowed `redirect` |
+| `store` conflict (two executors of the same parallel batch, same key): `VerificationError` at startup; refused **at load time** (`ConfigError`) when it is certain | distinct `store` keys or `net.parallel: false`; catching `PetriDecideError` covers both |
+| Setting name **and** its alias given together (`instructions` + `system`…) → `ConfigError` | keep only one (preferably the new name) |
+| `dict` configuration containing a non-serializable object → `ConfigError` | only put JSON/YAML values in it |
+| Local module imported late (inside a function) from a configuration module | do the imports at the top of the file |
 
-## Exécutants LLM
+## LLM executors
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| `PydanticAIExecutor` : `timeout` = délai **total** de l'appel, **60 s par défaut** (avant : aucun) | `timeout=None` (YAML `timeout: null`) pour l'ancien comportement, ou une valeur plus grande ; délai par requête : `settings={"timeout": …}` |
-| `OpenAICompatible` : `timeout` (60 s) borne la durée **totale** (avant : par opération de socket) ; réponse limitée à 10 Mio | augmenter `timeout` pour un modèle lent ; `max_response_bytes=` si besoin ; `timeout=None` accepté |
-| Variable `api_key_env` absente ou vide → `ExecutionError` avant tout envoi (avant : requête anonyme, ou clé `"none"` pour Pydantic AI) | définir la variable ; un serveur local sans clé se déclare **sans** `api_key_env` |
-| `PydanticAIExecutor` : `api_key`/`api_key_env` avec un fournisseur non OpenAI → `ConfigError` | laisser le fournisseur lire sa propre variable |
-| Plus de réessai caché du SDK OpenAI (`max_retries=0`) ; toutes les requêtes comptées dans `calls` | gérer les réessais par le réseau (`on_failure`, reprise budgétée) |
-| Messages d'erreur HTTP réécrits (`HTTP 401 depuis … : …`), sans le corps de la réponse | adapter les scripts qui analysaient l'ancien texte |
-| Noms communs : `instructions`, `output_type`, `settings` (anciens : `system`, `output_model`, `extra_body`) | aucun (alias conservés) ; préférez les nouveaux noms |
+| `PydanticAIExecutor`: `timeout` = **total** deadline of the call, **60 s by default** (before: none) | `timeout=None` (YAML `timeout: null`) for the old behavior, or a larger value; per-request deadline: `settings={"timeout": …}` |
+| `OpenAICompatible`: `timeout` (60 s) bounds the **total** duration (before: per socket operation); response limited to 10 MiB | increase `timeout` for a slow model; `max_response_bytes=` if needed; `timeout=None` accepted |
+| `api_key_env` variable missing or empty → `ExecutionError` before anything is sent (before: anonymous request, or key `"none"` for Pydantic AI) | set the variable; a local server without a key is declared **without** `api_key_env` |
+| `PydanticAIExecutor`: `api_key`/`api_key_env` with a non-OpenAI provider → `ConfigError` | let the provider read its own variable |
+| No more hidden retry of the OpenAI SDK (`max_retries=0`); all requests counted in `calls` | handle retries through the net (`on_failure`, budgeted retry) |
+| HTTP error messages rewritten (`HTTP 401 from …: …`), without the response body | adapt the scripts that parsed the old text |
+| Common names: `instructions`, `output_type`, `settings` (old: `system`, `output_model`, `extra_body`) | none (aliases kept); prefer the new names |
 
-## Exécution et routage
+## Execution and routing
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| `task.data`, `task.output`, `task.outputs` profondément en lecture seule (`TypeError`) | copier (`copy.deepcopy`, `dict(...)`) avant de modifier ; écrire via `store` |
-| Routeur qui lève pendant un run → repli (`router_error`) ; hook qui lève → `hook_failed`, le run continue | rien ; surveillez ces raisons dans l'audit |
-| Probabilité nulle jamais routée automatiquement, même avec `tau: 0` | rien |
-| Prédiction conforme : label sous-calibré ou interdit → repli | recalibrer avec assez d'exemples (`calibrate --conformal`) |
-| `net.max_calls` appliqué aussi à l'exécution (`BudgetExceeded`) | rien pour un réseau vérifié |
-| Détecteur `pii` élargi (plus de textes signalés) | vérifier vos contraintes sur vos données |
+| `task.data`, `task.output`, `task.outputs` deeply read-only (`TypeError`) | copy (`copy.deepcopy`, `dict(...)`) before modifying; write through `store` |
+| Router that raises during a run → fallback (`router_error`); hook that raises → `hook_failed`, the run goes on | nothing; monitor these reasons in the audit |
+| Zero probability never routed automatically, even with `tau: 0` | nothing |
+| Conformal prediction: under-calibrated or forbidden label → fallback | recalibrate with enough examples (`calibrate --conformal`) |
+| `net.max_calls` also enforced at run time (`BudgetExceeded`) | nothing for a verified net |
+| Broader `pii` detector (more texts flagged) | check your constraints on your data |
 
-## Checkpoints et reprise
+## Checkpoints and resumption
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| Un modèle Pydantic n'est restauré que depuis une liste blanche (plus d'import arbitraire) | rien si la classe est la sortie d'un exécutant (`output_type` **ou annotation de retour**, nouveau en 0.4) ; sinon `Orchestrator(checkpoint_models=[Classe])` |
-| Nouveaux marqueurs `__petri__` (tuples, ensembles…) : un lecteur 0.3.0 ne relit pas un checkpoint 0.4 | ne pas revenir en arrière avec des checkpoints en cours ; les checkpoints 0.3.0 restent lisibles |
-| Un seul run actif par `run_id` (`RunLockedError`) ; fichier `<run_id>.lock` pendant le run | rien ; ne lancez pas deux fois le même `run_id` |
-| `run_id` refuse `CON`, `NUL`, `COM1`… (noms réservés par Windows) | renommer ces identifiants |
+| A Pydantic model is only restored from an allow list (no more arbitrary import) | nothing if the class is the output of an executor (`output_type` **or return annotation**, new in 0.4); otherwise `Orchestrator(checkpoint_models=[Class])` |
+| New `__petri__` markers (tuples, sets…): a 0.3.0 reader does not read a 0.4 checkpoint | do not go back with checkpoints in progress; 0.3.0 checkpoints remain readable |
+| A single active run per `run_id` (`RunLockedError`); `<run_id>.lock` file during the run | nothing; do not start the same `run_id` twice |
+| `run_id` refuses `CON`, `NUL`, `COM1`… (names reserved by Windows) | rename these identifiers |
 
 ## Audit
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| Nouveaux champs `prev_hash`, `hash` ; HMAC si `PETRI_AUDIT_KEY` (16 caractères au moins) | ajouter les colonnes à votre table SQL ; vérifier avec `audit-verify` |
-| Nouveaux événements `execution_started`, `hook_failed` ; `seq` décalés, sauts possibles après reprise | adapter les outils qui comptent les événements |
-| `JsonlAuditSink` synchronise chaque ligne (`fsync`) | `fsync=False` pour l'ancien comportement |
-| `resume` refuse une clé d'audit différente de celle du run | garder la même clé pendant la vie d'un run |
+| New fields `prev_hash`, `hash`; HMAC if `PETRI_AUDIT_KEY` (at least 16 characters) | add the columns to your SQL table; verify with `audit-verify` |
+| New events `execution_started`, `hook_failed`; shifted `seq`, gaps possible after resumption | adapt the tools that count events |
+| `JsonlAuditSink` syncs each line (`fsync`) | `fsync=False` for the old behavior |
+| `resume` refuses an audit key different from the run's | keep the same key during the life of a run |
 
-## Ligne de commande
+## Command line
 
-| Changement | Que faire |
+| Change | What to do |
 |---|---|
-| `run`/`resume` refusent l'approbation automatique **implicite** (relecteur absent de `humans`) | configurer une vraie politique, ou déclarer `humans: {default: {type: approve_all}}`, ou `--allow-approve-all` |
-| `run` : l'`id` d'une ligne `.jsonl` devient le `run_id` ; `.jsonl` inexistant → code 2 | utiliser `resume` pour un `id` déjà enregistré |
-| Sorties de `calibrate` et `audit-verify` reformulées | préférer `--json` dans les scripts |
-| `init DOSSIER` crée un projet ; `init` et `init FICHIER.yaml` inchangés | rien |
+| `run`/`resume` refuse **implicit** automatic approval (reviewer missing from `humans`) | configure a real policy, or declare `humans: {default: {type: approve_all}}`, or `--allow-approve-all` |
+| `run`: the `id` of a `.jsonl` line becomes the `run_id`; missing `.jsonl` → exit code 2 | use `resume` for an `id` already recorded |
+| Outputs of `calibrate` and `audit-verify` reworded | prefer `--json` in scripts |
+| `init FOLDER` creates a project; `init` and `init FILE.yaml` unchanged | nothing |

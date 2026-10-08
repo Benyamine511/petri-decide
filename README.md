@@ -1,30 +1,32 @@
 # petri-decide
 
-**Orchestration d'agents vérifiable.** Le contrôle est un réseau de Petri **prouvé avant
-exécution** ; le routage est décidé par un classifieur local non génératif (GLiNER2)
-derrière une porte de décision sûre ; chaque pas est audité dans une trace chaînée, sans
-texte de demande ni sortie de modèle.
+[Version française](README.fr.md)
 
-On ne peut pas prouver ce que dira un modèle. On peut prouver ce que le système fera
-**quoi qu'il dise**.
+**Verifiable agent orchestration.** Control flow is a Petri net **proven before
+execution**; routing is decided by a local, non-generative classifier (GLiNER2) behind a
+safe decision gate; every step is audited in a chained trail, without request text or
+model output.
+
+You cannot prove what a model will say. You can prove what the system will do
+**whatever it says**.
 
 ## Installation
 
 ```bash
-pip install petri-decide                 # cœur (seule dépendance : PyYAML), Python ≥ 3.11
-pip install -e .                         # ou depuis une copie des sources
+pip install petri-decide                 # core (single dependency: PyYAML), Python ≥ 3.11
+pip install -e .                         # or from a copy of the sources
 ```
 
-Extras : `[gliner]` (GLiNER2 local, PyTorch), `[onnx]` (GLiNER2 exporté ONNX, sans
-PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]` ; `[all]` les réunit, sauf les deux
-routeurs GLiNER (lourds) : ajoutez `[gliner]` ou `[onnx]` explicitement.
+Extras: `[gliner]` (local GLiNER2, PyTorch), `[onnx]` (GLiNER2 exported to ONNX, without
+PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]`; `[all]` combines them, except the two
+GLiNER routers (heavy): add `[gliner]` or `[onnx]` explicitly.
 
-## Hello world (sans clé ni modèle)
+## Hello world (no key, no model)
 
 ```python
 from petri_decide import example_config, load
 
-workflow = load(example_config())  # workflow de référence fourni, prouvé au chargement
+workflow = load(example_config())  # bundled reference workflow, proven at load time
 result = workflow.run("Compare les offres A et B et recommande la meilleure.")
 print(result.final_state, " > ".join(result.path))
 ```
@@ -33,35 +35,38 @@ print(result.final_state, " > ".join(result.path))
 deployed route_llm > run_llm > approve
 ```
 
-## Démarrage rapide
+The reference workflow's example data is French (routing measured on French requests);
+the library itself (messages, errors, CLI) is in English.
+
+## Quick start
 
 ```bash
-petri-decide init mon-projet                       # projet de départ commenté
-petri-decide doctor mon-projet/workflow.yaml       # diagnostic : extras, clés, preuve
-petri-decide verify mon-projet/workflow.yaml       # preuve formelle + exemples de contrôle
-petri-decide try mon-projet/workflow.yaml "Compare A et B"
-petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl --out resultats.jsonl
+petri-decide init my-project                       # commented starter project
+petri-decide doctor my-project/workflow.yaml       # diagnosis: extras, keys, proof
+petri-decide verify my-project/workflow.yaml       # formal proof + control examples
+petri-decide try my-project/workflow.yaml "Compare A et B"
+petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl
 ```
 
-Avec un vrai LLM compatible OpenAI (Scaleway, OpenAI, Mistral ou Ollama : seuls
-`base_url`, `model` et `api_key_env` changent) :
+With a real OpenAI-compatible LLM (Scaleway, OpenAI, Mistral or Ollama: only
+`base_url`, `model` and `api_key_env` change):
 
 ```bash
-petri-decide init mon-projet --template openai --provider scaleway
-export SCW_SECRET_KEY=...                          # jamais dans un fichier commité
-petri-decide doctor mon-projet/workflow.yaml
+petri-decide init my-project --template openai --provider scaleway
+export SCW_SECRET_KEY=...                          # never in a committed file
+petri-decide doctor my-project/workflow.yaml
 ```
 
-En Python, `load` accepte un chemin, un `dict` ou un `WorkflowConfig`, et les mêmes
-options qu'`Orchestrator` :
+In Python, `load` accepts a path, a `dict` or a `WorkflowConfig`, and the same options
+as `Orchestrator`:
 
 ```python
 import petri_decide
 from petri_decide import FileCheckpointStore, JsonlAuditSink
 
 workflow = petri_decide.load(
-    "mon-projet/workflow.yaml",
-    executors={"agent": lambda task: f"traité : {task.text}"},  # une fonction suffit
+    "my-project/workflow.yaml",
+    executors={"agent": lambda task: f"processed: {task.text}"},  # a function is enough
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
     retention="30d",
@@ -70,58 +75,57 @@ result = workflow.run("Compare les offres A et B et recommande la meilleure.")
 result.final_state, result.path, result.output, result.calls
 ```
 
-## Ce qui est garanti
+## What is guaranteed
 
-`verify` explore **tous** les runs possibles (chaque label, repli et erreur du routeur,
-chaque issue des exécutants et des revues) et prouve : pas de blocage, terminaison,
-budgets conservés, bornes sur le nombre de pas et d'**appels de modèle comptés**
-(`net.max_calls` est aussi appliqué à l'exécution). L'orchestrateur refuse de démarrer
-sinon.
+`verify` explores **all** possible runs (each label, fallback and router error, each
+outcome of the executors and reviews) and proves: no deadlock, termination, budgets
+conserved, bounds on the number of steps and of **counted model calls** (`net.max_calls`
+is also enforced at run time). The orchestrator refuses to start otherwise.
 
-Ces preuves portent sur le réseau. Un run peut encore **s'arrêter par une exception** :
-entrée malformée sans transition `error` (`MalformedInput`) ou échec d'un exécutant sans
-`on_failure` (`RunError`), deux cas que `verify` signale ; audit ou checkpoints en échec
-(*fail-closed* : pas de traitement sans trace) ; run déjà en cours (`RunLockedError`).
-Un appel de modèle fait par du code maison sans `task.charge()` / `task.record()` n'est
-pas compté.
+These proofs are about the net. A run can still **stop with an exception**: malformed
+input without an `error` transition (`MalformedInput`) or an executor failure without
+`on_failure` (`RunError`), two cases that `verify` reports; failing audit or checkpoints
+(*fail-closed*: no processing without a trace); a run already in progress
+(`RunLockedError`). A model call made by custom code without `task.charge()` /
+`task.record()` is not counted.
 
-À l'exécution : routage local sans LLM ; routes interdites quand un détecteur se
-déclenche (`pii` repère e-mails, téléphones, IBAN, NIR et cartes par expressions
-régulières et sommes de contrôle, pas les noms ni les adresses) ; reprise après crash
-(pas interrompu rejoué : *au moins une fois*) ; un seul run actif par `run_id` ; audit
-sans texte ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC
-avec `PETRI_AUDIT_KEY`).
+At run time: local routing without an LLM; routes forbidden when a detector fires
+(`pii` spots e-mail addresses, phone numbers, IBANs, French social security numbers and
+cards with regular expressions and checksums, not names or addresses); resumption after
+a crash (an interrupted step is replayed: *at least once*); a single active run per
+`run_id`; an audit without text or model output, chained and verifiable
+(`petri-decide audit-verify`, HMAC with `PETRI_AUDIT_KEY`).
 
-**Hors garantie :** la qualité des réponses et la justesse du routage, qui se
-*mesurent* (`calibrate`, prédiction conforme). Détails et limites :
-[Vérification](docs/verification.md), [Production](docs/production.md).
+**Not guaranteed:** the quality of the answers and the accuracy of the routing, which are
+*measured* (`calibrate`, conformal prediction). Details and limits:
+[Verification](docs/verification.md), [Production](docs/production.md).
 
 ## Documentation
 
-| Guide | Contenu |
+| Guide | Contents |
 |---|---|
-| [Premiers pas](docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
-| [Production](docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
-| [Migration 0.4](docs/migration-0.4.md) | changements de comportement et comment s'adapter |
-| [FAQ et dépannage](docs/faq.md) | messages d'erreur courants et solutions |
-| [Concepts](docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
-| [Configuration](docs/configuration.md) | référence complète des clés |
-| [Routage](docs/routing.md) · [Calibration](docs/calibration.md) | porte de décision, contraintes, `tau`, GLiNER, conforme |
-| [Exécutants](docs/executors.md) | fonctions, LLM compatibles OpenAI, Pydantic AI, erreurs HTTP |
-| [Vérification](docs/verification.md) | ce qui est prouvé, et ce qui ne l'est pas |
-| [Gouvernance](docs/governance.md) | audit, provenance, revues humaines |
-| [Persistance](docs/persistence.md) | checkpoints, reprise, rétention, Windows |
-| [Ligne de commande](docs/cli.md) | toutes les commandes et options |
-| [Référence de l'API](docs/api.md) | chaque objet public : signature et rôle (générée depuis le code) |
+| [Getting started](docs/getting-started.md) | from hello world to a project with an LLM, step by step |
+| [Production](docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
+| [Migration 0.5](docs/migration-0.5.md) · [Migration 0.4](docs/migration-0.4.md) | behavior changes and how to adapt |
+| [FAQ and troubleshooting](docs/faq.md) | common error messages and fixes |
+| [Concepts](docs/concepts.md) | architecture, transition roles, the one-step rule |
+| [Configuration](docs/configuration.md) | complete key reference |
+| [Routing](docs/routing.md) · [Calibration](docs/calibration.md) | decision gate, constraints, `tau`, GLiNER, conformal |
+| [Executors](docs/executors.md) | functions, OpenAI-compatible LLMs, Pydantic AI, HTTP errors |
+| [Verification](docs/verification.md) | what is proven, and what is not |
+| [Governance](docs/governance.md) | audit, provenance, human reviews |
+| [Persistence](docs/persistence.md) | checkpoints, resumption, retention, Windows |
+| [Command line](docs/cli.md) | every command and option |
+| [API reference](docs/api.md) | every public object: signature and role (generated from the code) |
 
-Exemples : [`examples/`](examples/) (hello world, LLM réel, démarrage rapide, sinistres
-avec fan-out parallèle). Historique : [CHANGELOG](CHANGELOG.md).
+Examples: [`examples/`](examples/) (hello world, real LLM, quick start, insurance claims
+with a parallel fan-out). History: [CHANGELOG](CHANGELOG.md).
 
-## Contribuer
+## Contributing
 
-Installation de développement, contrôles et conventions : [CONTRIBUTING](CONTRIBUTING.md).
-Failles de sécurité : [SECURITY](SECURITY.md). Code de conduite : [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md).
+Development setup, checks and conventions: [CONTRIBUTING](CONTRIBUTING.md). Security
+flaws: [SECURITY](SECURITY.md). Code of conduct: [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md).
 
-## Licence
+## License
 
-Apache-2.0. GLiNER2.5-Decide est un modèle de Fastino distribué sous Apache-2.0.
+Apache-2.0. GLiNER2.5-Decide is a model by Fastino distributed under Apache-2.0.

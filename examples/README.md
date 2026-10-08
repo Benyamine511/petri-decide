@@ -1,17 +1,20 @@
-# Exemples
+# Examples
 
-| Exemple | Montre |
+| Example | Shows |
 |---|---|
-| `hello.py` | hello world en 7 lignes, sans clé ni modèle (`load` + `example_config`) |
-| `llm/` | vrai LLM compatible OpenAI (Scaleway par défaut ; OpenAI, Mistral, Ollama) |
-| `quickstart.py` + `workflow.yaml` | workflow de référence, exécutants Python, reprise budgétée, audit |
-| `claims/` | fan-out parallèle, fan-in avec branches dégradées, second point de décision, issue métier typée, un relecteur par niveau |
-| `labeled.jsonl`, `labeled_eval.jsonl` | calibration (`tau` et conforme) |
-| `requests.jsonl` | entrée de `petri-decide run` |
+| `hello.py` | hello world in 7 lines, no key, no model (`load` + `example_config`) |
+| `llm/` | real OpenAI-compatible LLM (Scaleway by default; OpenAI, Mistral, Ollama) |
+| `quickstart.py` + `workflow.yaml` | reference workflow, Python executors, budgeted retry, audit |
+| `claims/` | parallel fan-out, fan-in with degraded branches, second decision point, typed business outcome, one reviewer per level |
+| `labeled.jsonl`, `labeled_eval.jsonl` | calibration (`tau` and conformal) |
+| `requests.jsonl` | input of `petri-decide run` |
+
+The example requests and the routing data (labels, descriptions, keywords) are French:
+the routing measurements of the documentation were made on French requests.
 
 ```bash
 python examples/hello.py
-python examples/llm/run_llm.py        # demande SCW_SECRET_KEY (1 requête)
+python examples/llm/run_llm.py        # requires SCW_SECRET_KEY (1 request)
 python examples/quickstart.py
 python examples/claims/run_claims.py
 petri-decide verify examples/claims/claims.yaml

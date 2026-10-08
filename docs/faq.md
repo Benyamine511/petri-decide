@@ -1,115 +1,115 @@
-# FAQ et dépannage
+# FAQ and troubleshooting
 
-Premier réflexe : `petri-decide doctor workflow.yaml` (aucune requête envoyée). Il
-signale extras manquants, variables de clés absentes, workflow invalide ou non prouvé,
-modèle GLiNER introuvable, clé d'audit trop courte.
+First reflex: `petri-decide doctor workflow.yaml` (no request sent). It reports missing
+extras, missing key variables, an invalid or unproven workflow, a GLiNER model not found,
+an audit key that is too short.
 
-## Installation et configuration
+## Installation and configuration
 
-**`les fichiers YAML nécessitent PyYAML`**
-PyYAML fait partie des dépendances depuis 0.4 ; l'environnement a été installé sans les
-dépendances (`pip install --no-deps`) : `pip install pyyaml`.
+**`YAML files require PyYAML …`**
+PyYAML has been a dependency since 0.4; the environment was installed without the
+dependencies (`pip install --no-deps`): `pip install pyyaml`.
 
-**`routeur gliner : module 'gliner2' introuvable ; installez l'extra …`**
-`pip install "petri-decide[gliner]"` (PyTorch, lourd) ou, sans PyTorch, un export ONNX
-avec `pip install "petri-decide[onnx]"` et `router: {type: gliner-onnx, export_dir: …}`.
+**`router gliner: module 'gliner2' not found; install the extra …`**
+`pip install "petri-decide[gliner]"` (PyTorch, heavy) or, without PyTorch, an ONNX export
+with `pip install "petri-decide[onnx]"` and `router: {type: gliner-onnx, export_dir: …}`.
 
-**`export GLiNER ONNX incomplet dans … : model.onnx introuvable(s)`**
-`export_dir` est relatif au fichier de configuration ; vérifiez-le, ainsi que
-`model_file` (par exemple `model_int8.onnx`).
+**`incomplete GLiNER ONNX export in …: model.onnx not found`**
+`export_dir` is relative to the configuration file; check it, as well as `model_file`
+(for example `model_int8.onnx`).
 
-**`routing.tri.detectors : détecteur(s) inconnu(s) ['pii_gliner']`**
-Le seul détecteur intégré est `pii`. Un détecteur maison passé en Python
-(`Orchestrator(detectors=…)`) n'existe pas pour la CLI : déclarez-le dans la clé racine
-`detectors` (`pii_gliner: {class: "mon_module:MonDetecteur", options: {…}}`), voir
-[Détecteurs maison](routing.md#détecteurs-maison).
+**`routing.tri.detectors: unknown detector(s) ['pii_gliner']`**
+The built-in detectors are `pii` and the `gliner-entities` type. A custom detector passed
+in Python (`Orchestrator(detectors=…)`) does not exist for the CLI: declare it in the
+root key `detectors` (`pii_gliner: {class: "my_module:MyDetector", options: {…}}`), see
+[Custom detectors](routing.md#custom-detectors).
 
-**`clé en double 'finish' (ligne 7, colonne 5 ; première occurrence ligne 6)`**
-Deux entrées portent le même nom dans un même bloc : renommez ou supprimez l'une.
+**`duplicate key 'finish' (line 7, column 5; first occurrence line 6)`**
+Two entries have the same name in the same block: rename or delete one of them.
 
-**`… désignent le même réglage : n'en donnez qu'un`**
-Un réglage et son ancien alias sont donnés ensemble (`instructions` et `system`,
-`output_type` et `output_model`, `settings` et `extra_body`) : gardez le nouveau nom.
+**`… designate the same setting: give only one`**
+A setting and its old alias are given together (`instructions` and `system`,
+`output_type` and `output_model`, `settings` and `extra_body`): keep the new name.
 
-**`Vérification : ÉCHEC` au démarrage (`VerificationError`)**
-Le réseau peut se bloquer, boucler ou dépasser un budget. `petri-decide verify
-workflow.yaml` affiche chaque violation avec son **chemin témoin** (la suite de
-transitions qui y mène). Voir [Vérification](verification.md).
+**`Verification: FAILED` at startup (`VerificationError`)**
+The net can deadlock, loop or exceed a budget. `petri-decide verify workflow.yaml` shows
+each violation with its **witness path** (the sequence of transitions that leads to it).
+See [Verification](verification.md).
 
-**`store_conflict : A et B écrivent la même clé store …`**
-Deux exécutants exécutés dans le même lot parallèle écriraient la même clé : utilisez
-des clés `store` distinctes ou `net.parallel: false`.
+**`store_conflict: A and B write the same store key …`**
+Two executors run in the same parallel batch would write the same key: use distinct
+`store` keys or `net.parallel: false`.
 
-## Exécutants et LLM
+## Executors and LLMs
 
-**`variable d'environnement SCW_SECRET_KEY absente ou vide … (aucune requête envoyée)`**
-Définissez la variable dans l'environnement du processus (`export`, `$env:` sous
-PowerShell, gestionnaire de secrets). Un fichier `.env` n'est pas lu automatiquement :
-chargez-le (`set -a; . ./.env; set +a`). Un serveur local sans clé (Ollama) se déclare
-sans `api_key_env`.
+**`environment variable SCW_SECRET_KEY absent or empty … (no request sent)`**
+Set the variable in the environment of the process (`export`, `$env:` in PowerShell,
+secret manager). A `.env` file is not read automatically: load it
+(`set -a; . ./.env; set +a`). A local server without a key (Ollama) is declared without
+`api_key_env`.
 
-**`HTTP 401 … clé d'API refusée` / `HTTP 403 … clé invalide … ou sans droits`**
-Clé fausse, expirée ou d'un autre fournisseur (Scaleway répond 403 à une clé
-invalide). Vérifiez aussi que `base_url` correspond au fournisseur de la clé.
+**`HTTP 401 … API key refused` / `HTTP 403 … access denied … invalid key … or no rights`**
+Wrong key, expired, or from another provider (Scaleway answers 403 to an invalid key).
+Also check that `base_url` matches the provider of the key.
 
-**`HTTP 404 … modèle … ou adresse introuvable`**
-Nom de modèle inexact ou `base_url` sans `/v1`.
+**`HTTP 404 … model … or address not found`**
+Inexact model name or `base_url` without `/v1`.
 
-**`HTTP 429 …`** : quota ou débit dépassé ; réduisez `--concurrency`, espacez les runs,
-ou augmentez le quota. **`HTTP 5xx …`** : incident chez le fournisseur ; le réseau
-traite l'échec (`on_failure`, reprise budgétée).
+**`HTTP 429 …`**: quota or rate exceeded; reduce `--concurrency`, space out the runs, or
+increase the quota. **`HTTP 5xx …`**: incident at the provider; the net handles the
+failure (`on_failure`, budgeted retry).
 
-**`délai total dépassé (60 s) en attendant …`**
-Le modèle a mis plus que `timeout` (délai total de l'appel). Augmentez `timeout` dans
-l'exécutant, ou `timeout: null` pour aucun délai (déconseillé en production).
+**`total deadline exceeded (60 s) waiting for …`**
+The model took longer than `timeout` (total deadline of the call). Increase `timeout` in
+the executor, or `timeout: null` for no deadline (not recommended in production).
 
-**`limite de requêtes atteinte` / `BudgetExceeded`**
-L'exécutant a dépassé son `max_calls` (ou le budget `net.max_calls` du run). Augmentez
-la borne dans le workflow : `verify` reprouve alors la borne globale.
+**`request limit reached` / `BudgetExceeded`**
+The executor exceeded its `max_calls` (or the run's `net.max_calls` budget). Increase the
+bound in the workflow: `verify` then proves the global bound again.
 
-**`TypeError … lecture seule … store`** dans un exécutant
-`task.data` et les sorties sont en lecture seule : copiez avant de modifier
-(`dict(task.data)`), ou écrivez un résultat partagé via `store`.
+**`TypeError … read-only …`** in an executor
+`task.data` and the outputs are read-only: copy before modifying (`dict(task.data)`), or
+write a shared result through `store`.
 
-## Exécution, reprise, audit
+## Execution, resumption, audit
 
-**Toutes mes demandes partent en revue humaine**
-La confiance du routeur reste sous `tau`. Avec GLiNER, la probabilité du meilleur label
-dépasse rarement 0.6 : `petri-decide calibrate workflow.yaml labeled.jsonl
---target-accuracy 0.9` recommande un seuil. Voir [Calibration](calibration.md).
+**All my requests go to human review**
+The router's confidence stays below `tau`. With GLiNER, the probability of the best label
+rarely exceeds 0.6: `petri-decide calibrate workflow.yaml labeled.jsonl
+--target-accuracy 0.9` recommends a threshold. See [Calibration](calibration.md).
 
-**`relecteur(s) default sans politique dans humans : les revues seraient approuvées
-automatiquement`** (code 2)
-`petri-decide run` refuse d'approuver en silence. Configurez `humans.default`
-(`interactive`, `reject_if_matches`…), ou pour un essai `--allow-approve-all`.
+**`reviewer(s) default without a policy in humans: the reviews would be approved
+automatically …`** (exit code 2)
+`petri-decide run` refuses to approve silently. Configure `humans.default`
+(`interactive`, `reject_if_matches`…), or for a trial `--allow-approve-all`.
 
-**`run 'r1' déjà en cours d'exécution (processus 4242 sur l'hôte …)`**
-Un autre processus exécute ce `run_id`. Attendez sa fin ; s'il a été tué, le verrou a
-été rendu par le système : relancez avec `resume`.
+**`run 'r1' already running (process 4242 on host …)`**
+Another process is running this `run_id`. Wait for it to finish; if it was killed, the
+lock was released by the system: start again with `resume`.
 
-**`la configuration a changé depuis ce checkpoint (force=True pour passer outre)`**
-Le workflow (ou sa calibration) a été modifié depuis le début du run. Reprenez avec
-l'ancienne configuration, ou `resume(run_id, force=True)` / `petri-decide resume … --force`
-si le changement est sans effet sur ce run.
+**`the configuration changed since this checkpoint (force=True to override)`**
+The workflow (or its calibration) was modified since the start of the run. Resume with
+the old configuration, or `resume(run_id, force=True)` / `petri-decide resume … --force`
+if the change has no effect on this run.
 
-**`… passez-la à Orchestrator(checkpoint_models=[...])`** à la reprise
-Le checkpoint contient un modèle Pydantic qu'aucun exécutant ne déclare (ni
-`output_type`, ni annotation de retour) : ajoutez la classe à `checkpoint_models`.
+**`… pass it to Orchestrator(checkpoint_models=[...])`** on resumption
+The checkpoint contains a Pydantic model that no executor declares (neither
+`output_type` nor a return annotation): add the class to `checkpoint_models`.
 
-**`clé d'audit trop courte (PETRI_AUDIT_KEY)`**
-Au moins 16 caractères aléatoires :
+**`audit key too short (PETRI_AUDIT_KEY)`**
+At least 16 random characters:
 `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
-**`audit-verify` : `NON AUTHENTIFIÉ (clé absente)`**
-Le fichier est signé : définissez `PETRI_AUDIT_KEY` (ou `--key-env AUTRE_VARIABLE`).
+**`audit-verify`: `NOT AUTHENTICATED (key missing)`**
+The file is signed: set `PETRI_AUDIT_KEY` (or `--key-env OTHER_VARIABLE`).
 
 ## Windows
 
-**Caractères `\u2713` dans une sortie redirigée**
-La console redirigée n'est pas en UTF-8 : petri-decide échappe les caractères non
-représentables au lieu de planter. Pour des symboles lisibles : `set PYTHONUTF8=1`
-(ou `$env:PYTHONUTF8 = "1"`).
+**`\u2713` characters in a redirected output**
+The redirected console is not in UTF-8: petri-decide escapes the characters it cannot
+represent instead of crashing. For readable symbols: `set PYTHONUTF8=1` (or
+`$env:PYTHONUTF8 = "1"`).
 
-**Fichiers `.lock` dans le dossier de checkpoints**
-Présents pendant un run ; supprimés à la fin (y compris sous Windows depuis 0.4). Un
-`.lock` laissé par un processus tué ne bloque pas la reprise.
+**`.lock` files in the checkpoint folder**
+Present during a run; deleted at the end (including on Windows since 0.4). A `.lock`
+left by a killed process does not block the resumption.

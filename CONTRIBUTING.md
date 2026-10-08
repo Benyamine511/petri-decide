@@ -1,74 +1,75 @@
-# Contribuer à petri-decide
+# Contributing to petri-decide
 
-Merci de votre intérêt ! Ce guide décrit comment préparer une contribution qui passe
-l'intégration continue du premier coup. Toute participation suit le
-[code de conduite](CODE_OF_CONDUCT.md) ; une faille de sécurité se signale en privé
-(voir [SECURITY.md](SECURITY.md)), jamais dans un ticket public.
+Thank you for your interest! This guide describes how to prepare a contribution that
+passes continuous integration the first time. All participation follows the
+[code of conduct](CODE_OF_CONDUCT.md); a security flaw is reported privately (see
+[SECURITY.md](SECURITY.md)), never in a public issue.
 
-## Installer l'environnement
+## Setting up the environment
 
-Python 3.11 ou plus récent.
-
-```bash
-git clone <URL du dépôt> petri-decide && cd petri-decide
-python -m venv .venv && . .venv/bin/activate       # Windows : .venv\Scripts\activate
-pip install -e ".[dev]"                             # ajoutez [onnx] pour les tests ONNX
-```
-
-## Les contrôles (ceux de la CI)
+Python 3.11 or newer.
 
 ```bash
-ruff check .                # règles dans pyproject.toml (dont docstrings Google)
-ruff format --check .       # y compris les blocs Python des pages Markdown
-mypy                        # mode strict
-pytest                      # PETRI_REAL_LLM=1 pour le test réel (clé requise)
+git clone https://github.com/Benyamine511/petri-decide.git && cd petri-decide
+python -m venv .venv && . .venv/bin/activate       # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"                             # add [onnx] for the ONNX tests
 ```
 
-La suite comprend les exemples des docstrings (`tests/test_docstring_examples.py`) et les
-extraits de la documentation (`tests/test_doc_snippets.py`, voir plus bas). Avec
-`pytest-xdist`, `pytest -n auto` la parallélise.
+## The checks (those of the CI)
 
-## Règles du projet
+```bash
+ruff check .                # rules in pyproject.toml (including Google docstrings)
+ruff format --check .       # including the Python blocks of the Markdown pages
+mypy                        # strict mode
+pytest                      # PETRI_REAL_LLM=1 for the real test (key required)
+```
 
-- **Une garantie documentée est un contrat.** Une modification qui change un
-  comportement observable (sortie de la CLI, événement d'audit, format YAML, valeur par
-  défaut, signature publique) s'accompagne d'un test, d'une entrée du
-  [CHANGELOG](CHANGELOG.md) et, si un utilisateur doit agir, d'une note de migration
-  (`docs/migration-*.md`).
-- **Chaque correction a son test**, qui échoue sans la correction.
-- **Des commits courts, un sujet par commit**, chacun avec la CI au vert.
-- **Pas de secret** dans le code, les tests, les exemples ou les journaux : les clés
-  sont lues dans des variables d'environnement (`api_key_env`), jamais affichées.
-- Le cœur ne dépend que de PyYAML : toute autre dépendance va dans un extra
-  (`pyproject.toml`) et s'importe à la demande, avec une `ConfigError` qui nomme l'extra
-  à installer.
+The suite includes the docstring examples (`tests/test_docstring_examples.py`) and the
+documentation snippets (`tests/test_doc_snippets.py`, see below). With `pytest-xdist`,
+`pytest -n auto` runs it in parallel.
 
-## Style du code et des docstrings
+## Project rules
 
-- Identifiants en anglais ; docstrings, messages d'erreur et documentation en
-  **français** (langue actuelle de tout le projet).
-- Docstrings au format **Google** : une phrase de résumé terminée par un point, puis
-  `Args:`, `Returns:`, `Raises:` au besoin, et un `Example:` exécutable (doctest) pour
-  les points d'entrée. Tout objet public (`__all__`) est documenté, avec tous ses
-  paramètres.
-- Types complets (`mypy --strict`) ; `from __future__ import annotations` en tête de
-  chaque module qui définit du code (les `__init__.py` qui ne font que réexporter en sont
-  dispensés).
-- Une exception large (`except Exception`) n'est permise qu'avec sa justification :
-  `# noqa: BLE001 (raison)`.
+- **A documented guarantee is a contract.** A change to an observable behavior (CLI
+  output, audit event, YAML format, default value, public signature) comes with a test,
+  a [CHANGELOG](CHANGELOG.md) entry and, if a user has to act, a migration note
+  (`docs/migration-*.md`) with the configuration line that restores the old behavior.
+- **Every fix has its test**, which fails without the fix.
+- **Short commits, one topic per commit**, each with a green CI.
+- **No secret** in code, tests, examples or logs: keys are read from environment
+  variables (`api_key_env`), never displayed.
+- The core depends only on PyYAML: any other dependency goes into an extra
+  (`pyproject.toml`) and is imported on demand, with a `ConfigError` that names the extra
+  to install.
+- Machine-readable identifiers are stable: decision reasons (`all_forbidden`...), audit
+  event names and fields, YAML keys and CLI option names do not change without a
+  migration note.
+
+## Code and docstring style
+
+- Everything in **English**: identifiers, docstrings, comments, error messages, CLI
+  output and documentation (a French translation of the README is kept in
+  [README.fr.md](README.fr.md)).
+- **Google**-style docstrings: a summary sentence ending with a period, then `Args:`,
+  `Returns:`, `Raises:` as needed, and an executable `Example:` (doctest) for entry
+  points. Every public object (`__all__`) is documented, with all its parameters.
+- Complete types (`mypy --strict`); `from __future__ import annotations` at the top of
+  every module that defines code (`__init__.py` files that only re-export are exempt).
+- A broad exception (`except Exception`) is allowed only with its justification:
+  `# noqa: BLE001 (reason)`.
 
 ## Documentation
 
-- Les pages sont dans `docs/` ; la référence de l'API (`docs/api.md`) est **générée** :
-  après avoir modifié une signature, une docstring ou `__all__`, lancez
-  `python scripts/gen_api_doc.py` (un test vérifie qu'elle est à jour).
-- Les extraits sont testés : un bloc `python` doit s'exécuter tel quel dans un projet
-  créé par `petri-decide init mon-projet` ; s'il dépend de variables du contexte
-  (`cfg`, une politique maison…), précédez-le de
-  `<!-- doc-test: fragment (variables du contexte : cfg) -->` : il sera alors compilé et
-  ses imports vérifiés. Les sessions `console` (`$ petri-decide …`) sont rejouées et leur
-  sortie comparée ; terminez une ligne par `...` pour ne comparer que son début.
-- Toute nouvelle clé de configuration figure dans `docs/configuration.md`, toute
-  nouvelle option de la CLI dans le tableau de `docs/cli.md` (deux tests le vérifient).
-- Un chiffre cité dans la documentation (exactitude, latence…) vient d'une mesure
-  reproductible : indiquez le jeu de données et les conditions.
+- Pages live in `docs/`; the API reference (`docs/api.md`) is **generated**: after
+  changing a signature, a docstring or `__all__`, run `python scripts/gen_api_doc.py` (a
+  test checks that it is up to date).
+- Snippets are tested: a `python` block must run as is in a project created by
+  `petri-decide init my-project`; if it depends on context variables (`cfg`, a custom
+  policy...), precede it with `<!-- doc-test: fragment (context variables: cfg) -->`:
+  it is then compiled and its imports checked. `console` sessions (`$ petri-decide ...`)
+  are replayed and their output compared; end a line with `...` to compare only its
+  beginning.
+- Every new configuration key appears in `docs/configuration.md`, every new CLI option
+  in the table of `docs/cli.md` (two tests check it).
+- A figure quoted in the documentation (accuracy, latency...) comes from a reproducible
+  measurement: state the dataset and the conditions.

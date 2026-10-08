@@ -1,6 +1,7 @@
-# Gestion de sinistres : fan-out parallèle, fan-in avec branches dégradées,
-# deuxième point de décision sur la synthèse, issue métier typée (plafond),
-# et un relecteur par niveau de revue (expert, manager).
+# Insurance claims: parallel fan-out, fan-in with degraded branches,
+# second decision point on the summary, typed business outcome (plafond = over the limit),
+# and one reviewer per review level (expert, manager).
+# The claim texts, labels and keywords are French data.
 name: sinistres
 net:
   places: [request, fraud_in, coverage_in, fraud_done, coverage_done, fraud_failed,
@@ -8,14 +9,14 @@ net:
   initial: {request: 1}
   terminal: [paid, closed]
   max_fires: 20
-  max_calls: 1                   # seule la synthèse appelle un modèle, une fois au plus
+  max_calls: 1                   # only the summary calls a model, at most once
   transitions:
     route_express:   {pre: {request: 1}, post: {pay: 1}}
     route_complet:   {pre: {request: 1}, post: {fraud_in: 1, coverage_in: 1}}   # fan-out
     route_atypique:  {pre: {request: 1}, post: {expert_review: 1}}
     route_error:     {pre: {request: 1}, post: {closed: 1}}
 
-    # Analyses indépendantes : exécutées en parallèle dans le même lot.
+    # Independent analyses: run in parallel in the same batch.
     analyze_fraud:   {pre: {fraud_in: 1}, post: {fraud_done: 1}, executor: fraud_score,
                       max_calls: 0, store: fraude, on_failure: fraud_error}
     fraud_error:     {pre: {fraud_in: 1}, post: {fraud_failed: 1}}
@@ -23,8 +24,8 @@ net:
                       max_calls: 0, store: couverture, on_failure: coverage_error}
     coverage_error:  {pre: {coverage_in: 1}, post: {coverage_failed: 1}}
 
-    # Fan-in nominal, puis une branche dégradée par combinaison d'échecs
-    # (sans elles, verify signale un blocage avec le chemin témoin).
+    # Nominal fan-in, then one degraded branch per combination of failures
+    # (without them, verify reports a deadlock with the witness path).
     synthesize:        {pre: {fraud_done: 1, coverage_done: 1}, post: {decision: 1},
                         executor: synthesis, max_calls: 1, store: synthese,
                         on_failure: synthesis_error}
@@ -33,17 +34,17 @@ net:
     degraded_coverage: {pre: {fraud_done: 1, coverage_failed: 1}, post: {expert_review: 1}}
     degraded_both:     {pre: {fraud_failed: 1, coverage_failed: 1}, post: {expert_review: 1}}
 
-    # Routes du second point de décision.
+    # Routes of the second decision point.
     route_pay:         {pre: {decision: 1}, post: {pay: 1}}
     route_investigate: {pre: {decision: 1}, post: {expert_review: 1}}
 
-    # Paiement : « plafond » est une décision métier, pas un échec technique.
+    # Payment: "plafond" (over the limit) is a business decision, not a technical failure.
     pay_claim:     {pre: {pay: 1}, post: {paid: 1}, executor: payment, max_calls: 0,
                     outcomes: {plafond: over_limit}, on_failure: payment_error}
     over_limit:    {pre: {pay: 1}, post: {manager_review: 1}}
     payment_error: {pre: {pay: 1}, post: {manager_review: 1}}
 
-    # Revues humaines : un relecteur par niveau.
+    # Human reviews: one reviewer per level.
     expert_ok:  {pre: {expert_review: 1}, post: {pay: 1}, human: approve, reviewer: expert}
     expert_ko:  {pre: {expert_review: 1}, post: {closed: 1}, human: reject, reviewer: expert}
     manager_ok: {pre: {manager_review: 1}, post: {paid: 1}, human: approve, reviewer: manager}
@@ -68,7 +69,7 @@ routing:
       - {text: "Incendie dans la cuisine.", expect: complet}
   - name: decision
     source: decision
-    field: synthese              # le routeur lit task.data["synthese"], pas la demande
+    field: synthese              # the router reads task.data["synthese"], not the request
     fallback: route_investigate
     tau: 0.6
     detectors: []

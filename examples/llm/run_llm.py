@@ -1,12 +1,12 @@
-"""Exemple avec un vrai LLM compatible OpenAI (Scaleway par défaut).
+"""Example with a real OpenAI-compatible LLM (Scaleway by default).
 
-    export SCW_SECRET_KEY=...        # PowerShell : $env:SCW_SECRET_KEY = "..."
+    export SCW_SECRET_KEY=...        # PowerShell: $env:SCW_SECRET_KEY = "..."
     python examples/llm/run_llm.py
 
-Une seule demande atteint le LLM (la comparaison) ; le résumé passe par l'exécutant
-simple et « Bonjour » part en revue humaine. Autre fournisseur : régénérez le workflow
-avec ``petri-decide init --template openai --provider openai|mistral|ollama``, ou changez
-``base_url``, ``model`` et ``api_key_env`` dans workflow.yaml.
+A single request reaches the LLM (the comparison); the summary goes through the simple
+executor and "Bonjour" goes to human review. Another provider: generate the workflow again
+with ``petri-decide init --template openai --provider openai|mistral|ollama``, or change
+``base_url``, ``model`` and ``api_key_env`` in workflow.yaml. The requests are French data.
 """
 
 from __future__ import annotations
@@ -27,20 +27,20 @@ REQUESTS = (
 
 
 def main() -> int:
-    """Diagnostic, puis une requête réelle au LLM ; code de sortie 0 si tout va bien."""
-    # Diagnostic sans réseau : clé présente ? workflow prouvé ? (aucune requête envoyée)
+    """Diagnosis, then one real request to the LLM; exit code 0 if all goes well."""
+    # Offline diagnosis: key present? workflow proven? (no request sent)
     report = diagnose(WORKFLOW)
     if not report.ok:
         for check in report.checks:
             if check.status == "error":
-                print(f"✗ {check.name} : {check.message}", file=sys.stderr)
+                print(f"✗ {check.name}: {check.message}", file=sys.stderr)
         return 1
     workflow = petri_decide.load(WORKFLOW)
     for text in REQUESTS:
         result = workflow.run(text)
         print(f"\n{text}\n  → {result.final_state} via {' > '.join(result.path)}")
-        print(f"  appels LLM : {result.calls} | erreurs : {list(result.errors)}")
-        print(f"  sortie : {result.output}")
+        print(f"  LLM calls: {result.calls} | errors: {list(result.errors)}")
+        print(f"  output: {result.output}")
     return 0
 
 

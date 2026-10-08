@@ -1,6 +1,6 @@
-"""Démarrage rapide : le workflow de référence avec des exécutants Python.
+"""Quick start: the reference workflow with Python executors.
 
-Lancer :  python examples/quickstart.py
+Run:  python examples/quickstart.py
 """
 
 from pathlib import Path
@@ -9,20 +9,20 @@ from petri_decide import ExecutionError, MemoryAuditSink, Orchestrator, TaskView
 
 
 def agent(task: TaskView) -> str:
-    """Traitement simple (sans modèle)."""
-    return f"traité : {task.text}"
+    """Simple processing (no model)."""
+    return f"processed: {task.text}"
 
 
 def llm(task: TaskView) -> str:
-    """Remplace un vrai LLM : échoue au premier essai pour montrer la reprise budgétée."""
-    task.charge(1)  # déclare l'appel : la borne max_calls est appliquée
+    """Stands in for a real LLM: fails on the first attempt to show the budgeted retry."""
+    task.charge(1)  # declares the call: the max_calls bound is enforced
     if not task.errors:
-        raise ExecutionError("sortie invalide (simulée)")
-    return "Recommandation : offre B (moins chère, mêmes garanties)."
+        raise ExecutionError("invalid output (simulated)")
+    return "Recommendation: offer B (cheaper, same guarantees)."
 
 
 def main() -> None:
-    """Vérifie le workflow de référence puis exécute trois demandes."""
+    """Verify the reference workflow, then run three requests."""
     audit = MemoryAuditSink()
     orch = Orchestrator(
         Path(__file__).parent / "workflow.yaml",
@@ -38,10 +38,9 @@ def main() -> None:
         result = orch.run(text)
         print(f"{text!r}\n  → {result.final_state} via {' > '.join(result.path)}")
         print(
-            f"  sortie : {result.output!r} | appels : {result.calls}"
-            f" | erreurs : {list(result.errors)}"
+            f"  output: {result.output!r} | calls: {result.calls} | errors: {list(result.errors)}"
         )
-    print(f"\n{len(audit.events)} événements d'audit (sans aucune donnée brute).")
+    print(f"\n{len(audit.events)} audit events (without any raw data).")
 
 
 if __name__ == "__main__":

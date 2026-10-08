@@ -1,94 +1,93 @@
-# Routage
+# Routing
 
-## La porte de décision
+## The decision gate
 
-Un routeur ne décide rien : il renvoie une probabilité par label. La porte applique
-ensuite, à **tout** routeur :
+A router decides nothing: it returns one probability per label. The gate then applies, to
+**any** router:
 
-1. **validation** : entrée vide, non textuelle, trop longue, caractères de contrôle →
-   transition `error` (le routeur n'est même pas appelé) ;
-2. **détecteurs** → drapeaux, par exemple `pii` ;
-3. **contrat** du routeur : chaque label présent, probabilités finies dans [0, 1],
-   somme ≤ 1, sinon `ContractViolation` ;
-4. **contraintes** : la probabilité des labels interdits est retirée (ou transférée sur
-   `redirect`) **avant** le choix, voir [Contraintes](#contraintes) ;
-5. **sélection** parmi les labels non interdits : prédiction conforme si `conformal` est
-   configuré (les labels interdits sont retirés de l'ensemble prédit), sinon `tau`
-   (celui du label s'il en a un). En dessous → `fallback` ; une probabilité nulle ne
-   route jamais automatiquement, même avec `tau: 0` ;
-6. **garde-fou final** : une décision qui désignerait malgré tout un label interdit part
-   au `fallback` (raison `…+forbidden_label`). Un label interdit ne peut donc jamais sortir.
+1. **validation**: empty, non-text, too long input, control characters → `error`
+   transition (the router is not even called);
+2. **detectors** → flags, for example `pii`;
+3. **contract** of the router: every label present, finite probabilities in [0, 1],
+   sum ≤ 1, otherwise `ContractViolation`;
+4. **constraints**: the probability of the forbidden labels is removed (or transferred to
+   `redirect`) **before** the choice, see [Constraints](#constraints);
+5. **selection** among the labels that are not forbidden: conformal prediction if
+   `conformal` is configured (forbidden labels are removed from the predicted set),
+   otherwise `tau` (the label's own if it has one). Below it → `fallback`; a zero
+   probability never routes automatically, even with `tau: 0`;
+6. **final safeguard**: a decision that would still designate a forbidden label goes to
+   the `fallback` (reason `…+forbidden_label`). A forbidden label can therefore never come
+   out.
 
-`petri-decide try workflow.yaml "texte"` montre la décision et les probabilités.
+`petri-decide try workflow.yaml "text"` shows the decision and the probabilities.
 
-## Contraintes
+## Constraints
 
 ```yaml
-detectors: [pii, secret]   # « secret » : détecteur maison (voir ci-dessous)
+detectors: [pii, secret]   # "secret": custom detector (see below)
 constraints:
-  - {when: pii, forbid: [complexe], redirect: humain}   # pas de LLM sur des données personnelles
-  - {when: secret, forbid: [simple, complexe]}           # masse retirée : repli probable
+  - {when: pii, forbid: [complexe], redirect: humain}   # no LLM on personal data
+  - {when: secret, forbid: [simple, complexe]}           # mass removed: likely fallback
 ```
 
-### Détecteurs maison
+### Custom detectors
 
-Un détecteur est une fonction `texte -> bool`. Deux façons de le brancher :
+A detector is a `text -> bool` function. Two ways to plug it in:
 
-- en Python : `Orchestrator(config, detectors={"secret": f})` (prioritaire) ;
-- dans la configuration (donc aussi pour la CLI : `verify`, `try`, `run`, `calibrate`,
-  `doctor`), clé **racine** `detectors` :
+- in Python: `Orchestrator(config, detectors={"secret": f})` (takes precedence);
+- in the configuration (hence also for the CLI: `verify`, `try`, `run`, `calibrate`,
+  `doctor`), **root** key `detectors`:
 
 ```yaml
 detectors:
-  pii_gliner: {class: "mes_detecteurs:GlinerPii", options: {seuil: 0.4}}
-  secret:     {callable: "mes_detecteurs:contient_un_secret"}
+  pii_gliner: {class: "my_detectors:GlinerPii", options: {threshold: 0.4}}
+  secret:     {callable: "my_detectors:contains_a_secret"}
 routing:
   detectors: [pii, pii_gliner, secret]
 ```
 
-`class` est appelée une fois au chargement avec `options` (arguments nommés) et
-l'instance sert de détecteur ; `callable` désigne directement la fonction. Le module est
-cherché d'abord dans le dossier de la configuration (le temps de l'import seulement),
-comme pour les exécutants `python` et les hooks. Garde-fous : seul le code **déclaré** est
-importé ; un module de la bibliothèque standard est refusé (`os:system` recevrait le
-texte de la demande) ; un détecteur déclaré mais utilisé par aucun point, ou une clé
-inconnue, est refusé au chargement ; `petri-decide doctor` liste le code maison chargé.
-Une configuration qui déclare du code reste du code exécuté : n'utilisez que des fichiers
-de confiance.
+`class` is called once at load time with `options` (keyword arguments) and the instance
+serves as the detector; `callable` designates the function directly. The module is looked
+up first in the folder of the configuration (during the import only), as for `python`
+executors and hooks. Safeguards: only **declared** code is imported; a module of the
+standard library is refused (`os:system` would receive the text of the request); a
+detector declared but used by no point, or an unknown key, is refused at load time;
+`petri-decide doctor` lists the custom code loaded. A configuration that declares code is
+still executed code: only use trusted files.
 
-Un **routeur** maison se déclare de la même façon dans le point de décision :
-`router: {type: python, class: "mes_routeurs:MonRouteur", options: {...}}` ; l'instance
-doit avoir une méthode `probabilities(text, labels, instruction)`.
+A custom **router** is declared the same way in the decision point:
+`router: {type: python, class: "my_routers:MyRouter", options: {...}}`; the instance must
+have a `probabilities(text, labels, instruction)` method.
 
-### Le détecteur `pii` intégré
+### The built-in `pii` detector
 
-Il repère, par expressions régulières **et sommes de contrôle** (pour limiter les faux
-positifs) :
+It spots, with regular expressions **and checksums** (to limit false positives):
 
-| Donnée | Formes reconnues |
+| Data | Recognized forms |
 |---|---|
-| e-mail | `jean@exemple.fr`, masqué : `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr` |
-| téléphone | `06 12 34 56 78`, `06.12.34.56.78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
-| IBAN | majuscules ou minuscules, groupé ou non, **clé mod 97 vérifiée** (longueur du pays contrôlée) |
-| NIR (sécurité sociale) | 15 chiffres groupés ou non, Corse `2A`/`2B`, **clé vérifiée** |
-| carte bancaire | 13 à 19 chiffres, **Luhn vérifié** (un SIRET groupé `3-3-3-5` est ignoré) |
+| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr` |
+| phone | `06 12 34 56 78`, `06.12.34.56.78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
+| IBAN | upper or lower case, grouped or not, **mod 97 key checked** (country length checked) |
+| NIR (French social security number) | 15 digits grouped or not, Corsica `2A`/`2B`, **key checked** |
+| bank card | 13 to 19 digits, **Luhn checked** (a grouped SIRET `3-3-3-5` is ignored) |
 
-**Limites** : il ne voit ni noms, ni adresses postales, ni dates de naissance, ni numéros
-écrits en lettres (« zéro six… ») ou volontairement brouillés ; un IBAN ou un NIR à clé
-fausse (faute de frappe) n'est pas repéré. C'est un filet de sécurité, pas une garantie.
+**Limits**: it sees neither names, nor postal addresses, nor dates of birth, nor numbers
+written in words ("zéro six…") or deliberately scrambled; an IBAN or a NIR with a wrong
+key (typo) is not spotted. It is a safety net, not a guarantee.
 
-Mesuré sur 300 textes avec données personnelles et 300 sans : **52,7 % de rappel pour
-0 % de fausses alertes** ; tous les e-mails, IBAN, NIR et téléphones injectés sont
-repérés, aucun des 44 noms ni des 18 adresses. Combiné à l'extraction d'entités de
-GLiNER2 (PyTorch, seuil 0,1, « personne » d'au moins deux mots), le rappel monte à
-86,0 % pour 2,3 % de fausses alertes. En production, branchez un vrai détecteur
-(Presidio, modèle NER…) avec `Orchestrator(detectors={"pii": mon_detecteur})` ou en le
-déclarant sous un autre nom dans la clé `detectors`. `class` accepte toute fonction qui
-**fabrique** le détecteur (appelée une fois avec `options`) :
+Measured on 300 texts with personal data and 300 without: **52.7 % recall for 0 % false
+alarms**; all the injected e-mails, IBANs, NIRs and phone numbers are spotted, none of the
+44 names nor of the 18 addresses. Combined with GLiNER2 entity extraction (PyTorch,
+threshold 0.1, "personne" of at least two words), recall goes up to 86.0 % for 2.3 % false
+alarms. In production, plug in a real detector (Presidio, NER model…) with
+`Orchestrator(detectors={"pii": my_detector})` or by declaring it under another name in
+the `detectors` key. `class` accepts any function that **builds** the detector (called
+once with `options`):
 
 ```yaml
 detectors:
-  pii_ner: {class: "mon_ner:make_pii_detector", options: {threshold: 0.1}}
+  pii_ner: {class: "my_ner:make_pii_detector", options: {threshold: 0.1}}
 routing:
   detectors: [pii, pii_ner]
   constraints:
@@ -96,30 +95,30 @@ routing:
     - {when: pii_ner, forbid: [complexe], redirect: humain}
 ```
 
-La NER GLiNER2 n'existe qu'avec PyTorch (les têtes d'extraction ne sont pas dans
-l'export ONNX). Un label binaire « contient des données personnelles » classé par le
-routeur sépare mal (95 % de rappel pour 26 % de fausses alertes) : ne l'utilisez pas seul.
+GLiNER2 NER only exists with PyTorch (the extraction heads are not in the ONNX export). A
+binary label "contains personal data" classified by the router separates poorly (95 %
+recall for 26 % false alarms): do not use it alone.
 
-Une contrainte est **active** quand son drapeau (`when`) est levé. Toutes les contraintes
-actives sont appliquées **ensemble**, leur ordre est sans effet :
+A constraint is **active** when its flag (`when`) is raised. All active constraints are
+applied **together**, their order has no effect:
 
-1. l'**union** des labels interdits par les contraintes actives est calculée et leur
-   probabilité est mise à zéro ;
-2. la masse d'origine de chaque label interdit est transférée **une seule fois**, sur le
-   `redirect` de la première contrainte active qui l'interdit, et **seulement si ce
-   `redirect` n'est pas lui-même interdit** ; sinon (ou sans `redirect`) elle est retirée,
-   ce qui pousse vers le repli ;
-3. la sélection ne considère que les labels non interdits ; si tous le sont → `fallback`
-   (raison `all_forbidden`).
+1. the **union** of the labels forbidden by the active constraints is computed and their
+   probability is set to zero;
+2. the original mass of each forbidden label is transferred **only once**, to the
+   `redirect` of the first active constraint that forbids it, and **only if that
+   `redirect` is not itself forbidden**; otherwise (or without `redirect`) it is removed,
+   which pushes towards the fallback;
+3. selection only considers the labels that are not forbidden; if all of them are →
+   `fallback` (reason `all_forbidden`).
 
-**Validation au chargement.** Un `redirect` ne peut viser aucun label interdit par une
-contrainte du même point, elle-même comprise, **quel que soit son drapeau** : les
-détecteurs sont des fonctions arbitraires du texte et deux drapeaux différents peuvent se
-lever sur le même texte (une adresse e-mail et un secret, par exemple). Une telle
-configuration lève `ConfigError`. Si vous avez besoin d'interdire le label cible dans un
-autre cas, retirez le `redirect` (la masse est alors retirée et la demande part
-probablement au repli). Un point construit directement en Python n'est pas validé ainsi,
-mais la porte reste sûre (étapes 1 à 3 et garde-fou final).
+**Validation at load time.** A `redirect` may not target any label forbidden by a
+constraint of the same point, itself included, **whatever its flag**: detectors are
+arbitrary functions of the text and two different flags can be raised on the same text
+(an e-mail address and a secret, for example). Such a configuration raises `ConfigError`.
+If you need to forbid the target label in another case, remove the `redirect` (the mass
+is then removed and the request probably goes to the fallback). A point built directly in
+Python is not validated this way, but the gate stays safe (steps 1 to 3 and the final
+safeguard).
 
 ### The built-in `gliner-entities` detector (0.5.0)
 
@@ -169,10 +168,10 @@ detectors:
   pii: {type: gliner-entities, options: {threshold: 0.15}}
 ```
 
-## Seuils par label
+## Per-label thresholds
 
-Exigez une confiance élevée pour les routes automatiques et acceptez une confiance basse
-pour la route humaine :
+Require high confidence for automatic routes and accept low confidence for the human
+route:
 
 ```yaml
 labels:
@@ -180,152 +179,153 @@ labels:
   securite:     {transition: route_secu, tau: 0.50, description: "..."}
 ```
 
-## Prédiction conforme (recommandé en production)
+## Conformal prediction (recommended in production)
 
-Un seuil `tau` choisi à la main ne dit rien du taux d'erreur réel. La prédiction conforme
-calibre un seuil sur des exemples étiquetés et donne une **garantie** : la bonne route
-appartient à l'ensemble prédit avec une probabilité d'au moins `1 - alpha`, quel que soit
-le routeur, tant que la production ressemble aux données de calibration.
+A `tau` threshold chosen by hand says nothing about the real error rate. Conformal
+prediction calibrates a threshold on labeled examples and gives a **guarantee**: the right
+route belongs to the predicted set with a probability of at least `1 - alpha`, whatever
+the router, as long as production resembles the calibration data.
 
-- ensemble à **un** label correctement calibré → route automatique
-  (raison `conformal_singleton`) ;
-- **toutes** les routes interdites par les contraintes actives → `fallback`
-  (`all_forbidden`, comme en mode `tau`) : repli imposé par une règle, à distinguer des
-  replis par incertitude ci-dessous (en 0.4.0, ce cas sortait en `conformal_empty`) ;
-- ensemble vide → `fallback` (`conformal_empty`) ;
-- ensemble à plusieurs labels → `fallback` (`conformal_ambiguous`) ;
-- ensemble qui contient un label **sous-calibré** → `fallback`
-  (`conformal_undercalibrated`), même s'il est réduit à ce label.
+- set with **one** correctly calibrated label → automatic route
+  (reason `conformal_singleton`);
+- **all** routes forbidden by the active constraints → `fallback`
+  (`all_forbidden`, as in `tau` mode): a fallback imposed by a rule, to distinguish from
+  the uncertainty fallbacks below (in 0.4.0, this case came out as `conformal_empty`);
+- empty set → `fallback` (`conformal_empty`);
+- set with several labels → `fallback` (`conformal_ambiguous`);
+- set that contains an **under-calibrated** label → `fallback`
+  (`conformal_undercalibrated`), even if it is reduced to that label.
 
-Les labels interdits par une contrainte active sont retirés de l'ensemble prédit
-(`prediction_set` dans la décision et l'audit est l'ensemble **après** ce retrait). La
-présence d'un label sous-calibré est vérifiée **avant** ce retrait : un label sous-calibré
-est toujours inclus, il envoie donc au repli même quand il est interdit pour ce texte.
+Labels forbidden by an active constraint are removed from the predicted set
+(`prediction_set` in the decision and the audit is the set **after** this removal). The
+presence of an under-calibrated label is checked **before** this removal: an
+under-calibrated label is always included, so it sends to the fallback even when it is
+forbidden for this text.
 
-La calibration mesure le **routeur seul** (probabilités brutes, sans détecteur ni
-contrainte) : la garantie porte sur le routeur, et les contraintes restent appliquées à
-chaque décision. Voir [Guide de calibration](calibration.md#ce-que-mesure-la-calibration--le-routeur-seul).
+Calibration measures the **router alone** (raw probabilities, without detectors or
+constraints): the guarantee is about the router, and the constraints are still applied at
+each decision. See the [Calibration guide](calibration.md#what-calibration-measures-the-router-alone).
 
 ```bash
 petri-decide calibrate workflow.yaml calibration.jsonl --conformal --alpha 0.05 \
     --mode mondrian --out tri.json --eval evaluation.jsonl
 ```
 
-puis, dans le point de décision : `conformal: tri.json`.
+then, in the decision point: `conformal: tri.json`.
 
-- `mondrian` (défaut) : un seuil par label, garantie **par label**, à préférer pour les
-  routes critiques. Il faut au moins `⌈(1 - α) / α⌉` exemples par label (19 pour
-  α = 0,05, 9 pour α = 0,1) ; sinon le seuil du label est nul, il est toujours inclus et
-  **tout ensemble qui le contient part au repli** : en pratique le point entier part au
-  repli jusqu'à une recalibration avec assez d'exemples (sûr par défaut). La commande
-  l'indique.
-- `global` : un seul seuil, garantie en moyenne seulement. Avec moins de `⌈(1 - α) / α⌉`
-  exemples au total, tout part au repli.
+- `mondrian` (default): one threshold per label, guarantee **per label**, to prefer for
+  critical routes. At least `⌈(1 - α) / α⌉` examples per label are needed (19 for
+  α = 0.05, 9 for α = 0.1); otherwise the threshold of the label is zero, it is always
+  included and **any set that contains it goes to the fallback**: in practice the whole
+  point goes to the fallback until a recalibration with enough examples (safe by
+  default). The command says so.
+- `global`: a single threshold, guarantee on average only. With fewer than
+  `⌈(1 - α) / α⌉` examples in total, everything goes to the fallback.
 
-En pratique, `⌈(1 - α) / α⌉` est un minimum théorique : avec 7 à 8 exemples par label à
-α = 0,1, **0 %** des demandes ont été routées automatiquement (mesuré, GLiNER, 12 labels),
-et à α = 0,2 les singletons n'étaient justes qu'à 46 %. Préférez `--mode global` tant que
-vous avez moins de ~30 exemples par label ; en global, sur les mêmes données, la couverture
-mesurée était de 88,3 % pour 90 % visés.
+In practice, `⌈(1 - α) / α⌉` is a theoretical minimum: with 7 to 8 examples per label at
+α = 0.1, **0 %** of the requests were routed automatically (measured, GLiNER, 12 labels),
+and at α = 0.2 the singletons were only right 46 % of the time. Prefer `--mode global` as
+long as you have fewer than ~30 examples per label; in global mode, on the same data, the
+measured coverage was 88.3 % for a 90 % target.
 
-Un label est **sous-calibré** si son seuil est nul, ou si `counts` du fichier de
-calibration indique moins de `⌈(1 - α) / α⌉` exemples pour lui (un label absent de
-`counts` compte pour 0) ; si `counts` est absent du fichier, seul le seuil nul compte. Le
-format du fichier (`petri-decide/conformal@1`) est inchangé. Le « routage auto » affiché
-par `calibrate --eval` applique la même règle.
+A label is **under-calibrated** if its threshold is zero, or if the `counts` of the
+calibration file give fewer than `⌈(1 - α) / α⌉` examples for it (a label missing from
+`counts` counts as 0); if `counts` is missing from the file, only the zero threshold
+counts. The file format (`petri-decide/conformal@1`) is unchanged. The "auto routing"
+shown by `calibrate --eval` applies the same rule.
 
-À faire : évaluer sur un jeu **séparé** (`--eval`), recalibrer à chaque changement de
-modèle, de descriptions de labels, de quantification (INT8) ou de type de demandes.
-L'empreinte de la calibration est tracée dans la provenance et dans l'empreinte de
-configuration : un checkpoint créé avec une autre calibration n'est pas repris par défaut.
+To do: evaluate on a **separate** set (`--eval`), recalibrate at each change of model,
+label descriptions, quantization (INT8) or type of requests. The fingerprint of the
+calibration is recorded in the provenance and in the configuration fingerprint: a
+checkpoint created with another calibration is not resumed by default.
 
-## Balayage de `tau`
+## `tau` sweep
 
-Démarche complète (descriptions adaptées à GLiNER, jeux étiquetés, choix et contrôle de
-`tau`) : [Guide de calibration](calibration.md).
+Complete approach (descriptions suited to GLiNER, labeled sets, choosing and checking
+`tau`): [Calibration guide](calibration.md).
 
 ```bash
-petri-decide calibrate workflow.yaml etiquetees.jsonl
+petri-decide calibrate workflow.yaml labeled.jsonl
 ```
 
-affiche le nombre d'exemples **exploitables** (les entrées malformées, qui ne seraient
-jamais routées, sont comptées à part) puis, pour chaque seuil, le **routage auto** (part
-décidée sans repli, aussi appelée couverture du routage), l'exactitude sur cette part et
-le taux de repli. Les labels qui ont leur propre `tau` le gardent.
+shows the number of **usable** examples (malformed inputs, which would never be routed,
+are counted separately) then, for each threshold, the **auto routing** (share decided
+without fallback, also called routing coverage), the accuracy on that share and the
+fallback rate. Labels that have their own `tau` keep it.
 
-Avec `--target-accuracy 0.9` (ou `90`), la commande **recommande** le `tau` qui route le
-plus de demandes automatiquement tout en gardant au moins 90 % d'exactitude sur la part
-routée (à égalité, le plus élevé), et l'indique à recopier dans la configuration. En
-dessous de 30 exemples routés, l'estimation est signalée comme peu fiable. `--json`
-donne le tableau, la recommandation et les avertissements pour un script
-(`petri_decide.routing.calibration.recommend_tau` en Python).
+With `--target-accuracy 0.9` (or `90`), the command **recommends** the `tau` that routes
+the most requests automatically while keeping at least 90 % accuracy on the routed share
+(on a tie, the highest), and shows it to copy into the configuration. Below 30 routed
+examples, the estimate is flagged as unreliable. `--json` gives the table, the
+recommendation and the warnings for a script
+(`petri_decide.routing.calibration.recommend_tau` in Python).
 
-Ne confondez pas ce « routage auto » avec la **couverture conforme** affichée par
-`--conformal --eval` (part des exemples dont le label vrai est dans l'ensemble prédit,
-cible ≥ 1 − α). L'évaluation doit se faire sur un jeu **disjoint** du jeu de calibration :
-la commande signale les exemples communs (couverture alors optimiste) ;
-`routing.calibration.shared_examples(calibration, evaluation)` fait le même contrôle en
+Do not confuse this "auto routing" with the **conformal coverage** shown by
+`--conformal --eval` (share of the examples whose true label is in the predicted set,
+target ≥ 1 − α). The evaluation must be done on a set **disjoint** from the calibration
+set: the command reports the shared examples (coverage then optimistic);
+`routing.calibration.shared_examples(calibration, evaluation)` does the same check in
 Python.
 
-## Routeurs
+## Routers
 
-- `keyword` : sans dépendance, pour prototyper et tester. Les mots-clés sont des préfixes
-  de mots insensibles à la casse (`compar` reconnaît « comparer », « comparaison »).
-- `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement
-  (`pip install "petri-decide[gliner]"`, qui installe `gliner2[local]` : PyTorch,
+- `keyword`: no dependency, to prototype and test. Keywords are case-insensitive word
+  prefixes (`compar` matches "comparer", "comparaison").
+- `gliner`: GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
+  (`pip install "petri-decide[gliner]"`, which installs `gliner2[local]`: PyTorch,
   `transformers` < 5, `peft`).
-- `gliner-onnx` : export ONNX, onnxruntime sans PyTorch (`pip install
-  "petri-decide[onnx]"`). Restez sur le modèle **fp32** (`model.onnx`, défaut) : voir
-  [INT8](#int8--à-éviter-avec-lexport-multilingue).
-- `python` : votre routeur, déclaré dans le YAML (voir [Détecteurs maison](#détecteurs-maison))
-  ou passé en Python ; tout objet qui a `probabilities(text, labels, instruction)`.
+- `gliner-onnx`: ONNX export, onnxruntime without PyTorch (`pip install
+  "petri-decide[onnx]"`). Stay on the **fp32** model (`model.onnx`, default): see
+  [INT8](#int8-avoid-with-the-multilingual-export).
+- `python`: your router, declared in the YAML (see [Custom detectors](#custom-detectors))
+  or passed in Python; any object that has `probabilities(text, labels, instruction)`.
 
-**Few-shot (`few_shot`, depuis 0.4.1).** Les `examples` d'un point sont d'abord des
-**contrôles** (`verify`, `doctor`). Avec `router: {type: gliner | gliner-onnx, …,
-few_shot: true}`, les exemples dont `expect` est un label (pas `fallback`) sont aussi
-placés dans le prompt du modèle (`[EXAMPLE] texte [OUTPUT] label`), de façon identique
-pour les deux routeurs (ONNX et PyTorch donnent les mêmes probabilités à 2e-6 près,
-mesuré). Désactivé par défaut : en 0.4.0, `gliner` les injectait toujours et
-`gliner-onnx` jamais ; et, mesuré sur le workflow de référence (export ONNX
-GLiNER2.5-multi-Decide), injecter ses deux exemples de contrôle fait passer l'exactitude
-de 28/30 à 15/30 (12/15 à 6/15 sur le jeu de contrôle), tout en rendant ces contrôles
-circulaires. Activez-le seulement si une mesure sur **vos** jeux étiquetés le justifie,
-puis **recalibrez**. Un export ONNX dont le runtime (`gliner_onnx.py`) n'accepte pas
-`examples` est refusé avec `few_shot: true` (il était ignoré en silence) ;
-`petri-decide doctor` indique ce que voit le modèle.
+**Few-shot (`few_shot`, since 0.4.1).** The `examples` of a point are first of all
+**checks** (`verify`, `doctor`). With `router: {type: gliner | gliner-onnx, …,
+few_shot: true}`, the examples whose `expect` is a label (not `fallback`) are also placed
+in the model prompt (`[EXAMPLE] text [OUTPUT] label`), identically for both routers (ONNX
+and PyTorch give the same probabilities within 2e-6, measured). Disabled by default: in
+0.4.0, `gliner` always injected them and `gliner-onnx` never did; and, measured on the
+reference workflow (ONNX export GLiNER2.5-multi-Decide), injecting its two control
+examples takes the accuracy from 28/30 to 15/30 (12/15 to 6/15 on the control set), while
+making these checks circular. Enable it only if a measurement on **your** labeled sets
+justifies it, then **recalibrate**. An ONNX export whose runtime (`gliner_onnx.py`) does
+not accept `examples` is refused with `few_shot: true` (it used to be silently ignored);
+`petri-decide doctor` tells what the model sees.
 
-Une dépendance absente lève une `ConfigError` qui nomme le module manquant et l'extra à
-installer.
+A missing dependency raises a `ConfigError` that names the missing module and the extra
+to install.
 
-**Chargement à la demande, modèle partagé.** Construire un routeur `gliner` ou
-`gliner-onnx` ne vérifie que les dépendances et les fichiers de l'export (erreur claire
-immédiate si `model.onnx` ou `tokenizer.json` manque) ; le modèle (plusieurs secondes)
-est chargé au premier texte routé, ou tout de suite avec `router.load()`. Les routeurs
-qui désignent le même modèle (même export et même `model_file`, ou même dépôt et même
-`device`) partagent une seule instance dans le processus, y compris entre plusieurs
-`Orchestrator` construits sur la même configuration. `shared=False` donne une instance
-propre ; `petri_decide.routing.clear_shared_models()` libère la mémoire.
+**Loading on demand, shared model.** Building a `gliner` or `gliner-onnx` router only
+checks the dependencies and the files of the export (clear immediate error if
+`model.onnx` or `tokenizer.json` is missing); the model (several seconds) is loaded on the
+first routed text, or right away with `router.load()`. Routers that designate the same
+model (same export and same `model_file`, or same repository and same `device`) share a
+single instance in the process, including between several `Orchestrator` objects built on
+the same configuration. `shared=False` gives a private instance;
+`petri_decide.routing.clear_shared_models()` frees the memory.
 
-Un routeur passé en Python remplace celui de la configuration, pour un point ou pour tous :
+A router passed in Python replaces the one of the configuration, for one point or for
+all:
 
-<!-- doc-test: fragment (variables du contexte : cfg, MonScoring) -->
+<!-- doc-test: fragment (context variables: cfg, MyScoring) -->
 ```python
 from petri_decide import GlinerRouter, Orchestrator
 
-Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MonScoring()})
+Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MyScoring()})
 ```
 
-## Régler un routeur GLiNER : ce qu'il faut savoir
+## Tuning a GLiNER router: what you need to know
 
-Constats **mesurés** le 8 octobre 2026 avec GLiNER2.5-multi-Decide (export ONNX fp32 et
-PyTorch), sur 180 phrases françaises de MASSIVE 1.1 (12 intentions, 15 par intention),
-sauf mention contraire. Ce sont des ordres de grandeur sur des commandes vocales courtes :
-**mesurez sur vos données** (voir le [Guide de calibration](calibration.md)).
+Findings **measured** on 8 October 2026 with GLiNER2.5-multi-Decide (fp32 ONNX export and
+PyTorch), on 180 French sentences from MASSIVE 1.1 (12 intents, 15 per intent), unless
+stated otherwise. These are orders of magnitude on short voice commands: **measure on your
+data** (see the [Calibration guide](calibration.md)).
 
-### Ce que voit le modèle
+### What the model sees
 
-GLiNER lit **une seule séquence** : `route: <instruction>`, chaque label avec sa
-description, puis le texte (mis en minuscules). Conséquences :
+GLiNER reads **a single sequence**: `route: <instruction>`, each label with its
+description, then the text (lowercased). Consequences:
 
 - **task name**: `route` by default; since 0.5.0 it can be changed with
   `router: {task: intent}` (both GLiNER routers). It is part of what the model reads:
@@ -343,15 +343,14 @@ description, puis le texte (mis en minuscules). Conséquences :
   parentheses in label names and descriptions for every router, and since 0.5.0 refuses
   all these markers in the `instruction`, the label descriptions and the few-shot example
   texts of a GLiNER point (gliner2 refuses them too; see [migration](migration-0.5.md));
-- les descriptions s'ajoutent au prompt : 12 labels décrits = 337 jetons de schéma pour
-  ~15 jetons de phrase. Plus il y a de labels décrits, plus c'est lent et moins c'est
-  juste (60 intentions décrites : 36,8 % d'exactitude et ~3,6 s par message ; 60 noms
-  seuls : 55,2 %).
+- descriptions are added to the prompt: 12 described labels = 337 schema tokens for ~15
+  sentence tokens. The more described labels, the slower and the less accurate (60
+  described intents: 36.8 % accuracy and ~3.6 s per message; 60 names alone: 55.2 %).
 
-### Longueur des textes : baissez `max_chars`
+### Text length: lower `max_chars`
 
-Le modèle juge **le texte entier**. Une demande courte noyée dans 100 mots hors sujet
-(~300 jetons) a changé de décision ; à ~2 500 jetons, un message a coûté 13,6 s.
+The model judges **the whole text**. A short request drowned in 100 off-topic words (~300
+tokens) changed decision; at ~2,500 tokens, one message cost 13.6 s.
 Since 0.5.0 a `gliner` or `gliner-onnx` point loaded from a configuration defaults to
 `max_chars: 2000` (20000 before, still the default of the other routers), and `verify`
 (hence `doctor`) warns when a GLiNER point accepts more than 2000 characters. For short
@@ -360,13 +359,13 @@ malformed input (transition `error`, to send to review); for e-mails or document
 extract the request first. To keep the 0.4 limit, write `max_chars: 20000` on the point
 (the warning stays).
 
-### INT8 : à éviter avec l'export multilingue
+### INT8: avoid with the multilingual export
 
-Mesuré sur `model_int8.onnx` contre `model.onnx` (fp32) : même meilleur label pour
-35,6 % des phrases seulement, exactitude 38,3 % contre 59,4 % ; plus rapide (217 ms
-contre 399 ms par message) et plus léger (797 Mo contre ~1,5 Go). L'ordre des labels
-change : **recalibrer ne suffit pas**. Gardez `model_file: model.onnx` (défaut). PyTorch
-et ONNX fp32 donnent les mêmes logits (écart ≤ 5e-5).
+Measured on `model_int8.onnx` against `model.onnx` (fp32): same best label for only
+35.6 % of the sentences, accuracy 38.3 % against 59.4 %; faster (217 ms against 399 ms per
+message) and lighter (797 MB against ~1.5 GB). The order of the labels changes:
+**recalibrating is not enough**. Keep `model_file: model.onnx` (default). PyTorch and fp32
+ONNX give the same logits (gap ≤ 5e-5).
 
 Since 0.5.0, `petri-decide doctor` warns when a `gliner-onnx` point uses an INT8 file (a
 `model_file` whose name contains `int8`), and the router logs the same warning at
@@ -380,7 +379,7 @@ measurement: compare the accuracy on a labeled set before using INT8.
 
 ### Threads
 
-`gliner` accepte `threads` (`torch.set_num_threads`, réglage global du processus).
+`gliner` accepts `threads` (`torch.set_num_threads`, a process-wide setting).
 Since 0.5.0, `gliner-onnx` accepts `threads` too: onnxruntime intra-op threads for this
 session only (`SessionOptions.intra_op_num_threads`); without it onnxruntime uses all
 cores, which hurts on a shared machine. The export's `GlinerOnnx` must accept a
@@ -413,31 +412,31 @@ can carry several intents, model them as separate decision points (each with its
 labels and fallback), or route to a human review when the conformal set has several
 labels (`conformal_ambiguous`).
 
-## Plusieurs points de décision
+## Several decision points
 
-`routing` accepte une liste. Exemple : tri à l'entrée, puis décision sur la synthèse
-produite après un fan-in (`examples/claims/claims.yaml`) :
+`routing` accepts a list. Example: triage at the entrance, then a decision on the summary
+produced after a fan-in (`examples/claims/claims.yaml`):
 
 ```yaml
 - name: decision
   source: decision
-  field: synthese          # écrit par l'exécutant de synthèse (store: synthese)
+  field: synthese          # written by the summary executor (store: synthese)
   fallback: route_investigate
 ```
 
-Si `field` est absent de `task.data`, l'entrée est malformée (transition `error` du
-point, sinon `MalformedInput`).
+If `field` is missing from `task.data`, the input is malformed (`error` transition of the
+point, otherwise `MalformedInput`).
 
-## Entrée malformée, routeur en panne
+## Malformed input, failing router
 
-- **Entrée malformée** (vide, caractères de contrôle, trop longue, `field` absent) : la
-  décision prend la transition `error` du point. Sans `error`, le run s'arrête avec
-  `MalformedInput` ; `verify` le signale par un avertissement (« point … sans transition
-  error »). Déclarez `error` pour que tout run se termine dans un état final.
-- **Routeur en panne ou hors contrat** pendant un run (exception, probabilités hors
-  `[0, 1]`, somme > 1, labels manquants : `ContractViolation`) : le run ne s'arrête plus.
-  La décision part au **repli** du point (`fallback`, raison `router_error`) : la demande
-  n'y est pour rien, elle est confiée à la voie prudente (souvent un humain) plutôt que
-  rejetée. L'événement `decision` porte `error_type` et `error_hash` (jamais le message),
-  et le message est ajouté à `result.errors`. `Orchestrator.decide()` (et `petri-decide
-  try`) lève toujours l'exception, pour diagnostiquer le routeur.
+- **Malformed input** (empty, control characters, too long, `field` missing): the
+  decision takes the `error` transition of the point. Without `error`, the run stops with
+  `MalformedInput`; `verify` reports it with a warning ("point … without an error
+  transition"). Declare `error` so that every run ends in a final state.
+- **Router failing or out of contract** during a run (exception, probabilities outside
+  `[0, 1]`, sum > 1, missing labels: `ContractViolation`): the run no longer stops. The
+  decision goes to the **fallback** of the point (`fallback`, reason `router_error`): the
+  request is not at fault, it is handed to the cautious path (often a human) rather than
+  rejected. The `decision` event carries `error_type` and `error_hash` (never the
+  message), and the message is added to `result.errors`. `Orchestrator.decide()` (and
+  `petri-decide try`) always raises the exception, to diagnose the router.

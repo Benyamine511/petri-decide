@@ -1,44 +1,44 @@
-# Ligne de commande
+# Command line
 
-| Commande | Rôle |
+| Command | Role |
 |---|---|
-| `petri-decide init [DOSSIER \| FICHIER.yaml] [--template sans-llm\|openai\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | avec un dossier : crée un projet de départ (workflow commenté, exemples de calibration, `.env.example` sans valeur, README) ; avec un fichier `.yaml` (ou sans argument : `workflow.yaml`) : écrit seulement le workflow, comme avant |
-| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | diagnostic sans réseau : Python, extras, variables de clés déclarées par le workflow (présentes ou non, jamais leur valeur), clé d'audit, chargement et preuve du workflow, accès aux modèles GLiNER ; code 1 si une erreur ; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8--à-éviter-avec-lexport-multilingue)) |
-| `petri-decide verify CONFIG [--no-smoke] [--json]` | preuve formelle + exemples de contrôle |
-| `petri-decide try CONFIG TEXTE [--point P]` | décision de routage, sans exécution |
-| `petri-decide run CONFIG ENTRÉE [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all]` | exécute un texte ou un fichier `.jsonl` ; `--retention` purge automatiquement les checkpoints des runs terminés plus vieux que la durée ; un relecteur sans politique dans `humans` (approbation automatique implicite) est refusé sauf `--allow-approve-all` (même règle pour `resume`) ; un `approve_all` déclaré dans la configuration donne un avertissement sur stderr |
-| `petri-decide resume CONFIG RUN_ID --checkpoints D [--audit F] [--force] [--retention 30d] [--allow-approve-all]` | reprend un run interrompu ; `--force` accepte une configuration modifiée depuis le checkpoint ; `--retention` et `--allow-approve-all` comme pour `run` |
-| `petri-decide calibrate CONFIG ÉTIQUETÉS [--point P] [--target-accuracy 0.9] [--conformal --alpha A --mode M --out F --eval F] [--fit-temperature] [--json]` | balayage de `tau` (avec `--target-accuracy` : `tau` recommandé) ou calibration conforme ; `--fit-temperature`: value for the point's `temperature` key (lowest negative log-likelihood) |
+| `petri-decide init [FOLDER \| FILE.yaml] [--template no-llm\|openai\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | with a folder: creates a starter project (commented workflow, calibration examples, `.env.example` without values, README); with a `.yaml` file (or without argument: `workflow.yaml`): only writes the workflow, as before; `--template sans-llm` is accepted as an alias of `no-llm` |
+| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | offline diagnosis: Python, extras, key variables declared by the workflow (present or not, never their value), audit key, loading and proof of the workflow, access to the GLiNER models; exit code 1 on an error; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8-avoid-with-the-multilingual-export)) |
+| `petri-decide verify CONFIG [--no-smoke] [--json]` | formal proof + control examples |
+| `petri-decide try CONFIG TEXT [--point P]` | routing decision, without execution |
+| `petri-decide run CONFIG INPUT [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all]` | runs a text or a `.jsonl` file; `--retention` automatically purges the checkpoints of finished runs older than the duration; a reviewer without a policy in `humans` (implicit automatic approval) is refused unless `--allow-approve-all` (same rule for `resume`); an `approve_all` declared in the configuration gives a warning on stderr |
+| `petri-decide resume CONFIG RUN_ID --checkpoints D [--audit F] [--force] [--retention 30d] [--allow-approve-all]` | resumes an interrupted run; `--force` accepts a configuration changed since the checkpoint; `--retention` and `--allow-approve-all` as for `run` |
+| `petri-decide calibrate CONFIG LABELED [--point P] [--target-accuracy 0.9] [--conformal --alpha A --mode M --out F --eval F] [--fit-temperature] [--json]` | `tau` sweep (with `--target-accuracy`: recommended `tau`) or conformal calibration; `--fit-temperature`: value for the point's `temperature` key (lowest negative log-likelihood) |
 | `petri-decide fit-bias CONFIG TEXTS [--point P] [--out label_bias.json] [--json]` | per-label bias fitted on unlabeled texts (`.jsonl` of `{text}` lines; labels ignored), written for the point's `bias` key; recalibrate afterwards (see [Calibration](calibration.md#optional-per-label-bias-and-temperature-050)) |
-| `petri-decide audit-verify FICHIER [--key-env VAR] [--allow-incomplete] [--json]` | vérifie la chaîne d'un fichier d'audit (voir [Gouvernance](governance.md)) |
-| `petri-decide purge DOSSIER --older-than 30d [--all] [--json]` | supprime les checkpoints des runs **terminés** plus vieux que la durée (`30d`, `12h`, `45m`, `3600s`, `0` : tous) ; `--all` inclut les runs interrompus (plus de reprise possible) ; un run en cours n'est jamais touché |
+| `petri-decide audit-verify FILE [--key-env VAR] [--allow-incomplete] [--json]` | verifies the chain of an audit file (see [Governance](governance.md)) |
+| `petri-decide purge FOLDER --older-than 30d [--all] [--json]` | deletes the checkpoints of **finished** runs older than the duration (`30d`, `12h`, `45m`, `3600s`, `0`: all); `--all` includes interrupted runs (no resumption possible afterwards); a run in progress is never touched |
 
 ## Formats
 
-- Entrée de `run` : un texte, ou un fichier `.jsonl` de lignes `{"text": ..., "data": {...}, "id": ...}`.
-  Une entrée qui se termine par `.jsonl` doit être un fichier existant (sinon code 2,
-  « fichier introuvable »). L'`id` d'une ligne (texte ou entier, 1 à 128 caractères parmi
-  lettres, chiffres, `_`, `-`, `.`) devient le `run_id` : `petri-decide resume CONFIG id`
-  reprend cette ligne, et relancer le même fichier avec `--checkpoints` refuse les runs
-  déjà présents au lieu de les rejouer. Deux lignes de même `id` : code 2. Sans `id`, un
-  `run_id` aléatoire est attribué (colonne `id` = numéro de ligne).
-- Sortie de `run` : `.csv` (une ligne par run) ou `.jsonl` (résultat complet), sinon la
-  sortie standard.
-- Exemples étiquetés : `.jsonl` de lignes `{"text": ..., "label": ...}`.
+- Input of `run`: a text, or a `.jsonl` file of `{"text": ..., "data": {...}, "id": ...}` lines.
+  An input that ends with `.jsonl` must be an existing file (otherwise exit code 2,
+  "file not found"). The `id` of a line (text or integer, 1 to 128 characters among
+  letters, digits, `_`, `-`, `.`) becomes the `run_id`: `petri-decide resume CONFIG id`
+  resumes that line, and running the same file again with `--checkpoints` refuses the runs
+  already present instead of replaying them. Two lines with the same `id`: exit code 2.
+  Without `id`, a random `run_id` is assigned (column `id` = line number).
+- Output of `run`: `.csv` (one line per run) or `.jsonl` (complete result), otherwise the
+  standard output.
+- Labeled examples: `.jsonl` of `{"text": ..., "label": ...}` lines.
 
-## Codes de sortie
+## Exit codes
 
-| Code | Signification |
+| Code | Meaning |
 |---|---|
-| 0 | succès |
-| 1 | vérification en échec, au moins un run en erreur, ou audit altéré (`audit-verify`) |
-| 2 | erreur d'utilisation ou de configuration |
+| 0 | success |
+| 1 | verification failed, at least one run in error, or altered audit (`audit-verify`) |
+| 2 | usage or configuration error |
 
-`run` et `resume` signent l'audit avec la clé de la variable `PETRI_AUDIT_KEY` si elle
-est définie (HMAC-SHA256) ; sinon l'audit est chaîné en SHA-256 simple.
+`run` and `resume` sign the audit with the key of the `PETRI_AUDIT_KEY` variable if it is
+set (HMAC-SHA256); otherwise the audit is chained with plain SHA-256.
 
-La commande `run` n'exécute qu'avec les exécutants de la configuration ; pour des
-exécutants Python, utilisez `type: python` ou l'API.
+The `run` command only runs with the executors of the configuration; for Python
+executors, use `type: python` or the API.
 
 ## `doctor`
 
@@ -55,18 +55,18 @@ petri-decide 0.5.0 — diagnosis
 summary: 1 error(s), 1 warning(s) — to fix
 ```
 
-Statuts : `✓` ok, `·` information, `⚠` avertissement, `✗` erreur (code de sortie 1).
-`doctor` n'envoie **aucune** requête : il ne vérifie pas qu'une clé est valide, seulement
-qu'elle est présente. Pour un modèle GLiNER Hugging Face, il regarde le cache local ;
-`--load-models` charge réellement les modèles (téléchargement éventuel) puis exécute les
-exemples de contrôle. `--json` donne `{"version", "config", "ok", "errors", "warnings",
-"checks": [{"name", "status", "message"}]}`. En Python : `petri_decide.doctor.diagnose()`.
+Statuses: `✓` ok, `·` information, `⚠` warning, `✗` error (exit code 1). `doctor` sends
+**no** request: it does not check that a key is valid, only that it is present. For a
+Hugging Face GLiNER model, it looks at the local cache; `--load-models` actually loads the
+models (downloading them if needed) then runs the control examples. `--json` gives
+`{"version", "config", "ok", "errors", "warnings", "checks": [{"name", "status",
+"message"}]}`. In Python: `petri_decide.doctor.diagnose()`.
 
 ## `init`
 
 ```console
-$ petri-decide init mon-projet --template openai --provider scaleway
-Project openai, scaleway created in mon-projet:
+$ petri-decide init my-project --template openai --provider scaleway
+Project openai, scaleway created in my-project:
   workflow.yaml
   requests.jsonl
   labeled.jsonl
@@ -76,25 +76,24 @@ Project openai, scaleway created in mon-projet:
   .gitignore
 Next steps:
   1. cp .env.example .env, fill in SCW_SECRET_KEY, then load it
-  2. petri-decide doctor mon-projet/workflow.yaml
-  3. petri-decide verify mon-projet/workflow.yaml
-  4. petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl
+  2. petri-decide doctor my-project/workflow.yaml
+  3. petri-decide verify my-project/workflow.yaml
+  4. petri-decide run my-project/workflow.yaml my-project/requests.jsonl
 ```
 
-| `--template` | Routage | Exécutant `llm` |
+| `--template` | Routing | `llm` executor |
 |---|---|---|
-| `sans-llm` (défaut) | mots-clés | `echo` (aucune dépendance, aucune clé) |
-| `openai` | mots-clés | serveur compatible OpenAI (`--provider`, défaut `scaleway`) |
-| `gliner` | GLiNER2 local, `tau: 0.4` de départ | `echo`, ou un LLM si `--provider` est donné |
+| `no-llm` (default; alias `sans-llm`) | keywords | `echo` (no dependency, no key) |
+| `openai` | keywords | OpenAI-compatible server (`--provider`, default `scaleway`) |
+| `gliner` | local GLiNER2, starting `tau: 0.4` | `echo`, or an LLM if `--provider` is given |
 
 | `--provider` | `base_url` | `model` | `api_key_env` |
 |---|---|---|---|
 | `scaleway` | `https://api.scaleway.ai/v1` | `mistral-small-3.2-24b-instruct-2506` | `SCW_SECRET_KEY` |
 | `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `mistral` | `https://api.mistral.ai/v1` | `mistral-small-latest` | `MISTRAL_API_KEY` |
-| `ollama` | `http://localhost:11434/v1` | `qwen2.5:7b` | — (serveur local) |
+| `ollama` | `http://localhost:11434/v1` | `qwen2.5:7b` | — (local server) |
 
-Aucune clé n'est jamais écrite : `.env.example` ne contient que des noms de variables et
-`.gitignore` exclut `.env`. Un fichier existant n'est pas écrasé sans `--force`.
-En Python : `petri_decide.scaffold.write_project(dossier, "openai", "mistral")`.
-
+No key is ever written: `.env.example` only contains variable names and `.gitignore`
+excludes `.env`. An existing file is not overwritten without `--force`.
+In Python: `petri_decide.scaffold.write_project(folder, "openai", "mistral")`.

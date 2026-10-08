@@ -4,7 +4,7 @@ Pour chaque bloc de code des pages Markdown (README, docs/, examples/, fichiers
 communautaires) :
 
 - ``python`` : exécuté tel quel dans un projet de départ (``petri-decide init
-  mon-projet``, ``workflow.yaml`` copié à la racine, ``audit.jsonl`` produit par un run).
+  my-project``, ``workflow.yaml`` copié à la racine, ``audit.jsonl`` produit par un run).
   Un bloc précédé de ``<!-- doc-test: fragment ... -->`` dépend de variables du contexte
   (``cfg``, une politique maison…) : il est seulement compilé, ses imports de
   ``petri_decide`` sont résolus, et tout nom de l'API publique qu'il utilise doit y être
@@ -116,8 +116,8 @@ def starter_project(tmp_path_factory: pytest.TempPathFactory) -> Path:
     base = tmp_path_factory.mktemp("doc-sandbox")
     env = _clean_env()
     with contextlib.chdir(base):
-        assert cli.main(["init", "mon-projet"], out=io.StringIO(), err=io.StringIO()) == 0
-    shutil.copy(base / "mon-projet" / "workflow.yaml", base / "workflow.yaml")
+        assert cli.main(["init", "my-project"], out=io.StringIO(), err=io.StringIO()) == 0
+    shutil.copy(base / "my-project" / "workflow.yaml", base / "workflow.yaml")
     code = (
         "import petri_decide\n"
         "from petri_decide import JsonlAuditSink\n"

@@ -14,20 +14,20 @@ def _section(text: str, title: str) -> str:
 
 
 def test_readme_guarantees_state_their_conditions():
-    section = _section((ROOT / "README.md").read_text(encoding="utf-8"), "## Ce qui est garanti")
+    section = _section((ROOT / "README.md").read_text(encoding="utf-8"), "## What is guaranteed")
     # Formulations absolues de 0.3.0, inexactes.
-    assert "chaque run finit dans un état final propre" not in section
-    assert "quel que soit le comportement du routeur" not in section
+    assert "every run ends in a clean final state" not in section
+    assert "whatever the router does" not in section
     # Conditions et limites désormais explicites.
     for expected in (
         "MalformedInput",
         "on_failure",
         "fail-closed",
         "RunLockedError",
-        "appels de modèle comptés",
+        "counted model calls",
         "task.record()",
-        "au moins une fois",
-        "expressions régulières",
+        "at least once",
+        "regular expressions",
         "audit-verify",
     ):
         assert expected in section.replace("**", ""), expected
@@ -36,7 +36,7 @@ def test_readme_guarantees_state_their_conditions():
 def test_verification_doc_lists_what_is_not_proven():
     section = _section(
         (ROOT / "docs" / "verification.md").read_text(encoding="utf-8"),
-        "## Ce qui n'est pas prouvé",
+        "## What is not proven",
     )
     for expected in ("MalformedInput", "fail-closed", "task.charge()", "RunLockedError"):
         assert expected in section.replace("*", ""), expected

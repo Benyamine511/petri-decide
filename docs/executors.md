@@ -1,193 +1,192 @@
-# Exécutants
+# Executors
 
-## Contrat
+## Contract
 
-Un exécutant est un appelable `(TaskView) -> sortie` :
+An executor is a callable `(TaskView) -> output`:
 
-| L'exécutant… | Le réseau tire… |
+| The executor… | The net fires… |
 |---|---|
-| renvoie une valeur | la transition elle-même (succès) |
-| renvoie `Outcome("nom", valeur)` | l'issue déclarée dans `outcomes` |
-| lève `ExecutionError` (ou toute exception) | `on_failure` ; sans `on_failure` : `RunError` |
+| returns a value | the transition itself (success) |
+| returns `Outcome("name", value)` | the outcome declared in `outcomes` |
+| raises `ExecutionError` (or any exception) | `on_failure`; without `on_failure`: `RunError` |
 
-`TaskView` est **en lecture seule** : `text`, `data`, `output` (dernière sortie),
-`outputs` (par transition), `errors` (échecs précédents), `run_id`, `transition`,
-`max_calls`. Plusieurs exécutants peuvent tourner en parallèle : aucun ne peut modifier
-l'état partagé. Pour écrire dans `task.data`, déclarez `store: cle` sur la transition.
+`TaskView` is **read-only**: `text`, `data`, `output` (last output), `outputs` (per
+transition), `errors` (previous failures), `run_id`, `transition`, `max_calls`. Several
+executors can run in parallel: none can modify the shared state. To write into
+`task.data`, declare `store: key` on the transition.
 
-La lecture seule est profonde : les dictionnaires et listes imbriqués sont des
-`FrozenDict` / `FrozenList` (des `dict` / `list` ordinaires en lecture : `json.dumps`,
-`isinstance`, itération fonctionnent), toute modification lève `TypeError`, et les autres
-objets (modèles Pydantic…) sont des copies propres à l'exécution. Pour travailler sur
-une copie modifiable : `copy.deepcopy(task.data["x"])`, `dict(...)` ou `list(...)`.
+Read-only is deep: nested dictionaries and lists are `FrozenDict` / `FrozenList` (plain
+`dict` / `list` for reading: `json.dumps`, `isinstance`, iteration work), any
+modification raises `TypeError`, and other objects (Pydantic models…) are copies private
+to the execution. To work on a modifiable copy: `copy.deepcopy(task.data["x"])`,
+`dict(...)` or `list(...)`.
 
-**Reprises et échecs précédents.** À une nouvelle tentative, `OpenAICompatible` et
-`PydanticAIExecutor` ajoutent au prompt un **résumé** des échecs précédents
-(`task.errors`) pour aider le modèle à se corriger : les 3 derniers seulement, une erreur
-de serveur réduite à « erreur du serveur (HTTP 403) » (jamais le corps de la réponse ni
-l'URL), caractères de contrôle retirés, 200 caractères au plus par ligne
-(`petri_decide.execution.feedback.summarize_errors`, réutilisable dans vos exécutants).
+**Retries and previous failures.** On a new attempt, `OpenAICompatible` and
+`PydanticAIExecutor` add to the prompt a **summary** of the previous failures
+(`task.errors`) to help the model correct itself: the last 3 only, a server error reduced
+to "server error (HTTP 403)" (never the response body or the URL), control characters
+removed, at most 200 characters per line
+(`petri_decide.execution.feedback.summarize_errors`, reusable in your executors).
 
-## `max_calls` : la borne qui couvre les boucles internes
+## `max_calls`: the bound that covers internal loops
 
-Chaque exécution a un budget d'appels de modèle (`max_calls`, défaut 1). `verify` en
-déduit une borne prouvée sur tout le run, comparée à `net.max_calls`.
+Each execution has a budget of model calls (`max_calls`, default 1). `verify` derives
+from it a proven bound on the whole run, compared to `net.max_calls`.
 
-`net.max_calls` est **aussi appliqué à l'exécution** (utile si la preuve n'est pas
-exigée, `require_verified=False`, ou après une reprise forcée) : chaque exécution reçoit
-au plus ce qui reste du budget du run (`task.max_calls` peut donc être inférieur au
-`max_calls` de la transition ; dans un lot parallèle, le reste est réparti dans l'ordre
-du lot). Budget épuisé : l'exécutant **n'est pas appelé**, l'exécution échoue avec
-`BudgetExceeded` et le réseau prend `on_failure`. Si un exécutant déclare après coup
-plus d'appels que son budget (`task.record`), le run s'arrête (`RunError`).
+`net.max_calls` is **also enforced at run time** (useful if the proof is not required,
+`require_verified=False`, or after a forced resumption): each execution receives at most
+what remains of the run's budget (`task.max_calls` can therefore be lower than the
+`max_calls` of the transition; in a parallel batch, the remainder is shared in batch
+order). Budget exhausted: the executor **is not called**, the execution fails with
+`BudgetExceeded` and the net takes `on_failure`. If an executor declares afterwards more
+calls than its budget (`task.record`), the run stops (`RunError`).
 
-Seuls les appels **comptés** entrent dans ces bornes : ceux des exécutants fournis, et
-ceux qu'un exécutant maison déclare avec `task.charge()` / `task.record()`. Un appel de
-modèle fait par du code maison sans le déclarer échappe à la borne.
+Only **counted** calls enter these bounds: those of the bundled executors, and those that
+a custom executor declares with `task.charge()` / `task.record()`. A model call made by
+custom code without declaring it escapes the bound.
 
-- `OpenAICompatible` : exactement un appel par exécution ;
-- `PydanticAIExecutor` : `UsageLimits(request_limit=max_calls)` ; un agent avec outils
-  ne peut pas dépasser la borne. Pour un modèle OpenAI ou compatible donné par son nom
-  (`base_url`, préfixe `openai:`), chaque requête HTTP envoyée est comptée, **même en cas
-  d'échec**, et le SDK OpenAI n'a plus de nouvelles tentatives cachées (`max_retries=0`).
-  Avec un objet modèle ou un autre fournisseur, ce sont les requêtes rapportées par
-  Pydantic AI qui sont comptées (requêtes abouties) ; les nouvelles tentatives internes du
-  SDK de ce fournisseur ne sont ni désactivées ni comptées ;
-- exécutant maison : appelez `task.charge()` avant chaque appel de modèle, la borne est
-  alors appliquée (`BudgetExceeded` au-delà) ; si vous ne pouvez compter qu'après coup,
-  `task.record(n)` enregistre `n` appels déjà faits (même au-delà de la limite) puis lève
-  `BudgetExceeded` si elle est dépassée. Mettez `max_calls: 0` pour du code pur.
+- `OpenAICompatible`: exactly one call per execution;
+- `PydanticAIExecutor`: `UsageLimits(request_limit=max_calls)`; an agent with tools cannot
+  exceed the bound. For an OpenAI or compatible model given by its name (`base_url`,
+  `openai:` prefix), each HTTP request sent is counted, **even when it fails**, and the
+  OpenAI SDK no longer has hidden retries (`max_retries=0`). With a model object or
+  another provider, the requests reported by Pydantic AI are counted (completed
+  requests); the internal retries of that provider's SDK are neither disabled nor
+  counted;
+- custom executor: call `task.charge()` before each model call, the bound is then
+  enforced (`BudgetExceeded` beyond it); if you can only count afterwards,
+  `task.record(n)` records `n` calls already made (even beyond the limit) then raises
+  `BudgetExceeded` if it is exceeded. Set `max_calls: 0` for pure code.
 
-## Aucune reprise cachée
+## No hidden retry
 
-Les reprises passent par le réseau (voir les budgets dans [Concepts](concepts.md)). Les
-échecs précédents sont transmis : `task.errors`, et les exécutants fournis les ajoutent
-au prompt pour que le modèle se corrige.
+Retries go through the net (see the budgets in [Concepts](concepts.md)). Previous
+failures are passed on: `task.errors`, and the bundled executors add them to the prompt
+so that the model corrects itself.
 
-## Réglages communs aux deux exécutants LLM
+## Settings common to both LLM executors
 
-`OpenAICompatible` et `PydanticAIExecutor` acceptent les **mêmes noms** (en Python comme
-dans le YAML) :
+`OpenAICompatible` and `PydanticAIExecutor` accept the **same names** (in Python as in
+the YAML):
 
-| Réglage | Rôle | Défaut |
+| Setting | Role | Default |
 |---|---|---|
-| `model`, `base_url` | modèle et serveur compatible OpenAI | — |
-| `api_key_env` / `api_key` | variable relue à chaque appel / clé fixe | aucune clé |
-| `instructions` | prompt système | aucun |
-| `output_type` | classe Pydantic de la sortie (validée) | texte |
-| `temperature`, `max_tokens` | génération | 0.0 / rien (OpenAI) ; rien (Pydantic AI) |
-| `timeout` | **échéance totale** de l'appel, en secondes ; `None` = aucune | **60 s** |
-| `settings` | autres champs (`top_p`, `seed`…) | aucun |
+| `model`, `base_url` | model and OpenAI-compatible server | — |
+| `api_key_env` / `api_key` | variable read again at each call / fixed key | no key |
+| `instructions` | system prompt | none |
+| `output_type` | Pydantic class of the output (validated) | text |
+| `temperature`, `max_tokens` | generation | 0.0 / nothing (OpenAI); nothing (Pydantic AI) |
+| `timeout` | **total deadline** of the call, in seconds; `None` = none | **60 s** |
+| `settings` | other fields (`top_p`, `seed`…) | none |
 
-Anciens noms toujours acceptés (alias) : `system` (= `instructions`), `output_model`
-(= `output_type`) et, pour `OpenAICompatible`, `extra_body` (= `settings`). Donner un nom
-et son alias à la fois lève `ValueError` (`ConfigError` depuis le YAML).
+Old names still accepted (aliases): `system` (= `instructions`), `output_model`
+(= `output_type`) and, for `OpenAICompatible`, `extra_body` (= `settings`). Giving a name
+and its alias at the same time raises `ValueError` (`ConfigError` from the YAML).
 
-Le `timeout` couvre tout l'appel : connexion, envoi, attente et lecture de la réponse
-(et, pour un agent Pydantic AI, toutes ses requêtes et ses outils). Dépassé, il lève
-`ExecutionError` (« délai total dépassé (60 s)… ») et le réseau prend `on_failure`.
+The `timeout` covers the whole call: connection, sending, waiting and reading the
+response (and, for a Pydantic AI agent, all its requests and tools). When exceeded, it
+raises `ExecutionError` ("total deadline exceeded (60 s)…") and the net takes
+`on_failure`.
 
-### Erreurs HTTP expliquées
+### HTTP errors explained
 
-Les deux exécutants traduisent les réponses d'erreur courantes (message `ExecutionError`
-commençant par `HTTP <code>`, sans clé ni corps de réponse) :
+Both executors translate the common error responses (`ExecutionError` message starting
+with `HTTP <code>`, without key or response body):
 
-| Code | Message (extrait) | À vérifier |
+| Code | Message (excerpt) | To check |
 |---|---|---|
-| 401 | clé d'API refusée ; vérifiez la variable … | la clé, le fournisseur |
-| 403 | accès refusé ; clé invalide (Scaleway répond 403, pas 401, à une clé invalide) ou sans droits sur le modèle … | clé, droits du projet |
-| 404 | modèle … ou adresse introuvable | `model`, `base_url` (souvent `/v1`) |
-| 400, 422 | requête refusée ; modèle inconnu ou réglage non pris en charge | `model`, `temperature`, `max_tokens`, `settings` |
-| 429 | quota ou limite de débit atteint | patienter, `--concurrency`, quota |
-| 5xx | erreur du serveur du fournisseur | réessayer plus tard |
+| 401 | API key refused; check the variable … | the key, the provider |
+| 403 | access denied; … invalid key (some providers, including Scaleway, answer 403 rather than 401) or no rights on the model … | key, project rights |
+| 404 | model … or address not found | `model`, `base_url` (often `/v1`) |
+| 400, 422 | request refused; model … unknown to this server or setting not supported | `model`, `temperature`, `max_tokens`, `settings` |
+| 429 | quota or rate limit reached | wait, `--concurrency`, quota |
+| 5xx | provider server error | retry later |
 
-> **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
-> qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
-> incohérent : chaque exécutant borne lui-même sa durée (`timeout` ; pour vos fonctions
-> Python, utilisez les délais de vos clients HTTP/SQL).
+> **No global deadline imposed by the orchestrator.** An executor runs in a thread, which
+> cannot be interrupted from the outside without risking an inconsistent state: each
+> executor bounds its own duration (`timeout`; for your Python functions, use the
+> timeouts of your HTTP/SQL clients).
 
-## LLM compatible OpenAI (local ou distant)
+## OpenAI-compatible LLM (local or remote)
 
-<!-- doc-test: fragment (variables du contexte : Analyse, modèle Pydantic de la réponse) -->
+<!-- doc-test: fragment (context variables: Analysis, Pydantic model of the answer) -->
 ```python
 from petri_decide import OpenAICompatible
 
 OpenAICompatible(
     "qwen2.5:7b",
     base_url="http://localhost:11434/v1",  # Ollama, vLLM, TGI...
-    output_type=Analyse,
+    output_type=Analysis,
     json_mode=True,
-    api_key_env="MON_API_KEY",
+    api_key_env="MY_API_KEY",
 )
 ```
 
-Sans dépendance (`urllib`). Avec `output_type` (un `BaseModel` Pydantic), la réponse est
-validée ; une sortie non conforme lève `ExecutionError` avec les champs fautifs. La
-réponse est bornée à `max_response_bytes` (défaut 10 Mio, `ExecutionError` « réponse
-trop volumineuse » au-delà).
+No dependency (`urllib`). With `output_type` (a Pydantic `BaseModel`), the response is
+validated; a non-conforming output raises `ExecutionError` with the faulty fields. The
+response is bounded by `max_response_bytes` (default 10 MiB, `ExecutionError` "response
+too large" beyond it).
 
-Clé : `api_key_env="MA_VARIABLE"` est relue à chaque appel. Si la variable est absente
-ou vide, l'appel échoue avec `ExecutionError` (« variable d'environnement MA_VARIABLE
-absente ou vide : définissez-la… », jamais une valeur) **sans rien envoyer ni compter**,
-comme avec `PydanticAIExecutor` ; dans un run, le réseau prend `on_failure`. Sans
-`api_key_env` (serveur local), aucune clé n'est demandée.
+Key: `api_key_env="MY_VARIABLE"` is read again at each call. If the variable is missing
+or empty, the call fails with `ExecutionError` ("environment variable MY_VARIABLE absent
+or empty: set it…", never a value) **without sending or counting anything**, as with
+`PydanticAIExecutor`; in a run, the net takes `on_failure`. Without `api_key_env` (local
+server), no key is required.
 
-`temperature=None` n'envoie pas de température (modèles qui la refusent) ; `max_tokens`
-n'est envoyé que s'il est réglé ; `settings` ajoute des champs tels quels à la requête
-mais ne peut pas redéfinir `model`, `messages`, `temperature`, `max_tokens`,
-`response_format` ni `stream`.
+`temperature=None` sends no temperature (models that refuse it); `max_tokens` is only
+sent if it is set; `settings` adds fields as is to the request but cannot redefine
+`model`, `messages`, `temperature`, `max_tokens`, `response_format` or `stream`.
 
 ## Pydantic AI
 
-<!-- doc-test: fragment (variables du contexte : Analyse, mon_outil) -->
+<!-- doc-test: fragment (context variables: Analysis, my_tool) -->
 ```python
 from petri_decide import PydanticAIExecutor
 
 PydanticAIExecutor(
     "qwen2.5:7b",
     base_url="http://localhost:11434/v1",
-    output_type=Analyse,
+    output_type=Analysis,
     instructions="...",
-    tools=[mon_outil],
+    tools=[my_tool],
 )
 ```
 
-`retries=0` est imposé à l'agent : toutes les reprises passent par le réseau. Un objet
-modèle Pydantic AI peut aussi être passé directement. `settings` reçoit tout réglage
-`ModelSettings` de Pydantic AI (`top_p`, `seed`, `extra_body`, ou `timeout` **par
-requête** HTTP, en plus de l'échéance totale) ; un réglage donné à la fois en paramètre
-et dans `settings` lève `ValueError`. Un serveur injoignable lève `ExecutionError`
-(« serveur injoignable (URL) »). Pydantic AI envoie `max_tokens` sous le nom
-`max_completion_tokens`.
+`retries=0` is imposed on the agent: all retries go through the net. A Pydantic AI model
+object can also be passed directly. `settings` receives any Pydantic AI `ModelSettings`
+setting (`top_p`, `seed`, `extra_body`, or `timeout` **per** HTTP request, on top of the
+total deadline); a setting given both as a parameter and in `settings` raises
+`ValueError`. An unreachable server raises `ExecutionError` ("unreachable server
+(URL)"). Pydantic AI sends `max_tokens` under the name `max_completion_tokens`.
 
-Clé d'API d'un modèle donné par son nom :
+API key of a model given by its name:
 
-- `api_key_env="MA_VARIABLE"` : la variable est **relue à chaque appel** (rotation sans
-  redémarrage), avec `base_url` (serveur compatible OpenAI) ou sans (`"openai:gpt-4o"`,
-  ou un nom sans préfixe : API OpenAI). Si elle est absente ou vide au moment d'un appel,
-  l'appel échoue avec `ExecutionError` (« variable d'environnement MA_VARIABLE absente
-  ou vide : définissez-la… », jamais la valeur) **sans rien envoyer** ; dans un run, le
-  réseau prend la transition `on_failure`.
-- `api_key=` : clé fixe (`str` ou `Secret`).
-- ni l'un ni l'autre : avec `base_url`, serveur local sans authentification ; sans
-  `base_url`, la variable standard du fournisseur (`OPENAI_API_KEY`…), lue par Pydantic AI.
-- `api_key` / `api_key_env` avec un autre fournisseur (`"anthropic:..."`) ou avec un objet
-  modèle : `ConfigError` au démarrage (en 0.3.0, l'option était ignorée en silence).
+- `api_key_env="MY_VARIABLE"`: the variable is **read again at each call** (rotation
+  without restart), with `base_url` (OpenAI-compatible server) or without
+  (`"openai:gpt-4o"`, or a name without prefix: OpenAI API). If it is missing or empty at
+  the time of a call, the call fails with `ExecutionError` ("environment variable
+  MY_VARIABLE absent or empty: set it…", never the value) **without sending anything**;
+  in a run, the net takes the `on_failure` transition.
+- `api_key=`: fixed key (`str` or `Secret`).
+- neither: with `base_url`, local server without authentication; without `base_url`, the
+  provider's standard variable (`OPENAI_API_KEY`…), read by Pydantic AI.
+- `api_key` / `api_key_env` with another provider (`"anthropic:..."`) or with a model
+  object: `ConfigError` at startup (in 0.3.0, the option was silently ignored).
 
-## Fonction Python
+## Python function
 
 ```yaml
 executors:
-  scoring: {type: python, callable: "mes_regles:score"}   # mes_regles.py à côté du YAML
+  scoring: {type: python, callable: "my_rules:score"}   # my_rules.py next to the YAML
 ```
 
 ## Secrets
 
-- une clé n'apparaît jamais dans `repr`, les erreurs ou l'audit ;
-- `api_key_env` est relu à chaque appel (rotation sans redémarrage) ;
-- le modèle ne voit jamais la clé.
+- a key never appears in `repr`, errors or the audit;
+- `api_key_env` is read again at each call (rotation without restart);
+- the model never sees the key.
 
-En secteur régulé, ne donnez **aucune** clé au processus : pointez `base_url` vers un
-*credential broker* (proxy qui injecte la clé à la sortie, par exemple Infisical Agent
-Vault ou une passerelle d'agents) et laissez `api_key_env` vide. C'est le modèle « proxy »
-du brouillon IETF CB4A.
+In a regulated sector, give the process **no** key at all: point `base_url` to a
+*credential broker* (a proxy that injects the key on the way out, for example Infisical
+Agent Vault or an agent gateway) and leave `api_key_env` empty. This is the "proxy" model
+of the IETF CB4A draft.

@@ -1,107 +1,109 @@
-# Gouvernance et traçabilité
+# Governance and traceability
 
-## Audit sans données brutes
+## Audit without raw data
 
-Chaque run produit une suite d'événements : `run_started`, `decision`,
-`execution_started`, `fired`, `execution_failed`, `human_review`, `hook_failed`,
-`run_resumed`, `run_finished`. Un événement ne contient **jamais** le texte d'une demande ni la sortie d'un modèle : seulement des noms,
-des scores, des raisons et des empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit).
+Each run produces a sequence of events: `run_started`, `decision`, `execution_started`,
+`fired`, `execution_failed`, `human_review`, `hook_failed`, `run_resumed`,
+`run_finished`. An event **never** contains the text of a request or the output of a
+model: only names, scores, reasons and fingerprints (SHA-256, or HMAC-SHA256 with an
+audit key).
 
-| Champ | Contenu |
+| Field | Contents |
 |---|---|
-| `input_hash` | empreinte de la demande d'origine, répétée dans **chaque** événement |
-| `content_hash` | empreinte de ce qu'un point de décision a routé (peut différer après un fan-in) |
-| `output_hash` | empreinte **déterministe** de la sortie d'un exécutant (JSON canonique : ensembles triés, modèles Pydantic et dataclasses par leurs champs) ; une sortie sans forme canonique (objet quelconque) n'a pas d'empreinte : `output_hash` vide et `extra.output_unhashable` = son type |
-| `error_type`, `error_hash` | type de l'erreur et empreinte de son message (jamais le message) |
-| `config_hash` | empreinte de la configuration (calibrations comprises) |
+| `input_hash` | fingerprint of the original request, repeated in **every** event |
+| `content_hash` | fingerprint of what a decision point routed (may differ after a fan-in) |
+| `output_hash` | **deterministic** fingerprint of an executor's output (canonical JSON: sorted sets, Pydantic models and dataclasses by their fields); an output without a canonical form (arbitrary object) has no fingerprint: empty `output_hash` and `extra.output_unhashable` = its type |
+| `error_type`, `error_hash` | type of the error and fingerprint of its message (never the message) |
+| `config_hash` | fingerprint of the configuration (calibrations included) |
 
-Avec une clé d'audit (voir ci-dessous), ces empreintes de contenu sont des HMAC-SHA256
-(préfixe `hmac-sha256:`) : on ne peut plus retrouver une demande courte (« Bonjour »,
-un numéro de dossier) en essayant un dictionnaire de textes. Sans clé, ce sont des
-SHA-256 (préfixe `sha256:`), comme en 0.3.0.
+With an audit key (see below), these content fingerprints are HMAC-SHA256 (prefix
+`hmac-sha256:`): a short request ("Bonjour", a file number) can no longer be recovered by
+trying a dictionary of texts. Without a key, they are SHA-256 (prefix `sha256:`), as in
+0.3.0.
 
-## Audit chaîné et vérification
+## Chained audit and verification
 
-Les événements de **chaque run** forment une chaîne, toujours active, sans
-configuration :
+The events of **each run** form a chain, always active, without configuration:
 
-| Champ | Contenu |
+| Field | Contents |
 |---|---|
-| `seq` | numéro de l'événement dans le run : 1, 2, 3… (un saut n'est possible que juste avant `run_resumed`) |
-| `prev_hash` | `hash` de l'événement précédent du même run (absent pour le premier) |
-| `hash` | empreinte de l'événement : SHA-256 (sans clé) ou HMAC-SHA256 (avec clé) de sa représentation JSON canonique (`json.dumps(..., sort_keys=True, separators=(",", ":"), ensure_ascii=False)`), champ `hash` exclu |
+| `seq` | number of the event in the run: 1, 2, 3… (a gap is only possible just before `run_resumed`) |
+| `prev_hash` | `hash` of the previous event of the same run (absent for the first) |
+| `hash` | fingerprint of the event: SHA-256 (without key) or HMAC-SHA256 (with key) of its canonical JSON representation (`json.dumps(..., sort_keys=True, separators=(",", ":"), ensure_ascii=False)`), `hash` field excluded |
 
-Vérification :
+Verification:
 
 ```bash
-petri-decide audit-verify audit.jsonl          # code 0 : intègre, 1 : altéré
+petri-decide audit-verify audit.jsonl          # exit code 0: intact, 1: altered
 ```
 
 ```python
 from petri_decide import verify_audit
 
-report = verify_audit("audit.jsonl")  # ou une liste d'événements / de dict
+report = verify_audit("audit.jsonl")  # or a list of events / dicts
 print(report.summary())  # report.ok, .errors, .warnings, .runs
 ```
 
-La première ligne du résumé distingue le **fichier** de la **vérification** :
+The first line of the summary distinguishes the **file** from the **verification**:
 
-| Résumé | Signification |
+| Summary | Meaning |
 |---|---|
-| `INTÈGRE … fichier signé HMAC-SHA256, vérifié avec clé` | authentifié |
-| `INTÈGRE … fichier chaîné SHA-256 sans signature, vérifié sans clé` | intègre, non authentifié (avertissement) |
-| `NON AUTHENTIFIÉ (clé absente) … signatures NON vérifiées` | fichier signé, aucune clé fournie : définissez `PETRI_AUDIT_KEY` (ou `--key-env`) ; code 1 |
-| `ALTÉRÉ OU INVALIDE …` | au moins une erreur d'intégrité (détail en `✗`) ; code 1 |
+| `INTACT … file signed with HMAC-SHA256, verified with key` | authenticated |
+| `INTACT … file chained with SHA-256 without signature, verified without key` | intact, not authenticated (warning) |
+| `NOT AUTHENTICATED (key missing) … signatures NOT verified` | signed file, no key given: set `PETRI_AUDIT_KEY` (or `--key-env`); exit code 1 |
+| `ALTERED OR INVALID …` | at least one integrity error (details marked `✗`); exit code 1 |
 
-`report.file_mode` (`"hmac-sha256"`, `"sha256"`, `"mixte"`, `"inconnu"`) décrit le
-fichier, `report.keyed` dit si une clé a servi à vérifier, `report.key_missing` signale
-un fichier signé vérifié sans clé.
+`report.file_mode` (`"hmac-sha256"`, `"sha256"`, `"mixte"` (mixed), `"inconnu"`
+(unknown); machine-readable values kept from 0.4) describes the file, `report.keyed` says
+whether a key was used to verify, `report.key_missing` flags a signed file verified
+without a key. Likewise, `report.runs` maps each `run_id` to `"terminé"` (finished) or
+`"incomplet"` (incomplete).
 
-La vérification signale la **suppression**, la **modification**, la **duplication** ou
-le **réordonnancement** d'un événement, une ligne coupée, et un run **tronqué** (dernier
-événement autre que `run_finished` ; `--allow-incomplete` / `allow_incomplete=True` pour
-un run en cours ou interrompu). Les runs peuvent être entrelacés dans le fichier
-(`run_many`). Pour un audit SQL, passez les `payload` triés par `run_id, seq` :
+Verification reports the **deletion**, **modification**, **duplication** or
+**reordering** of an event, a truncated line, and a **truncated** run (last event other
+than `run_finished`; `--allow-incomplete` / `allow_incomplete=True` for a run in progress
+or interrupted). Runs can be interleaved in the file (`run_many`). For an SQL audit, pass
+the `payload` values sorted by `run_id, seq`:
 `verify_audit(json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq"))`.
 
-**Reprise.** Après un crash, `run_resumed` se rattache (`prev_hash`) au dernier
-événement couvert par le checkpoint. Les événements du pas interrompu (émis après ce
-checkpoint, puis rejoués) restent dans le fichier ; la vérification les compte et le
-signale en avertissement.
+**Resumption.** After a crash, `run_resumed` attaches (`prev_hash`) to the last event
+covered by the checkpoint. The events of the interrupted step (emitted after that
+checkpoint, then replayed) stay in the file; verification counts them and reports it as
+a warning.
 
-### Clé d'audit (recommandée en production)
+### Audit key (recommended in production)
 
-Définissez la variable d'environnement `PETRI_AUDIT_KEY` (au moins 16 caractères
-aléatoires, par exemple `python -c "import secrets; print(secrets.token_urlsafe(32))"`),
-dans le processus qui exécute **et** dans celui qui vérifie. Rien d'autre à changer :
-`Orchestrator`, `run`, `resume` et `audit-verify` la lisent automatiquement. En Python,
-`Orchestrator(..., audit_key=...)` ou `audit_key_env="AUTRE_VARIABLE"` (`None` : jamais
-de clé) ; en ligne de commande, `audit-verify --key-env AUTRE_VARIABLE`.
+Set the environment variable `PETRI_AUDIT_KEY` (at least 16 random characters, for
+example `python -c "import secrets; print(secrets.token_urlsafe(32))"`), in the process
+that runs **and** in the one that verifies. Nothing else to change: `Orchestrator`,
+`run`, `resume` and `audit-verify` read it automatically. In Python,
+`Orchestrator(..., audit_key=...)` or `audit_key_env="OTHER_VARIABLE"` (`None`: never a
+key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
 
-- La clé n'est jamais écrite (audit, checkpoint, provenance, messages) ; seules des
-  sous-clés dérivées servent aux calculs. `provenance["audit_chain"]` indique seulement
-  l'algorithme (`hmac-sha256` ou `sha256`).
-- Un run doit être repris avec la **même** clé : sinon `resume` refuse avec un message
-  explicite (la chaîne deviendrait invérifiable).
-- Avec une clé, un événement non signé (`sha256:`) est une erreur : on ne peut pas
-  « rétrograder » le fichier en le recalculant sans clé.
+- The key is never written (audit, checkpoint, provenance, messages); only derived
+  subkeys are used for the computations. `provenance["audit_chain"]` only gives the
+  algorithm (`hmac-sha256` or `sha256`).
+- A run must be resumed with the **same** key: otherwise `resume` refuses with an
+  explicit message (the chain would become unverifiable).
+- With a key, an unsigned event (`sha256:`) is an error: the file cannot be
+  "downgraded" by recomputing it without a key.
 
-### Limites
+### Limits
 
-- **Sans clé**, le chaînage détecte les accidents et les retouches partielles, mais
-  **pas** une personne capable de réécrire tout le fichier : elle peut recalculer toute
-  la chaîne. `audit-verify` le rappelle par un avertissement. Utilisez une clé (gardée
-  hors de portée de ceux qui peuvent écrire l'audit) pour une preuve d'intégrité.
-- Le chaînage est **par run** : supprimer un run entier du fichier n'est pas détectable
-  par le fichier seul. Comparez la liste des runs (`report.runs`) à votre source de
-  vérité (base métier, journal des demandes) si nécessaire.
-- La fin d'un pas interrompu par un crash (événements émis après le dernier checkpoint)
-  n'est pas vérifiable : ces événements ne font pas partie du chemin finalement suivi.
-- Un fichier d'audit écrit par 0.3.0 (sans `hash`) est signalé « non chaîné ».
+- **Without a key**, chaining detects accidents and partial edits, but **not** a person
+  able to rewrite the whole file: they can recompute the whole chain. `audit-verify`
+  reminds it with a warning. Use a key (kept out of reach of those who can write the
+  audit) for a proof of integrity.
+- Chaining is **per run**: deleting a whole run from the file cannot be detected from the
+  file alone. Compare the list of runs (`report.runs`) to your source of truth (business
+  database, request log) if needed.
+- The end of a step interrupted by a crash (events emitted after the last checkpoint)
+  cannot be verified: these events are not part of the path finally followed.
+- An audit file written by 0.3.0 (without `hash`) is reported as "unchained event".
 
 ## Destinations
 
-<!-- doc-test: fragment (variables du contexte : cfg, psycopg, dsn) -->
+<!-- doc-test: fragment (context variables: cfg, psycopg, dsn) -->
 ```python
 from petri_decide import DbApiAuditSink, JsonlAuditSink, Orchestrator, OtelObserver
 
@@ -110,54 +112,53 @@ Orchestrator(
     audit=[
         JsonlAuditSink("audit.jsonl"),
         DbApiAuditSink(lambda: psycopg.connect(dsn), paramstyle="format"),
-        OtelObserver(),  # un span par événement
+        OtelObserver(),  # one span per event
     ],
 )
 ```
 
-L'audit est **fail-closed** : si une destination échoue, le run s'arrête. Aucun
-traitement n'a lieu sans trace : avant d'appeler un exécutant ou un relecteur,
-l'orchestrateur émet `execution_started` (transition, `extra.kind`, `extra.budget` pour un
-exécutant ou `extra.reviewer` pour une revue) ; si cet événement ne peut pas être écrit,
-l'exécutant n'est **pas** appelé. Un `execution_started` sans `fired` /
-`execution_failed` correspondant signale une exécution interrompue (arrêt brutal, audit
-devenu indisponible) : son effet de bord a pu avoir lieu. Un exécutant non appelé faute
-de budget n'a pas d'`execution_started` (seulement `execution_failed`).
+The audit is **fail-closed**: if a destination fails, the run stops. No processing takes
+place without a trace: before calling an executor or a reviewer, the orchestrator emits
+`execution_started` (transition, `extra.kind`, `extra.budget` for an executor or
+`extra.reviewer` for a review); if this event cannot be written, the executor is **not**
+called. An `execution_started` without a matching `fired` / `execution_failed` reveals an
+interrupted execution (abrupt stop, audit that became unavailable): its side effect may
+have happened. An executor not called for lack of budget has no `execution_started`
+(only `execution_failed`).
 
-`JsonlAuditSink` est **durable par défaut** : chaque `emit` attend que la ligne soit sur
-le disque (`os.fsync`, et le dossier à la création du fichier). Pour un gros volume où
-la perte des dernières lignes en cas de coupure de courant est acceptable,
-`JsonlAuditSink("audit.jsonl", fsync=False)` se contente de `flush` (la ligne survit à
-un arrêt du processus, pas à une panne du système).
+`JsonlAuditSink` is **durable by default**: each `emit` waits until the line is on disk
+(`os.fsync`, and the folder when the file is created). For a large volume where losing the
+last lines in a power cut is acceptable, `JsonlAuditSink("audit.jsonl", fsync=False)`
+only does a `flush` (the line survives a process stop, not a system failure).
 
-`DbApiAuditSink` peut être partagé par plusieurs runs en parallèle (`run_many`, fan-out) :
-toutes les écritures passent par un thread d'écriture dédié qui possède l'unique
-connexion. Une fabrique simple comme `lambda: sqlite3.connect("audit.db")` suffit (pas
-besoin de `check_same_thread=False`). `emit` reste synchrone et relève l'erreur du pilote
-dans le run concerné ; une connexion devenue inutilisable est rouverte au prochain
-événement. `close()` peut être appelé depuis n'importe quel thread.
+`DbApiAuditSink` can be shared by several runs in parallel (`run_many`, fan-out): all
+writes go through a dedicated writer thread that owns the single connection. A simple
+factory such as `lambda: sqlite3.connect("audit.db")` is enough (no need for
+`check_same_thread=False`). `emit` stays synchronous and re-raises the driver error in
+the run concerned; a connection that became unusable is reopened at the next event.
+`close()` can be called from any thread.
 
 ## Provenance
 
-`result.provenance` décrit ce qui a produit le résultat : version, empreinte de
-configuration, preuve faite ou non, routeur de chaque point (type, modèle), empreinte de
-chaque calibration conforme, et chaque exécutant (type, modèle, URL ; jamais de secret).
+`result.provenance` describes what produced the result: version, configuration
+fingerprint, proof done or not, router of each point (type, model), fingerprint of each
+conformal calibration, and each executor (type, model, URL; never a secret).
 
-## Revues humaines
+## Human reviews
 
-Chaque paire `approve`/`reject` désigne un `reviewer`. Un relecteur nommé sans politique
-est refusé au démarrage. Branchez votre outil de validation avec une politique Python :
+Each `approve`/`reject` pair designates a `reviewer`. A named reviewer without a policy is
+refused at startup. Plug in your approval tool with a Python policy:
 
-<!-- doc-test: fragment (variables du contexte : cfg et vos deux politiques de revue) -->
+<!-- doc-test: fragment (context variables: cfg and your two review policies) -->
 ```python
 from petri_decide import Orchestrator
 
-Orchestrator(cfg, human={"expert": file_validation_experts, "manager": file_validation_managers})
+Orchestrator(cfg, human={"expert": expert_validation_queue, "manager": manager_validation_queue})
 ```
 
-## Pour un comité de risque
+## For a risk committee
 
-Les éléments à présenter : le rapport `verify` (propriétés prouvées et bornes),
-la calibration conforme et son évaluation sur un jeu séparé (taux de couverture et de
-repli humain), un extrait d'audit et la provenance d'un résultat. Ces éléments aident à
-documenter un système ; ils ne remplacent pas une analyse juridique de conformité.
+What to present: the `verify` report (proven properties and bounds), the conformal
+calibration and its evaluation on a separate set (coverage and human fallback rates), an
+audit excerpt and the provenance of a result. These elements help document a system;
+they do not replace a legal compliance analysis.

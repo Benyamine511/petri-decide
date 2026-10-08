@@ -1,166 +1,166 @@
-# Référence de configuration
+# Configuration reference
 
-Formats : `dict` Python, `.json`, `.yaml`/`.yml` (PyYAML est installé avec le cœur depuis 0.4). Toute incohérence lève
-`ConfigError` au chargement avec le chemin de la clé fautive. **Les clés inconnues sont
-refusées.** **Une clé présente deux fois dans un même objet est refusée** (YAML : avec
-ligne et colonne des deux occurrences ; la fusion YAML `<<` reste permise) : sans ce
-contrôle, la seconde écraserait silencieusement la première (deux transitions de même
-nom n'en feraient qu'une). Les chemins relatifs sont résolus depuis le dossier du fichier.
+Formats: Python `dict`, `.json`, `.yaml`/`.yml` (PyYAML is installed with the core since
+0.4). Any inconsistency raises `ConfigError` at load time with the path of the faulty key.
+**Unknown keys are refused.** **A key present twice in the same object is refused** (YAML:
+with the line and column of both occurrences; the YAML merge `<<` is still allowed):
+without this check, the second would silently overwrite the first (two transitions with
+the same name would become one). Relative paths are resolved from the folder of the file.
 
-Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
+Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 
-## Racine
+## Root
 
-| Clé | Description |
+| Key | Description |
 |---|---|
-| `name`, `description`, `version` | informatif |
-| `net` | le réseau (obligatoire) |
-| `routing` | un point de décision (objet) ou plusieurs (liste) |
-| `executors` | `nom: {type, ...}` |
-| `humans` | `relecteur: {type, ...}` ; `human` (un seul objet) = relecteur `default` |
-| `detectors` | détecteurs maison : `nom: {class: "module:Classe", options: {...}}` ou `nom: {callable: "module:fonction"}` ; built-in type (0.5.0): `nom: {type: gliner-entities, options: {...}}` ([details](routing.md#the-built-in-gliner-entities-detector-050)) ; chacun doit être utilisé par un point ([détails](routing.md#détecteurs-maison)) |
+| `name`, `description`, `version` | informative |
+| `net` | the net (required) |
+| `routing` | one decision point (object) or several (list) |
+| `executors` | `name: {type, ...}` |
+| `humans` | `reviewer: {type, ...}`; `human` (a single object) = reviewer `default` |
+| `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in type (0.5.0): `name: {type: gliner-entities, options: {...}}` ([details](routing.md#the-built-in-gliner-entities-detector-050)); each must be used by a point ([details](routing.md#custom-detectors)) |
 
 ## `net`
 
-| Clé | Défaut | Description |
+| Key | Default | Description |
 |---|---|---|
-| `places` | — | liste des places (identifiants uniques) |
-| `initial` | `{}` | marquage initial, ex. `{request: 1, budget_llm: 2}` |
-| `terminal` | — | places finales ; elles ne peuvent pas être consommées |
-| `budgets` | `[]` | `[{pool, used}]` : invariant `pool + used` constant, prouvé |
-| `max_fires` | `30` | garde-fou ; `verify` prouve qu'il n'est jamais atteint |
-| `max_calls` | aucun | borne sur les appels de modèle d'un run, prouvée par `verify` |
-| `parallel` | `true` | exécutants indépendants d'un même pas en parallèle |
-| `transitions` | — | `nom: {...}` ; l'ordre de déclaration départage les égalités |
+| `places` | — | list of places (unique identifiers) |
+| `initial` | `{}` | initial marking, e.g. `{request: 1, budget_llm: 2}` |
+| `terminal` | — | final places; they cannot be consumed |
+| `budgets` | `[]` | `[{pool, used}]`: invariant `pool + used` constant, proven |
+| `max_fires` | `30` | safeguard; `verify` proves that it is never reached |
+| `max_calls` | none | bound on the model calls of a run, proven by `verify` |
+| `parallel` | `true` | independent executors of the same step run in parallel |
+| `transitions` | — | `name: {...}`; declaration order breaks ties |
 
 ### Transition
 
-| Clé | Description |
+| Key | Description |
 |---|---|
-| `pre`, `post` | jetons consommés / produits (`{place: poids}`, poids ≥ 1) ; `pre` non vide |
-| `priority` | entier, plus grand = choisi d'abord (défaut 0) |
-| `hook` | appelé après le tir : intégré (`normalize_whitespace`), fourni en Python, ou `module:fonction`. S'il lève une exception, le run continue : événement d'audit `hook_failed` (type et empreinte de l'erreur) et message dans `result.errors` |
-| `executor` | nom d'un exécutant → transition `execute` |
-| `max_calls` | appels de modèle autorisés par exécution (défaut 1 ; 0 pour du code pur) |
-| `store` | clé de `task.data` où écrire la sortie |
-| `on_failure` | issue tirée si l'exécutant échoue (même `pre` obligatoire) |
-| `outcomes` | `{nom: transition}` : issues métier typées (même `pre` obligatoire) |
-| `human` | `approve` ou `reject` ; il faut exactement une paire par `pre` et relecteur |
-| `reviewer` | relecteur de la revue (défaut `default`) |
+| `pre`, `post` | tokens consumed / produced (`{place: weight}`, weight ≥ 1); `pre` not empty |
+| `priority` | integer, greater = chosen first (default 0) |
+| `hook` | called after firing: built-in (`normalize_whitespace`), passed in Python, or `module:function`. If it raises, the run goes on: audit event `hook_failed` (type and fingerprint of the error) and a message in `result.errors` |
+| `executor` | name of an executor → `execute` transition |
+| `max_calls` | model calls allowed per execution (default 1; 0 for pure code) |
+| `store` | key of `task.data` where the output is written |
+| `on_failure` | outcome fired if the executor fails (same `pre` required) |
+| `outcomes` | `{name: transition}`: typed business outcomes (same `pre` required) |
+| `human` | `approve` or `reject`; exactly one pair per `pre` and reviewer is needed |
+| `reviewer` | reviewer of the review (default `default`) |
 
-## `routing` (point de décision)
+## `routing` (decision point)
 
-| Clé | Défaut | Description |
+| Key | Default | Description |
 |---|---|---|
-| `name` | `route` | nom du point (unique) |
-| `source` | `request` | place où la décision est prise (une seule par point) |
-| `field` | aucun | le routeur lit `task.data[field]` au lieu du texte |
-| `labels` | — | `nom: {transition, description, keywords, tau}` |
-| `fallback` | — | route de repli ; son `pre` doit valoir exactement `{source: 1}` |
-| `error` | aucun | route des entrées malformées (sinon `MalformedInput`) ; même règle |
-| `tau` | `0.75` | seuil de confiance dans [0, 1] |
-| `conformal` | aucun | fichier de calibration conforme (remplace `tau`) |
-| `instruction` | `""` | question posée au classifieur |
-| `detectors` | `[pii]` | drapeaux calculés sur l'entrée : `pii` intégré, ou détecteur déclaré dans la clé racine `detectors` |
-| `constraints` | `[]` | `{when, forbid, redirect}` ; `redirect` ne peut viser aucun label interdit par une contrainte du point ([détails](routing.md#contraintes)) |
-| `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` ou `python` + paramètres |
-| `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify` ; few-shot GLiNER seulement avec `router.few_shot: true` |
-| `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
-| `max_chars` | `20000` (`2000` for a `gliner` / `gliner-onnx` point, 0.5.0) | au-delà, l'entrée est malformée ; `verify` warns when a GLiNER point accepts more than 2000 |
+| `name` | `route` | name of the point (unique) |
+| `source` | `request` | place where the decision is taken (only one per point) |
+| `field` | none | the router reads `task.data[field]` instead of the text |
+| `labels` | — | `name: {transition, description, keywords, tau}` |
+| `fallback` | — | fallback route; its `pre` must be exactly `{source: 1}` |
+| `error` | none | route for malformed inputs (otherwise `MalformedInput`); same rule |
+| `tau` | `0.75` | confidence threshold in [0, 1] |
+| `conformal` | none | conformal calibration file (replaces `tau`) |
+| `instruction` | `""` | question asked to the classifier |
+| `detectors` | `[pii]` | flags computed on the input: built-in `pii`, or a detector declared in the root key `detectors` |
+| `constraints` | `[]` | `{when, forbid, redirect}`; `redirect` may not target a label forbidden by a constraint of the point ([details](routing.md#constraints)) |
+| `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` or `python` + parameters |
+| `examples` | `[]` | `{text, expect}` (label or `fallback`): checks run by `verify`; GLiNER few-shot only with `router.few_shot: true` |
+| `whitespace_is_corruption` | `false` | multiple spaces = corrupted input (prose only) |
+| `max_chars` | `20000` (`2000` for a `gliner` / `gliner-onnx` point, 0.5.0) | beyond it, the input is malformed; `verify` warns when a GLiNER point accepts more than 2000 |
 | `temperature` | `1.0` | 0.5.0, opt-in: `T` in ]0, 100] applied to the router probabilities (`< 1` sharpens); see [Calibration](calibration.md#optional-per-label-bias-and-temperature-050) |
 | `bias` | none | 0.5.0, opt-in: per-label offsets, inline `{label: number}` (every label) or a file written by `petri-decide fit-bias` |
 
-Chaque route doit consommer exactement 1 jeton de la source. Une route appartient à un
-seul point. Les caractères `(` et `)` sont interdits dans les noms et descriptions de
-labels (réservés par GLiNER2). For a GLiNER point (0.5.0), the instruction, the label
-descriptions and the few-shot example texts may not contain any GLiNER2 reserved marker
-(`(`, `)`, `[P]`, `[L]`, `[C]`, `[E]`, `[R]`, `[DESCRIPTION]`, `[EXAMPLE]`, `[OUTPUT]`). Pour un routeur GLiNER, `instruction` et `max_chars` ont
-un effet mesuré sur la qualité et la latence : voir
-[Régler un routeur GLiNER](routing.md#régler-un-routeur-gliner--ce-quil-faut-savoir).
+Each route must consume exactly 1 token of the source. A route belongs to a single point.
+The characters `(` and `)` are forbidden in label names and descriptions (reserved by
+GLiNER2). For a GLiNER point (0.5.0), the instruction, the label descriptions and the
+few-shot example texts may not contain any GLiNER2 reserved marker (`(`, `)`, `[P]`,
+`[L]`, `[C]`, `[E]`, `[R]`, `[DESCRIPTION]`, `[EXAMPLE]`, `[OUTPUT]`). For a GLiNER
+router, `instruction` and `max_chars` have a measured effect on quality and latency: see
+[Tuning a GLiNER router](routing.md#tuning-a-gliner-router-what-you-need-to-know).
 
-### Label (`labels.<nom>`)
+### Label (`labels.<name>`)
 
-| Clé | Défaut | Description |
+| Key | Default | Description |
 |---|---|---|
-| `transition` | — | route tirée quand ce label est choisi (obligatoire, transition existante) |
-| `description` | `""` | texte lu par les routeurs GLiNER (voir le [Guide de calibration](calibration.md)) |
-| `keywords` | `[]` | mots-clés du routeur `keyword` : préfixes de mots, insensibles à la casse |
-| `tau` | `tau` du point | seuil propre à ce label, dans [0, 1] |
+| `transition` | — | route fired when this label is chosen (required, existing transition) |
+| `description` | `""` | text read by the GLiNER routers (see the [Calibration guide](calibration.md)) |
+| `keywords` | `[]` | keywords of the `keyword` router: word prefixes, case-insensitive |
+| `tau` | `tau` of the point | threshold specific to this label, in [0, 1] |
 
-### Contrainte (`constraints[i]`)
+### Constraint (`constraints[i]`)
 
-| Clé | Description |
+| Key | Description |
 |---|---|
-| `when` | drapeau qui active la contrainte : un nom de la liste `detectors` du point (obligatoire) |
-| `forbid` | liste non vide de labels du point, interdits quand le drapeau est levé |
-| `redirect` | label qui reçoit la probabilité des labels interdits (facultatif ; ne peut viser aucun label interdit par une contrainte du point) |
+| `when` | flag that activates the constraint: a name from the `detectors` list of the point (required) |
+| `forbid` | non-empty list of labels of the point, forbidden when the flag is raised |
+| `redirect` | label that receives the probability of the forbidden labels (optional; may not target a label forbidden by a constraint of the point) |
 
-### Exemple de contrôle (`examples[i]`)
+### Control example (`examples[i]`)
 
-| Clé | Description |
+| Key | Description |
 |---|---|
-| `text` | texte de la demande |
-| `expect` | label attendu, ou `fallback` si la demande doit partir au repli |
+| `text` | text of the request |
+| `expect` | expected label, or `fallback` if the request must go to the fallback |
 
-### Routeurs
+### Routers
 
-| `type` | Paramètres |
+| `type` | Parameters |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
 | `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
-| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`) |
-| `python` | `class` (obligatoire, `"module:Classe"`, hors bibliothèque standard), `options` (arguments nommés) ; l'instance doit avoir `probabilities(text, labels, instruction)` |
+| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`) |
+| `python` | `class` (required, `"module:Class"`, outside the standard library), `options` (keyword arguments); the instance must have `probabilities(text, labels, instruction)` |
 
 ## `executors`
 
-| `type` | Paramètres |
+| `type` | Parameters |
 |---|---|
 | `echo` | — |
-| `python` | `callable: "module:fonction"` (le dossier de la configuration est importable) |
-| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Classe`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers` ; alias : `system`, `output_model`, `extra_body` |
-| `pydantic-ai` | mêmes clés que `openai` (sauf `json_mode`, `headers`) ; alias : `system`, `output_model` |
+| `python` | `callable: "module:function"` (the folder of the configuration is importable) |
+| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`; aliases: `system`, `output_model`, `extra_body` |
+| `pydantic-ai` | same keys as `openai` (except `json_mode`, `headers`); aliases: `system`, `output_model` |
 
-Les exécutants passés en Python (`Orchestrator(executors=...)`) remplacent ceux de la
-configuration. Un exécutant fourni mais non référencé est une erreur (faute de frappe).
+Executors passed in Python (`Orchestrator(executors=...)`) replace those of the
+configuration. An executor that is passed but not referenced is an error (typo).
 
-> **Une configuration est du code.** `callable`, `output_model`, `output_type` et les
-> hooks désignent des modules Python qui sont **exécutés** au chargement ; de même, un
-> export `gliner-onnx` contient un `gliner_onnx.py` exécuté. Ne chargez que des
-> configurations et des exports de confiance.
+> **A configuration is code.** `callable`, `output_model`, `output_type` and hooks
+> designate Python modules that are **executed** at load time; likewise, a `gliner-onnx`
+> export contains a `gliner_onnx.py` that is executed. Only load trusted configurations
+> and exports.
 >
-> Le dossier de la configuration n'est cherché **que pendant l'import** de ces modules
-> (`sys.path` est restauré ensuite) : un fichier placé à côté ne masque pas un module du
-> même nom pour le reste du processus. Faites donc les imports de vos modules locaux en
-> tête de fichier. Deux configurations dont les dossiers contiennent chacun un module du
-> même nom (`tools.py`) sont signalées par une `ConfigError` (« conflit de nom ») au
-> lieu de partager silencieusement le premier chargé.
+> The folder of the configuration is searched **only during the import** of these modules
+> (`sys.path` is restored afterwards): a file placed next to it does not shadow a module of
+> the same name for the rest of the process. So import your local modules at the top of
+> the file. Two configurations whose folders each contain a module with the same name
+> (`tools.py`) are reported with a `ConfigError` ("name conflict") instead of silently
+> sharing the first one loaded.
 
 ## `humans`
 
-| `type` | Paramètres |
+| `type` | Parameters |
 |---|---|
-| `approve_all` | — (défaut pour le relecteur `default` uniquement) |
+| `approve_all` | — (default for the `default` reviewer only) |
 | `reject_all` | — |
-| `reject_if_matches` | `pattern` : expression régulière cherchée dans le texte et la sortie |
+| `reject_if_matches` | `pattern`: regular expression searched in the text and the output |
 | `interactive` | — (terminal) |
 
-Un relecteur nommé sans politique est refusé : aucune approbation silencieuse.
+A named reviewer without a policy is refused: no silent approval.
 
-**`approve_all` n'est pas une relecture.** Le relecteur `default` sans configuration
-approuve tout, pour que le workflow de référence tourne d'emblée ; `verify` (et
-`petri-decide verify`) affiche alors un avertissement, de même pour tout relecteur
-configuré en `approve_all`. En production, choisissez `interactive`,
-`reject_if_matches` ou votre propre politique (`Orchestrator(human=...)`).
+**`approve_all` is not a review.** The `default` reviewer without configuration approves
+everything, so that the reference workflow runs out of the box; `verify` (and
+`petri-decide verify`) then shows a warning, as for any reviewer configured as
+`approve_all`. In production, choose `interactive`, `reject_if_matches` or your own
+policy (`Orchestrator(human=...)`).
 
-**En ligne de commande (`petri-decide run` / `resume`)**, l'approbation automatique
-*implicite* est refusée (code 2) : un relecteur absent de `humans` exige
-`--allow-approve-all`. Un `type: approve_all` écrit dans la configuration reste accepté —
-c'est un choix explicite et versionné — avec un avertissement sur la sortie d'erreur à
-chaque exécution. L'API Python ne change pas (seul `verify()` avertit).
+**On the command line (`petri-decide run` / `resume`)**, *implicit* automatic approval is
+refused (exit code 2): a reviewer missing from `humans` requires `--allow-approve-all`. A
+`type: approve_all` written in the configuration is still accepted — it is an explicit,
+versioned choice — with a warning on the error output at each run. The Python API does
+not change (only `verify()` warns).
 
-**Abandon après échec.** Un run peut atteindre une place terminale alors que la dernière
-exécution d'un exécutant a échoué (par exemple `give_up` après les reprises, puis
-approbation automatique) : `result.warnings` le signale (« … la dernière exécution de
-run_llm a échoué (abandon après échec) … »), ainsi que `extra.last_execution_failed` de
-l'événement `run_finished`. Testez `result.warnings` ou `result.errors` avant d'utiliser
+**Abandonment after failure.** A run can reach a terminal place although the last
+execution of an executor failed (for example `give_up` after the retries, then automatic
+approval): `result.warnings` reports it ("… the last execution of run_llm failed
+(abandonment after failure) …"), as does `extra.last_execution_failed` of the
+`run_finished` event. Check `result.warnings` or `result.errors` before using
 `result.output`.

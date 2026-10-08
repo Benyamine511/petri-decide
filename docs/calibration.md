@@ -1,124 +1,125 @@
-# Guide de calibration (GLiNER)
+# Calibration guide (GLiNER)
 
-Le routeur `keyword` sert à prototyper. En production, un routeur GLiNER classe chaque
-demande sans entraînement, guidé par les **descriptions** des labels ; `tau` décide ensuite
-ce qui est routé automatiquement et ce qui part en repli (revue humaine). Ce guide donne la
-démarche, de la rédaction des descriptions au choix de `tau`.
+The `keyword` router is for prototyping. In production, a GLiNER router classifies each
+request without training, guided by the **descriptions** of the labels; `tau` then decides
+what is routed automatically and what goes to the fallback (human review). This guide
+gives the approach, from writing the descriptions to choosing `tau`.
 
-## 1. Écrire les descriptions des labels
+## 1. Write the label descriptions
 
-La `description` est le seul texte que GLiNER lit pour comprendre un label (le nom du
-label compte aussi : gardez-le court et parlant). Mesures faites avec
-GLiNER2.5-multi-Decide (export ONNX, local) sur 30 demandes françaises étiquetées
-(10 par label), labels `simple` / `complexe` / `humain` du workflow de référence :
+The `description` is the only text GLiNER reads to understand a label (the label name
+counts too: keep it short and meaningful). Measurements made with GLiNER2.5-multi-Decide
+(ONNX export, local) on 30 labeled French requests (10 per label), labels `simple` /
+`complexe` / `humain` of the reference workflow:
 
-| Style de description | Exactitude (30 ex.) |
+| Description style | Accuracy (30 ex.) |
 |---|---|
-| aucune description (nom du label seul) | 60 % |
-| phrases complètes en français (« tâche simple sur un texte fourni : résumer, … ») | 53 % |
-| verbes à l'infinitif (« transformer un texte : résumer, traduire, … ») | 70 % |
-| descriptions en anglais sur des demandes en français | 60 % |
-| courte liste de **noms**, en français (descriptions de 0.3) | 87 % |
-| même style, `humain` et `complexe` précisés (descriptions de 0.4) | 93 % |
+| no description (label name alone) | 60 % |
+| full sentences in French ("tâche simple sur un texte fourni : résumer, …") | 53 % |
+| infinitive verbs ("transformer un texte : résumer, traduire, …") | 70 % |
+| descriptions in English on French requests | 60 % |
+| short list of **nouns**, in French (0.3 descriptions) | 87 % |
+| same style, `humain` and `complexe` made more precise (0.4 descriptions) | 93 % |
 
-Une seconde mesure, plus large, **inverse ce classement** : sur 180 phrases françaises
-d'assistant vocal (MASSIVE 1.1, 12 intentions, 15 par intention, même modèle, export ONNX
-fp32), avec l'intervalle de confiance à 95 % :
+A second, broader measurement **reverses this ranking**: on 180 French voice-assistant
+sentences (MASSIVE 1.1, 12 intents, 15 per intent, same model, fp32 ONNX export), with
+the 95 % confidence interval:
 
-| Style | Exactitude (180 ex.) |
+| Style | Accuracy (180 ex.) |
 |---|---|
-| **nom du label seul**, en français (`reglage_alarme`) | **77,2 %** [70,6-82,7] |
-| nom + phrase complète (« L'utilisateur veut régler une alarme… ») | 73,3 % [66,4-79,3] |
-| nom + mots-clés | 67,8 % [60,6-74,2] |
-| nom + exemple de phrase | 64,4 % [57,2-71,1] |
-| nom + verbes | 62,2 % [55,0-69,0] |
-| nom + courte liste de noms | 59,4 % [52,1-66,3] |
+| **label name alone**, in French (`reglage_alarme`) | **77.2 %** [70.6-82.7] |
+| name + full sentence ("L'utilisateur veut régler une alarme…") | 73.3 % [66.4-79.3] |
+| name + keywords | 67.8 % [60.6-74.2] |
+| name + example sentence | 64.4 % [57.2-71.1] |
+| name + verbs | 62.2 % [55.0-69.0] |
+| name + short list of nouns | 59.4 % [52.1-66.3] |
 
-Les descriptions y créent des labels « attracteurs » (un label décrit avec « heure »
-absorbait 76 prédictions sur 180) et quadruplent la taille du prompt.
+There, descriptions create "attractor" labels (a label described with "heure" absorbed 76
+predictions out of 180) and quadruple the size of the prompt.
 
-**La meilleure formulation dépend donc des données.** Règles qui en découlent :
+**The best wording therefore depends on the data.** Rules that follow:
 
-- **mesurez au moins trois styles** sur votre jeu étiqueté : nom seul, nom + phrase
-  courte (« L'utilisateur veut… »), nom + courte liste de noms ; changez une seule chose à
-  la fois et comparez sur les **mêmes** demandes ;
-- avec beaucoup de labels (au-delà de ~15), commencez par les **noms seuls** : 60
-  intentions décrites tombent à 36,8 %, 60 noms seuls tiennent 55,2 % ;
-- des noms de labels **parlants**, dans la **langue des demandes** ;
-- des catégories **disjointes** : un mot partagé par deux descriptions les rapproche ;
-- un label « fourre-tout » (`humain` : sensible, hors périmètre…) reste le plus faible
-  (8/10 ici, 3/5 sur un jeu de contrôle). Ne comptez pas sur lui seul : le **repli**
-  (`fallback`, sous `tau`), les **détecteurs** (`pii`) et les **contraintes** (`forbid`,
-  `redirect`) couvrent les cas sensibles de façon déterministe.
+- **measure at least three styles** on your labeled set: name alone, name + short sentence
+  ("L'utilisateur veut…", "The user wants…"), name + short list of nouns; change one thing
+  at a time and compare on the **same** requests;
+- with many labels (beyond ~15), start with **names alone**: 60 described intents drop to
+  36.8 %, 60 names alone hold 55.2 %;
+- **meaningful** label names, in the **language of the requests**;
+- **disjoint** categories: a word shared by two descriptions brings them closer;
+- a "catch-all" label (`humain`: sensitive, out of scope…) remains the weakest (8/10
+  here, 3/5 on a control set). Do not rely on it alone: the **fallback** (`fallback`,
+  below `tau`), the **detectors** (`pii`) and the **constraints** (`forbid`, `redirect`)
+  cover the sensitive cases deterministically.
 
-Ces mesures sont faites **sans few-shot** (les `examples` du point ne sont que des
-contrôles, voir [Routage](routing.md#routeurs)) : avec `few_shot: true`, les deux
-exemples du workflow de référence font tomber l'exactitude à 15/30.
+These measurements are made **without few-shot** (the `examples` of the point are only
+checks, see [Routing](routing.md#routers)): with `few_shot: true`, the two examples of the
+reference workflow make the accuracy drop to 15/30.
 
-L'échelle des probabilités change avec la formulation (probabilité médiane du meilleur
-label : 0,30 avec les listes de noms, 0,86 avec les noms seuls) : un `tau` réglé pour une
-formulation ne vaut rien pour une autre, **recalibrez** après chaque changement.
-Renseignez aussi `instruction` (voir [Ce que voit le modèle](routing.md#ce-que-voit-le-modèle)).
+The probability scale changes with the wording (median probability of the best label:
+0.30 with lists of nouns, 0.86 with names alone): a `tau` tuned for one wording is
+worthless for another, **recalibrate** after each change. Also set `instruction` (see
+[What the model sees](routing.md#what-the-model-sees)).
 
-Essayez une description sur quelques phrases avec
-`petri-decide try workflow.yaml "votre demande"`, qui affiche les probabilités.
+Try a description on a few sentences with `petri-decide try workflow.yaml "your request"`,
+which shows the probabilities.
 
-## 2. Constituer les jeux étiquetés
+## 2. Build the labeled sets
 
-Deux fichiers `.jsonl` **disjoints**, une ligne `{"text": ..., "label": ...}` par demande :
+Two **disjoint** `.jsonl` files, one `{"text": ..., "label": ...}` line per request:
 
-- `labeled.jsonl` pour choisir `tau` (au moins 30 exemples **routés** ; 100 ou plus
-  pour une estimation stable) ;
-- `labeled_eval.jsonl` pour contrôler le résultat, jamais utilisé pour régler.
+- `labeled.jsonl` to choose `tau` (at least 30 **routed** examples; 100 or more for a
+  stable estimate);
+- `labeled_eval.jsonl` to check the result, never used for tuning.
 
-Prenez des demandes réelles (anonymisées), dans les proportions de la production, y
-compris des cas limites. `petri-decide init projet/ --template gliner` en crée un modèle.
+Take real (anonymized) requests, in the proportions of production, including edge cases.
+`petri-decide init project/ --template gliner` creates a template of them.
 
-## 3. Choisir `tau`
+## 3. Choose `tau`
 
 ```bash
 petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
 ```
 
-La commande balaie `tau` et recommande le seuil qui route le plus de demandes en gardant
-l'exactitude visée sur la part routée. Résultat réel (même modèle, descriptions de 0.4) :
+The command sweeps `tau` and recommends the threshold that routes the most requests while
+keeping the target accuracy on the routed share. Real result (same model, 0.4
+descriptions):
 
 ```text
-  tau   routage auto  exactitude auto  repli
-  0.35   100.0%         93.3%          0.0%  ← recommandé
+  tau   auto routing  auto accuracy    fallback
+  0.35   100.0%         93.3%          0.0%  ← recommended
   0.40    86.7%         92.3%         13.3%
   0.50    60.0%         94.4%         40.0%
   0.60    23.3%        100.0%         76.7%
-tau recommandé : 0.35 (routage auto 100.0%, exactitude 93.3% ≥ 90%)
+recommended tau: 0.35 (auto routing 100.0%, accuracy 93.3% ≥ 90%); ...
 ```
 
-À retenir :
+To remember:
 
-- la probabilité du meilleur label est une **softmax** sur les labels du point : avec 3
-  labels, elle vaut toujours au moins 1/3 et dépasse rarement 0.6. Le `tau: 0.6` du
-  workflow de référence (pensé pour `keyword`) enverrait ici 77 % des demandes en repli ;
-- `tau` ne corrige pas une confusion : il échange de la couverture contre de
-  l'exactitude. Si l'exactitude plafonne, retravaillez les descriptions ou les labels.
+- the probability of the best label is a **softmax** over the labels of the point: with 3
+  labels, it is always at least 1/3 and rarely exceeds 0.6. The `tau: 0.6` of the
+  reference workflow (designed for `keyword`) would send 77 % of the requests to the
+  fallback here;
+- `tau` does not fix a confusion: it trades coverage for accuracy. If the accuracy
+  plateaus, rework the descriptions or the labels.
 
-### Ce que mesure la calibration : le routeur seul
+### What calibration measures: the router alone
 
-`calibrate` (balayage de `tau` comme `--conformal`, et `--eval`) mesure les
-probabilités **brutes du routeur** : les détecteurs (`pii`…) ne sont pas exécutés et les
-contraintes (`forbid`, `redirect`) ne sont pas appliquées. C'est le sens statistique
-correct : la garantie conforme dit « le label vrai est dans l'ensemble prédit avec une
-probabilité ≥ 1 − α », elle porte sur le routeur. Les contraintes sont une règle
-déterministe appliquée **ensuite**, à chaque décision en production : un texte signalé
-dont la route est interdite part au repli (raison `all_forbidden` si toutes ses routes
-le sont) ou au `redirect`, quel que soit le seuil.
+`calibrate` (`tau` sweep as well as `--conformal`, and `--eval`) measures the **raw
+probabilities of the router**: the detectors (`pii`…) are not run and the constraints
+(`forbid`, `redirect`) are not applied. This is the statistically correct meaning: the
+conformal guarantee says "the true label is in the predicted set with a probability
+≥ 1 − α", it is about the router. The constraints are a deterministic rule applied
+**afterwards**, at each decision in production: a flagged text whose route is forbidden
+goes to the fallback (reason `all_forbidden` if all its routes are) or to the `redirect`,
+whatever the threshold.
 
-En 0.4.0, la calibration appliquait les contraintes : le label vrai d'un exemple signalé
-recevait une probabilité nulle (score de non-conformité 1). Dès que plus d'`alpha` des
-exemples étaient signalés, le seuil devenait nul (`qhat = 1`, tous les labels
-sous-calibrés, tout au repli) ; le balayage de `tau` comptait ces exemples comme des
-replis ou des erreurs. Gardez donc dans vos jeux étiquetés les demandes qui contiennent
-des données personnelles, avec leur vraie intention : elles comptent pour le routeur.
-**Recalibrez** toute calibration produite par 0.4.0 sur un point qui a des contraintes
-(voir [Migration](migration-0.4.md#de-040-à-041)).
+In 0.4.0, calibration applied the constraints: the true label of a flagged example got a
+zero probability (non-conformity score 1). As soon as more than `alpha` of the examples
+were flagged, the threshold became zero (`qhat = 1`, every label under-calibrated,
+everything to the fallback); the `tau` sweep counted these examples as fallbacks or
+errors. So keep in your labeled sets the requests that contain personal data, with their
+true intent: they count for the router. **Recalibrate** any calibration produced by 0.4.0
+on a point that has constraints (see [Migration](migration-0.4.md#from-040-to-041)).
 
 ### Optional: per-label bias and temperature (0.5.0)
 
@@ -171,26 +172,27 @@ they are already good: compare on your own separate labeled set before adopting 
 the same data, the fitted temperature was below 1 (0.45 to 0.95 depending on the label
 wording), i.e. the raw softmax was under-confident.
 
-## 4. Contrôler sur le jeu séparé
+## 4. Check on the separate set
 
 ```bash
 petri-decide calibrate workflow.yaml labeled_eval.jsonl
 ```
 
-Sur notre jeu de contrôle de 15 demandes, `tau: 0.35` donne **80 %** d'exactitude (et non
-93 %) : avec si peu d'exemples, l'estimation du jeu de réglage est optimiste. Si le
-contrôle reste sous la cible, ajoutez des exemples, revoyez les descriptions, ou montez
-`tau` en acceptant plus de repli. Pour une **garantie** statistique plutôt qu'une
-estimation, utilisez la calibration conforme (`--conformal --alpha 0.05`, voir
-[Routage](routing.md#prédiction-conforme-recommandé-en-production)) ; avec moins de ~30
-exemples par label, en `--mode global` (le mode `mondrian` par défaut envoie alors
-presque tout au repli).
+On our control set of 15 requests, `tau: 0.35` gives **80 %** accuracy (not 93 %): with
+so few examples, the estimate of the tuning set is optimistic. If the check stays below
+the target, add examples, revise the descriptions, or raise `tau` and accept more
+fallback. For a statistical **guarantee** rather than an estimate, use conformal
+calibration (`--conformal --alpha 0.05`, see
+[Routing](routing.md#conformal-prediction-recommended-in-production)); with fewer than
+~30 examples per label, in `--mode global` (the default `mondrian` mode then sends almost
+everything to the fallback).
 
-## 5. Recalibrer
+## 5. Recalibrate
 
-À chaque changement de modèle, de descriptions, de labels, d'instruction ou de type de
-demandes. Ne passez pas à l'INT8 pour gagner du temps : avec l'export multilingue,
-recalibrer ne suffit pas (voir [INT8](routing.md#int8--à-éviter-avec-lexport-multilingue)). L'empreinte de la calibration conforme entre dans l'empreinte de
-configuration : un checkpoint créé avec une autre calibration n'est pas repris par défaut.
-`petri-decide doctor workflow.yaml --load-models` vérifie que le modèle se charge et que
-les exemples de contrôle (`examples:`) passent toujours.
+At each change of model, descriptions, labels, instruction or type of requests. Do not
+switch to INT8 to save time: with the multilingual export, recalibrating is not enough
+(see [INT8](routing.md#int8-avoid-with-the-multilingual-export)). The fingerprint of the
+conformal calibration is part of the configuration fingerprint: a checkpoint created with
+another calibration is not resumed by default. `petri-decide doctor workflow.yaml
+--load-models` checks that the model loads and that the control examples (`examples:`)
+still pass.

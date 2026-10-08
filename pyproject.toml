@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "petri-decide"
 version = "0.4.2"
-description = "Orchestration d'agents vérifiable : contrôle par réseau de Petri, routage par classifieur local non génératif."
+description = "Verifiable agent orchestration: Petri-net control flow proven before execution, routing by a local non-generative classifier."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
@@ -16,7 +16,7 @@ classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
     "Intended Audience :: Developers",
-    "Natural Language :: French",
+    "Natural Language :: English",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Programming Language :: Python :: 3.11",
@@ -27,14 +27,14 @@ classifiers = [
     "Topic :: Software Development :: Libraries :: Python Modules",
     "Typing :: Typed",
 ]
-# Le cœur ne dépend que de PyYAML (format des workflows) ; tout le reste est optionnel.
+# The core only depends on PyYAML (workflow format); everything else is optional.
 dependencies = ["pyyaml>=6"]
 
 [project.optional-dependencies]
-# Conservé pour compatibilité (0.3) : PyYAML fait désormais partie du cœur.
+# Kept for compatibility (0.3): PyYAML is now part of the core.
 yaml = ["pyyaml>=6"]
 pydantic = ["pydantic>=2"]
-# gliner2 seul n'installe que le client distant : l'inférence locale demande [local]
+# gliner2 alone only installs the remote client: local inference needs [local]
 # (PyTorch, transformers < 5, peft, safetensors).
 gliner = ["gliner2[local]>=2,<3", "transformers>=4.38,<5"]
 onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
@@ -68,11 +68,11 @@ petri_decide = ["py.typed", "templates/*.yaml", "templates/project/*.jsonl"]
 testpaths = ["tests"]
 addopts = "-q"
 markers = [
-    "real: requêtes réelles vers un LLM (ignoré sans PETRI_REAL_LLM=1)",
+    "real: real requests to an LLM (skipped without PETRI_REAL_LLM=1)",
 ]
 filterwarnings = [
     "error::pytest.PytestUnraisableExceptionWarning",
-    # Avertissement interne à pydantic-graph (dépendance de pydantic-ai), hors de notre code.
+    # Internal warning of pydantic-graph (a pydantic-ai dependency), outside our code.
     "ignore:There is no current event loop:DeprecationWarning",
 ]
 
@@ -93,7 +93,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG", "D"]
-"examples/*" = ["T20"]  # les exemples affichent leurs résultats
+"examples/*" = ["T20"]  # the examples print their results
 
 [tool.ruff.lint]
 select = [
@@ -101,12 +101,12 @@ select = [
     "BLE", "ARG", "PTH", "PL", "ERA", "D", "T20", "N", "TD", "FIX",
 ]
 ignore = [
-    "RUF001", "RUF002", "RUF003",  # accents et apostrophes français volontaires
-    "D105", "D107",  # __init__ et méthodes magiques : documentés dans la docstring de classe
-    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",  # complexité : mesurée par radon
-    "PLR2004",  # constantes nommées seulement quand elles ont un sens métier
-    "PLC0415",  # imports paresseux voulus des extras facultatifs (gliner, onnx, pydantic-ai)
-    "N818",  # noms d'exceptions publics (MalformedInput, BudgetExceeded...) : API stable
+    "RUF001", "RUF002", "RUF003",  # French example data (accents, typographic apostrophes) on purpose
+    "D105", "D107",  # __init__ and magic methods: documented in the class docstring
+    "PLR0911", "PLR0912", "PLR0913", "PLR0915", "PLR0917",  # complexity: measured with radon
+    "PLR2004",  # named constants only when they have a business meaning
+    "PLC0415",  # intended lazy imports of the optional extras (gliner, onnx, pydantic-ai)
+    "N818",  # public exception names (MalformedInput, BudgetExceeded...): stable API
 ]
 
 [tool.ruff.lint.pydocstyle]

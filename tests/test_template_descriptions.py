@@ -30,7 +30,7 @@ def test_descriptions_are_the_measured_ones():
         "humain": "plainte, litige, urgence, sujet sensible ou hors périmètre",
     }
     guide = (ROOT / "docs" / "calibration.md").read_text(encoding="utf-8")
-    assert "courte liste de **noms**" in guide and "calibrate" in guide
+    assert "short list of **nouns**" in guide and "calibrate" in guide
 
 
 def test_template_points_to_the_guide_and_keeps_the_keyword_router():

@@ -1,6 +1,8 @@
-"""Exemple « sinistres » : fan-out parallèle, fan-in, second point de décision.
+"""Insurance claims example: parallel fan-out, fan-in, second decision point.
 
-Lancer :  python examples/claims/run_claims.py
+Run:  python examples/claims/run_claims.py
+
+The claim texts and data keys (``montant`` = amount, ``synthese`` = summary) are French.
 """
 
 from pathlib import Path
@@ -17,14 +19,14 @@ SCENARIOS = [
 
 
 def main() -> None:
-    """Vérifie le workflow puis exécute chaque scénario."""
+    """Verify the workflow, then run each scenario."""
     orch = Orchestrator(Path(__file__).parent / "claims.yaml")
     print(orch.verify().summary(), end="\n\n")
     for text, data in SCENARIOS:
         r = orch.run(text, data=data)
         print(f"{text!r} ({data['montant']} €)\n  → {r.final_state} via {' > '.join(r.path)}")
         if "synthese" in r.data:
-            print(f"  synthèse : {r.data['synthese']}")
+            print(f"  summary: {r.data['synthese']}")
 
 
 if __name__ == "__main__":
