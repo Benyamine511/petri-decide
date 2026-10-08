@@ -314,9 +314,9 @@ def _parse_transitions(net: Mapping[str, Any], places: set[str]) -> list[_RawTra
     if not specs:
         raise ConfigError(f"{where} : au moins une transition est requise")
     raws: list[_RawTransition] = []
-    for order, (name, spec) in enumerate(specs.items()):
+    for order, (name, raw_spec) in enumerate(specs.items()):
         at = f"{where}.{_name(name, where)}"
-        spec = _mapping(spec, at)
+        spec = _mapping(raw_spec, at)
         _keys(spec, _TRANSITION_KEYS, at)
         pre = _weights(spec.get("pre"), f"{at}.pre", places)
         if not pre:
@@ -356,9 +356,9 @@ def _parse_points(
         return []
     entries = [routing] if isinstance(routing, Mapping) else _sequence(routing, "routing")
     points: list[DecisionPoint] = []
-    for index, entry in enumerate(entries):
+    for index, raw_entry in enumerate(entries):
         where = "routing" if isinstance(routing, Mapping) else f"routing[{index}]"
-        entry = _mapping(entry, where)
+        entry = _mapping(raw_entry, where)
         _keys(entry, _POINT_KEYS, where)
         name = _name(entry.get("name", "route"), f"{where}.name")
         where = f"routing.{name}"
@@ -368,9 +368,9 @@ def _parse_points(
             raise ConfigError(f"{where}.source : place inconnue {source!r}")
 
         labels: list[LabelSpec] = []
-        for label_name, label_spec in _mapping(entry.get("labels"), f"{where}.labels").items():
+        for label_name, raw_label in _mapping(entry.get("labels"), f"{where}.labels").items():
             at = f"{where}.labels.{_name(label_name, f'{where}.labels')}"
-            label_spec = _mapping(label_spec, at)
+            label_spec = _mapping(raw_label, at)
             _keys(label_spec, _LABEL_KEYS, at)
             transition = _name(label_spec.get("transition"), f"{at}.transition")
             if transition not in names:
@@ -401,9 +401,11 @@ def _parse_points(
             for d in _sequence(entry.get("detectors", ["pii"]), f"{where}.detectors")
         )
         constraints: list[Constraint] = []
-        for i, raw in enumerate(_sequence(entry.get("constraints", []), f"{where}.constraints")):
+        for i, raw_constraint in enumerate(
+            _sequence(entry.get("constraints", []), f"{where}.constraints")
+        ):
             at = f"{where}.constraints[{i}]"
-            raw = _mapping(raw, at)
+            raw = _mapping(raw_constraint, at)
             _keys(raw, {"when", "forbid", "redirect"}, at)
             when = _name(raw.get("when"), f"{at}.when")
             if when not in detectors:
@@ -420,9 +422,9 @@ def _parse_points(
         _check_redirects(constraints, f"{where}.constraints")
 
         examples: list[Example] = []
-        for i, raw in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):
+        for i, raw_example in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):
             at = f"{where}.examples[{i}]"
-            raw = _mapping(raw, at)
+            raw = _mapping(raw_example, at)
             _keys(raw, {"text", "expect"}, at)
             expect = _text(raw.get("expect"), f"{at}.expect")
             if expect not in label_names and expect != FALLBACK:
@@ -673,11 +675,11 @@ def load_config(
     budgets: list[BudgetPair] = []
     for i, raw_budget in enumerate(_sequence(net_spec.get("budgets", []), "net.budgets")):
         at = f"net.budgets[{i}]"
-        raw_budget = _mapping(raw_budget, at)
-        _keys(raw_budget, {"pool", "used"}, at)
+        budget = _mapping(raw_budget, at)
+        _keys(budget, {"pool", "used"}, at)
         pool, used = (
-            _name(raw_budget.get("pool"), f"{at}.pool"),
-            _name(raw_budget.get("used"), f"{at}.used"),
+            _name(budget.get("pool"), f"{at}.pool"),
+            _name(budget.get("used"), f"{at}.used"),
         )
         if pool not in places or used not in places or pool == used:
             raise ConfigError(f"{at} : pool et used doivent être deux places distinctes existantes")

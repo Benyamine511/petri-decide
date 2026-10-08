@@ -22,6 +22,7 @@ from __future__ import annotations
 import contextlib
 import importlib
 import json
+import math
 import os
 import re
 import socket
@@ -90,7 +91,7 @@ def parse_duration(value: str | float | timedelta) -> float:
             ) from None
     else:
         raise ValueError(f"durée invalide {value!r}")
-    if seconds < 0 or seconds != seconds:
+    if seconds < 0 or math.isnan(seconds):
         raise ValueError(f"durée invalide {value!r} : négative")
     return seconds
 
@@ -267,7 +268,7 @@ class FileCheckpointStore:
                     raise
                 # Le fichier a pu être supprimé (libération) entre l'ouverture et le verrou.
                 try:
-                    same = os.fstat(stream.fileno()).st_ino == os.stat(path).st_ino
+                    same = os.fstat(stream.fileno()).st_ino == path.stat().st_ino
                 except FileNotFoundError:
                     same = False
                 if same:
@@ -414,7 +415,7 @@ def _replace(source: str, target: Path) -> None:
     (lecteur concurrent, antivirus, indexation), ce qui y lève ``PermissionError``."""
     for attempt in range(_REPLACE_ATTEMPTS):
         try:
-            os.replace(source, target)
+            Path(source).replace(target)
             return
         except PermissionError:
             if not _WINDOWS or attempt == _REPLACE_ATTEMPTS - 1:

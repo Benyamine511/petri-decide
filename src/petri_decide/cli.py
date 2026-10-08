@@ -291,7 +291,7 @@ def _run_id_of(value: Any, path: Path, number: int) -> str:
 
 def _write_results(rows: list[dict[str, Any]], target: str | None, out: TextIO) -> None:
     if target and target.endswith(".csv"):
-        with open(target, "w", newline="", encoding="utf-8") as handle:
+        with Path(target).open("w", newline="", encoding="utf-8") as handle:
             writer = csv.writer(handle)
             writer.writerow(["id", "run_id", "final_state", "path", "calls", "errors", "output"])
             for row in rows:
