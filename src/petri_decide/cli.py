@@ -18,6 +18,7 @@ Codes de sortie : 0 succès, 1 vérification en échec (preuve ou audit altéré
 from __future__ import annotations
 
 import argparse
+import contextlib
 import csv
 import json
 import sys
@@ -308,7 +309,7 @@ def _write_results(rows: list[dict[str, Any]], target: str | None, out: TextIO) 
         return
     lines = [json.dumps(row, ensure_ascii=False) for row in rows]
     if target:
-        Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        Path(target).write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
     else:
         for line in lines:
             print(line, file=out)
@@ -614,12 +615,29 @@ _COMMANDS = {
 }
 
 
+def _safe_console(stream: TextIO) -> TextIO:
+    """Sortie standard qui ne plante jamais sur un caractère non représentable.
+
+    Sous Windows, une sortie redirigée (fichier, tube) prend l'encodage de la page de
+    code (cp1252...) : ``✓``, ``→`` ou un texte étranger y lèveraient
+    ``UnicodeEncodeError``. Ils sont alors écrits en échappement ``\\uXXXX`` (valide
+    dans du JSON). Une console déjà en UTF-8 n'est pas modifiée.
+    """
+    encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
+    reconfigure = getattr(stream, "reconfigure", None)
+    if encoding not in ("utf8", "utf8sig") and reconfigure is not None:
+        # flux non reconfigurable : on le laisse tel quel
+        with contextlib.suppress(ValueError, OSError):
+            reconfigure(errors="backslashreplace")
+    return stream
+
+
 def main(
     argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None
 ) -> int:
     """Point d'entrée ; renvoie le code de sortie."""
-    out = out or sys.stdout
-    err = err or sys.stderr
+    out = out or _safe_console(sys.stdout)
+    err = err or _safe_console(sys.stderr)
     args = _parser().parse_args(argv)
     args.err = err
     try:

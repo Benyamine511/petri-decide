@@ -20,6 +20,7 @@ sinon, l'exclusivité est garantie dans le processus seulement.
 from __future__ import annotations
 
 import contextlib
+import importlib
 import json
 import os
 import re
@@ -36,18 +37,32 @@ from typing import IO, Any, Protocol, runtime_checkable
 from .._fs import fsync_directory
 from ..errors import CheckpointError, RunLockedError
 
-if sys.platform == "win32":  # pragma: no cover - Windows
-    import msvcrt
-else:
-    import fcntl
+# Plateforme lue à l'exécution (et non à l'import) : les tests simulent Windows en
+# remplaçant ce drapeau et le module ``msvcrt``.
+_WINDOWS = sys.platform == "win32"
+# Octet verrouillé sous Windows : loin du contenu, pour que les autres processus puissent
+# lire le détenteur (msvcrt.locking interdit la lecture de la zone verrouillée).
+_LOCK_OFFSET = 1 << 30
+_REPLACE_ATTEMPTS = 5
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
+# Noms de périphériques réservés par Windows, même suivis d'une extension (CON.json...).
+_RESERVED = frozenset(
+    {"CON", "PRN", "AUX", "NUL"}
+    | {f"COM{i}" for i in range(1, 10)}
+    | {f"LPT{i}" for i in range(1, 10)}
+)
 
 
 def check_run_id(run_id: str) -> str:
     """Valide un identifiant de run (sûr comme nom de fichier)."""
     if not _RUN_ID.match(run_id):
         raise CheckpointError(f"identifiant de run invalide : {run_id!r}")
+    if run_id.split(".", 1)[0].upper() in _RESERVED:
+        raise CheckpointError(
+            f"identifiant de run invalide : {run_id!r} (nom réservé par Windows, "
+            "refusé partout pour que les checkpoints restent portables)"
+        )
     return run_id
 
 
@@ -278,6 +293,14 @@ class FileCheckpointStore:
             stream = self._held.pop(run_id, None)
             if stream is None:
                 return
+            if _WINDOWS:
+                # Windows refuse de supprimer un fichier ouvert : on rend d'abord le
+                # verrou ; si un autre processus a rouvert le fichier entre-temps, la
+                # suppression échoue sans dommage (il le réutilise).
+                stream.close()
+                with contextlib.suppress(OSError):
+                    self._lock_path(run_id).unlink()
+                return
             with contextlib.suppress(OSError):
                 self._lock_path(run_id).unlink()
             stream.close()  # rend le verrou du système
@@ -295,7 +318,7 @@ class FileCheckpointStore:
                 json.dump(state, stream, ensure_ascii=False)
                 stream.flush()
                 os.fsync(stream.fileno())
-            os.replace(temporary, target)
+            _replace(temporary, target)
             fsync_directory(self.directory)  # le renommage lui-même survit à une coupure
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
@@ -365,15 +388,38 @@ class FileCheckpointStore:
 
 
 def _try_lock(stream: IO[str]) -> None:
-    """Verrou exclusif non bloquant ; ``BlockingIOError`` s'il est déjà pris."""
-    if sys.platform == "win32":  # pragma: no cover - Windows
+    """Verrou exclusif non bloquant ; ``BlockingIOError`` s'il est déjà pris.
+
+    POSIX : ``fcntl.flock`` sur tout le fichier. Windows : ``msvcrt.locking`` sur un
+    octet situé à ``_LOCK_OFFSET`` (au-delà du contenu) ; le système rend le verrou à la
+    fermeture du fichier ou à la mort du processus, comme ``flock``.
+    """
+    if _WINDOWS:
+        msvcrt: Any = importlib.import_module("msvcrt")
+        fd = stream.fileno()
         try:
-            stream.seek(0)
-            msvcrt.locking(stream.fileno(), msvcrt.LK_NBLCK, 1)
+            os.lseek(fd, _LOCK_OFFSET, os.SEEK_SET)
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
         except OSError as exc:
             raise BlockingIOError(str(exc)) from None
+        finally:
+            stream.seek(0)
     else:
+        fcntl: Any = importlib.import_module("fcntl")
         fcntl.flock(stream.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+
+def _replace(source: str, target: Path) -> None:
+    """``os.replace`` ; sous Windows, réessaie brièvement si la cible est ouverte ailleurs
+    (lecteur concurrent, antivirus, indexation), ce qui y lève ``PermissionError``."""
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            os.replace(source, target)
+            return
+        except PermissionError:
+            if not _WINDOWS or attempt == _REPLACE_ATTEMPTS - 1:
+                raise
+            time.sleep(0.05 * 2**attempt)
 
 
 def _read_holder(path: Path) -> str:

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 import stat
+import sys
 
 import pytest
 
@@ -35,6 +36,11 @@ def _event(seq: int) -> AuditEvent:
     )
 
 
+# Windows ne sait pas synchroniser un dossier (fsync_directory y est sans effet, documenté).
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fsync de dossier : POSIX")
+
+
+@posix_only
 def test_jsonl_sink_is_durable_by_default(tmp_path, fsyncs):
     sink = JsonlAuditSink(tmp_path / "audit.jsonl")
     sink.emit(_event(1))
@@ -51,6 +57,7 @@ def test_jsonl_sink_fsync_can_be_disabled(tmp_path, fsyncs):
     assert (tmp_path / "audit.jsonl").read_text().count("\n") == 1
 
 
+@posix_only
 def test_checkpoint_save_syncs_the_directory_after_replace(tmp_path, fsyncs):
     store = FileCheckpointStore(tmp_path)
     store.save("r1", {"a": 1})

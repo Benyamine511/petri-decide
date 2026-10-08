@@ -165,12 +165,16 @@ class ConformalCalibration:
 
     def save(self, path: str | Path) -> None:
         """Écrit la calibration en JSON."""
-        Path(path).write_text(json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n")
+        Path(path).write_text(
+            json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
 
     @classmethod
     def load(cls, path: str | Path) -> ConformalCalibration:
         """Lit une calibration écrite par :meth:`save`."""
-        return cls.from_dict(json.loads(Path(path).read_text()))
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def fit_conformal(

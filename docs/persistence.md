@@ -118,7 +118,22 @@ jamais supprimé. Les runs interrompus ne le sont qu'à la demande (`finished_on
 `--all`) : ils ne pourraient plus être repris. Pour un stockage maison, l'interface
 facultative `SupportsPurge` décrit la méthode `purge`.
 
-## Stockage maison
+## Windows
+
+Le stockage par fichiers fonctionne sous Windows avec les mêmes garanties d'exclusivité :
+le verrou passe par `msvcrt.locking` (sur un octet situé loin du contenu, pour que le
+détenteur reste lisible dans le message `RunLockedError`) au lieu de `fcntl.flock`, et le
+système le rend à la fermeture ou à la mort du processus. Différences :
+
+- `fsync` d'un dossier n'existe pas sous Windows : après une coupure de courant, le
+  dernier renommage peut être perdu (le fichier, lui, est synchronisé) ;
+- `os.replace` y échoue si la cible est ouverte par un autre programme (antivirus,
+  indexation) : l'écriture est retentée 5 fois (50 ms à 800 ms) avant l'erreur ;
+- les droits `0600` des checkpoints (POSIX) n'ont pas d'équivalent : protégez le dossier
+  par ses ACL ;
+- `run_id` refuse partout les noms réservés par Windows (`CON`, `NUL`, `COM1`…).
+
+
 
 Tout objet qui implémente `save`, `load`, `delete` et `list_runs`
 (`petri_decide.persistence.CheckpointStore`) convient : Redis, base SQL, stockage objet.

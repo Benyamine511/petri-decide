@@ -8,7 +8,6 @@ même run. Désormais le run est réservé avant tout traitement (``RunLockedErr
 from __future__ import annotations
 
 import os
-import signal
 import subprocess
 import sys
 import textwrap
@@ -179,7 +178,7 @@ def test_another_process_holds_the_run_then_crashes(tmp_path):
         assert f"processus {holder.pid}" in str(info.value)
         assert ran == []
     finally:
-        holder.send_signal(signal.SIGKILL)
+        holder.kill()  # SIGKILL sous POSIX, TerminateProcess sous Windows
         holder.wait(5)
     assert (directory / "r.lock").exists()  # fichier orphelin laissé par le crash
     assert orch.run(SIMPLE, run_id="r").final_state is not None

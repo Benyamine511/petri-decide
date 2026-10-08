@@ -55,7 +55,7 @@ class JsonlAuditSink:
         line = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
         with self._lock:
             created = not self.path.exists()
-            with self.path.open("a", encoding="utf-8") as handle:
+            with self.path.open("a", encoding="utf-8", newline="\n") as handle:
                 handle.write(line + "\n")
                 handle.flush()
                 if self.fsync:

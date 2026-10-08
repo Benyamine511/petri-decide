@@ -64,11 +64,15 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - PyYAML devient la seule dépendance du cœur : `pip install petri-decide` suffit pour `init`, `verify`, `run` sur un workflow YAML. L'extra `[yaml]` reste accepté (compatibilité 0.3) ; `doctor` vérifie PyYAML.
 
+- `run_id` refuse les noms réservés par Windows (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`, avec ou sans extension) sur toutes les plateformes. Migration : renommer ces identifiants (cas très improbable).
+
 ### Corrections et robustesse
 
 - HTTP 401 avec une clé passée directement (`api_key=`, sans variable) : le message dit « vérifiez la clé passée en api_key » au lieu de « la variable api_key ».
 
 - HTTP 403 : le message évoque aussi une clé invalide (Scaleway répond 403, et non 401, à une clé invalide : constaté lors de la revalidation réelle).
+
+- Portabilité Windows : verrou `msvcrt` sur un octet éloigné du contenu (détenteur lisible), fichier `.lock` supprimé après fermeture (Windows refuse de supprimer un fichier ouvert : les `.lock` s'accumulaient), `os.replace` retenté sur `PermissionError`, lecture/écriture UTF-8 explicite de `load_labeled` et `ConformalCalibration.save/load` (encodage par défaut cp1252 auparavant : accents corrompus), fins de ligne LF pour JSONL/JSON, CLI sans `UnicodeEncodeError` sur une sortie redirigée non UTF-8 (échappement `\uXXXX`), `.gitattributes`. Testé par simulation (faux `msvcrt`, sémantique de suppression Windows) ; pas exécuté sur un vrai Windows hors CI.
 
 ## 0.3.1 (non publiée)
 
