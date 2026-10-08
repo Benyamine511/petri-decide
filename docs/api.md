@@ -527,7 +527,7 @@ Explore tous les marquages atteignables et renvoie le rapport de preuve.
 *classe* — `petri_decide.WorkflowConfig`
 
 ```text
-WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = mappingproxy({}))
+WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>)
 ```
 
 Configuration validée, prête à être instanciée par l'`Orchestrator`.

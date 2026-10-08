@@ -15,7 +15,7 @@ import json
 import re
 from collections import defaultdict
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -98,7 +98,7 @@ class WorkflowConfig:
     base_dir: Path
     fingerprint: str
     raw: Mapping[str, Any]
-    detectors: Mapping[str, Mapping[str, Any]] = MappingProxyType({})
+    detectors: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
     """Détecteurs maison déclarés (clé racine ``detectors``), importés par l'orchestrateur."""
 
     @property
