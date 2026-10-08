@@ -110,6 +110,60 @@ class WorkflowConfig:
 # -- lecture de fichier ---------------------------------------------------------
 
 
+class _DuplicateKeyError(ValueError):
+    """Clé présente deux fois dans un même objet (la seconde écrasait la première)."""
+
+
+def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    data: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in data:
+            raise _DuplicateKeyError(
+                f"clé en double {key!r} dans un même objet JSON (la seconde écraserait la première)"
+            )
+        data[key] = value
+    return data
+
+
+_LOADERS: dict[int, Any] = {}
+
+
+def _unique_key_loader(yaml: Any) -> Any:
+    """``SafeLoader`` qui refuse une clé en double dans un même mapping (hors fusion ``<<``)."""
+    cached = _LOADERS.get(id(yaml))
+    if cached is not None:
+        return cached
+
+    class UniqueKeyLoader(yaml.SafeLoader):  # type: ignore[misc]
+        pass
+
+    def construct_mapping(loader: Any, node: Any, deep: bool = False) -> Any:
+        seen: dict[Any, Any] = {}
+        for key_node, _ in node.value:
+            if key_node.tag == "tag:yaml.org,2002:merge":
+                continue
+            key = loader.construct_object(key_node, deep=True)
+            try:
+                first = seen.get(key)
+            except TypeError:  # clé non hachable : refusée plus loin par PyYAML
+                continue
+            mark = key_node.start_mark
+            if first is not None:
+                raise _DuplicateKeyError(
+                    f"clé en double {key!r} (ligne {mark.line + 1}, colonne {mark.column + 1} ; "
+                    f"première occurrence ligne {first.line + 1}) : la seconde écraserait "
+                    "la première"
+                )
+            seen[key] = mark
+        return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+    UniqueKeyLoader.add_constructor(
+        yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, construct_mapping
+    )
+    _LOADERS[id(yaml)] = UniqueKeyLoader
+    return UniqueKeyLoader
+
+
 def read_config_file(path: str | Path) -> dict[str, Any]:
     """Lit un fichier JSON ou YAML et renvoie le dictionnaire brut."""
     path = Path(path)
@@ -119,9 +173,13 @@ def read_config_file(path: str | Path) -> dict[str, Any]:
     suffix = path.suffix.lower()
     if suffix == ".json":
         try:
-            data = json.loads(text)
+            data = json.loads(text, object_pairs_hook=_unique_pairs)
+        except _DuplicateKeyError as exc:
+            raise ConfigError(f"{path} : {exc}") from None
         except json.JSONDecodeError as exc:
-            raise ConfigError(f"{path} : JSON invalide ligne {exc.lineno}") from None
+            raise ConfigError(
+                f"{path} : JSON invalide ligne {exc.lineno}, colonne {exc.colno}"
+            ) from None
     elif suffix in (".yaml", ".yml"):
         try:
             import yaml
@@ -130,9 +188,14 @@ def read_config_file(path: str | Path) -> dict[str, Any]:
                 "les fichiers YAML nécessitent : pip install 'petri-decide[yaml]'"
             ) from None
         try:
-            data = yaml.safe_load(text)
+            # Sous-classe de SafeLoader : aucune construction d'objet Python.
+            data = yaml.load(text, Loader=_unique_key_loader(yaml))
+        except _DuplicateKeyError as exc:
+            raise ConfigError(f"{path} : {exc}") from None
         except yaml.YAMLError as exc:
-            raise ConfigError(f"{path} : YAML invalide ({exc.__class__.__name__})") from None
+            mark = getattr(exc, "problem_mark", None)
+            where = f", ligne {mark.line + 1}, colonne {mark.column + 1}" if mark else ""
+            raise ConfigError(f"{path} : YAML invalide ({exc.__class__.__name__}{where})") from None
     else:
         raise ConfigError(f"{path} : extension non prise en charge (attendu .json, .yaml, .yml)")
     if not isinstance(data, dict):

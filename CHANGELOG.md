@@ -111,6 +111,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   un nom propre à l'export. Deux configurations avec chacune un module du même nom :
   `ConfigError` « conflit de nom ». La documentation rappelle qu'une configuration ou un
   export de modèle est du code exécuté.
+- **Clés en double refusées dans les fichiers de configuration (P5).** YAML et JSON
+  gardaient silencieusement la dernière occurrence d'une clé : deux transitions
+  `finish` n'en faisaient qu'une, sans erreur. `ConfigError` « clé en double 'finish'
+  (ligne 7, colonne 5 ; première occurrence ligne 6) » (YAML, fusion `<<` permise) ou
+  « clé en double … dans un même objet JSON ». Les erreurs de syntaxe YAML/JSON indiquent
+  aussi ligne et colonne.
 
 ### Changements visibles
 
@@ -181,6 +187,8 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   ces imports en tête de fichier. `GlinerOnnxRouter` sur un dossier sans `gliner_onnx.py`
   lève `ConfigError` (était `ModuleNotFoundError`), et le module n'est plus enregistré
   sous le nom global `gliner_onnx`.
+- Un fichier de configuration contenant une clé en double (même objet) est refusé
+  (`ConfigError`) ; il était accepté avec la dernière valeur.
 
 ## 0.3.0
 

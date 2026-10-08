@@ -2,7 +2,10 @@
 
 Formats : `dict` Python, `.json`, `.yaml`/`.yml` (extra `[yaml]`). Toute incohérence lève
 `ConfigError` au chargement avec le chemin de la clé fautive. **Les clés inconnues sont
-refusées.** Les chemins relatifs sont résolus depuis le dossier du fichier.
+refusées.** **Une clé présente deux fois dans un même objet est refusée** (YAML : avec
+ligne et colonne des deux occurrences ; la fusion YAML `<<` reste permise) : sans ce
+contrôle, la seconde écraserait silencieusement la première (deux transitions de même
+nom n'en feraient qu'une). Les chemins relatifs sont résolus depuis le dossier du fichier.
 
 Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 
