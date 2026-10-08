@@ -326,3 +326,20 @@ def test_every_configuration_key_is_in_the_reference():
     )
     missing = sorted(key for key in keys if f"`{key}`" not in text)
     assert not missing, f"clés de configuration absentes de docs/configuration.md : {missing}"
+
+
+def test_api_reference_is_up_to_date_and_complete():
+    sys.path.insert(0, str(ROOT / "scripts"))
+    try:
+        gen_api_doc = importlib.import_module("gen_api_doc")
+    finally:
+        sys.path.remove(str(ROOT / "scripts"))
+    expected = gen_api_doc.render()
+    current = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
+    assert current == expected, "docs/api.md n'est pas à jour : python scripts/gen_api_doc.py"
+    missing = [
+        name
+        for name in petri_decide.__all__
+        if name != "__version__" and f"### `{name}`" not in current
+    ]
+    assert not missing, missing
