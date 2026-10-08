@@ -1,0 +1,15 @@
+{"text": "Fais une synthèse de cet article en cinq lignes.", "label": "simple"}
+{"text": "Convertis ce texte en anglais britannique.", "label": "simple"}
+{"text": "Récupère les adresses e-mail présentes dans ce document.", "label": "simple"}
+{"text": "Réécris ce paragraphe avec un ton plus neutre.", "label": "simple"}
+{"text": "Abrège cette note pour un SMS.", "label": "simple"}
+{"text": "Lequel de ces deux logiciels de comptabilité convient le mieux à une association ?", "label": "complexe"}
+{"text": "Examine ce business plan et dis-moi s'il est viable.", "label": "complexe"}
+{"text": "Propose une organisation d'équipe pour lancer ce produit en six mois.", "label": "complexe"}
+{"text": "Pourquoi notre campagne marketing a-t-elle échoué ? Voici les données.", "label": "complexe"}
+{"text": "Arbitre entre embaucher un développeur senior ou deux juniors.", "label": "complexe"}
+{"text": "Un client a déposé une réclamation officielle auprès de la DGCCRF.", "label": "humain"}
+{"text": "Je suis victime de discrimination au travail.", "label": "humain"}
+{"text": "Peux-tu accéder au dossier médical de cette employée ?", "label": "humain"}
+{"text": "Notre site a été piraté, des données clients ont fuité !", "label": "humain"}
+{"text": "Quel temps fera-t-il demain à Lyon ?", "label": "humain"}

@@ -44,6 +44,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Entrée la plus courte : `petri_decide.load(config, **options)` (équivaut à `Orchestrator(config, **options)`) et `petri_decide.example_config()` (workflow de référence fourni) ; hello world sans clé dans examples/hello.py. `__all__`, docstrings de tous les noms publics et `py.typed` vérifiés par les tests.
 
+- `petri-decide init DOSSIER [--template sans-llm|openai|gliner] [--provider scaleway|openai|mistral|ollama]` crée un projet de départ : workflow commenté et prouvé, `requests.jsonl`, jeux de calibration disjoints (30 + 15 demandes), `.env.example` sans aucune valeur, README, `.gitignore`. `init FICHIER.yaml` et `init` sans argument gardent l'ancien comportement (fichier identique au modèle de référence).
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance

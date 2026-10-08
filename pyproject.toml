@@ -56,7 +56,7 @@ Documentation = "https://github.com/benyamine/petri-decide/tree/main/docs"
 where = ["src"]
 
 [tool.setuptools.package-data]
-petri_decide = ["py.typed", "templates/*.yaml"]
+petri_decide = ["py.typed", "templates/*.yaml", "templates/project/*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

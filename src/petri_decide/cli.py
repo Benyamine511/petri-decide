@@ -22,7 +22,6 @@ import csv
 import json
 import sys
 from collections.abc import Sequence
-from importlib import resources
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -43,6 +42,7 @@ from .routing.calibration import (
     sweep_tau,
     usable_count,
 )
+from .scaffold import PROVIDERS, TEMPLATES, render_workflow, write_project
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -52,9 +52,26 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"petri-decide {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    init = sub.add_parser("init", help="écrit le workflow de référence")
-    init.add_argument("path", nargs="?", default="workflow.yaml")
-    init.add_argument("--force", action="store_true", help="écrase le fichier existant")
+    init = sub.add_parser(
+        "init",
+        help="crée un projet de départ (DOSSIER) ou écrit le workflow de référence (FICHIER.yaml)",
+    )
+    init.add_argument(
+        "path",
+        nargs="?",
+        help="dossier du projet, ou fichier .yaml/.yml (défaut : workflow.yaml)",
+    )
+    init.add_argument(
+        "--template",
+        choices=TEMPLATES,
+        help="sans-llm (défaut), openai (LLM compatible OpenAI) ou gliner (routage GLiNER2)",
+    )
+    init.add_argument(
+        "--provider",
+        choices=sorted(PROVIDERS),
+        help="serveur du LLM : scaleway (défaut de --template openai), openai, mistral, ollama",
+    )
+    init.add_argument("--force", action="store_true", help="écrase les fichiers existants")
 
     verify = sub.add_parser("verify", help="preuve formelle et exemples de contrôle")
     verify.add_argument("config")
@@ -165,14 +182,34 @@ def _fraction(text: str) -> float:
 
 
 def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
-    target = Path(args.path)
-    if target.exists() and not args.force:
-        raise PetriDecideError(f"{target} existe déjà (--force pour écraser)")
-    template = (
-        resources.files("petri_decide").joinpath("templates/workflow.yaml").read_text("utf-8")
+    template = args.template or "sans-llm"
+    single_file = (args.path is None and args.template is None and args.provider is None) or (
+        args.path is not None and args.path.endswith((".yaml", ".yml"))
     )
-    target.write_text(template, encoding="utf-8")
-    print(f"Écrit : {target}\nÉtape suivante : petri-decide verify {target}", file=out)
+    if single_file:
+        target = Path(args.path or "workflow.yaml")
+        if target.exists() and not args.force:
+            raise PetriDecideError(f"{target} existe déjà (--force pour écraser)")
+        target.write_text(render_workflow(template, args.provider), encoding="utf-8", newline="\n")
+        print(f"Écrit : {target}\nÉtape suivante : petri-decide verify {target}", file=out)
+        return 0
+    directory = Path(args.path or ".")
+    written = write_project(directory, template, args.provider, force=args.force)
+    provider = args.provider or ("scaleway" if template == "openai" else None)
+    variant = template + (f", {provider}" if provider else "")
+    print(f"Projet {variant} créé dans {directory} :", file=out)
+    for path in written:
+        print(f"  {path.name}", file=out)
+    workflow = directory / "workflow.yaml"
+    steps = []
+    key_env = PROVIDERS[provider].api_key_env if provider else None
+    if key_env:
+        steps.append(f"cp .env.example .env, renseignez {key_env}, puis chargez-le")
+    steps += [f"petri-decide doctor {workflow}", f"petri-decide verify {workflow}"]
+    steps.append(f"petri-decide run {workflow} {directory / 'requests.jsonl'}")
+    print("Étapes suivantes :", file=out)
+    for number, step in enumerate(steps, 1):
+        print(f"  {number}. {step}", file=out)
     return 0
 
 

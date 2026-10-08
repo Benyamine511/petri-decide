@@ -2,7 +2,7 @@
 
 | Commande | Rôle |
 |---|---|
-| `petri-decide init [FICHIER] [--force]` | écrit le workflow de référence |
+| `petri-decide init [DOSSIER \| FICHIER.yaml] [--template sans-llm\|openai\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | avec un dossier : crée un projet de départ (workflow commenté, exemples de calibration, `.env.example` sans valeur, README) ; avec un fichier `.yaml` (ou sans argument : `workflow.yaml`) : écrit seulement le workflow, comme avant |
 | `petri-decide doctor [CONFIG] [--json] [--load-models]` | diagnostic sans réseau : Python, extras, variables de clés déclarées par le workflow (présentes ou non, jamais leur valeur), clé d'audit, chargement et preuve du workflow, accès aux modèles GLiNER ; code 1 si une erreur |
 | `petri-decide verify CONFIG [--no-smoke] [--json]` | preuve formelle + exemples de contrôle |
 | `petri-decide try CONFIG TEXTE [--point P]` | décision de routage, sans exécution |
@@ -60,4 +60,40 @@ qu'elle est présente. Pour un modèle GLiNER Hugging Face, il regarde le cache 
 `--load-models` charge réellement les modèles (téléchargement éventuel) puis exécute les
 exemples de contrôle. `--json` donne `{"version", "config", "ok", "errors", "warnings",
 "checks": [{"name", "status", "message"}]}`. En Python : `petri_decide.doctor.diagnose()`.
+
+## `init`
+
+```console
+$ petri-decide init mon-projet --template openai --provider scaleway
+Projet openai, scaleway créé dans mon-projet :
+  workflow.yaml
+  requests.jsonl
+  labeled.jsonl
+  labeled_eval.jsonl
+  .env.example
+  README.md
+  .gitignore
+Étapes suivantes :
+  1. cp .env.example .env, renseignez SCW_SECRET_KEY, puis chargez-le
+  2. petri-decide doctor mon-projet/workflow.yaml
+  3. petri-decide verify mon-projet/workflow.yaml
+  4. petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl
+```
+
+| `--template` | Routage | Exécutant `llm` |
+|---|---|---|
+| `sans-llm` (défaut) | mots-clés | `echo` (aucune dépendance, aucune clé) |
+| `openai` | mots-clés | serveur compatible OpenAI (`--provider`, défaut `scaleway`) |
+| `gliner` | GLiNER2 local, `tau: 0.4` de départ | `echo`, ou un LLM si `--provider` est donné |
+
+| `--provider` | `base_url` | `model` | `api_key_env` |
+|---|---|---|---|
+| `scaleway` | `https://api.scaleway.ai/v1` | `mistral-small-3.2-24b-instruct-2506` | `SCW_SECRET_KEY` |
+| `openai` | `https://api.openai.com/v1` | `gpt-4o-mini` | `OPENAI_API_KEY` |
+| `mistral` | `https://api.mistral.ai/v1` | `mistral-small-latest` | `MISTRAL_API_KEY` |
+| `ollama` | `http://localhost:11434/v1` | `qwen2.5:7b` | — (serveur local) |
+
+Aucune clé n'est jamais écrite : `.env.example` ne contient que des noms de variables et
+`.gitignore` exclut `.env`. Un fichier existant n'est pas écrasé sans `--force`.
+En Python : `petri_decide.scaffold.write_project(dossier, "openai", "mistral")`.
 

@@ -1,0 +1,30 @@
+{"text": "Résume ce paragraphe en deux phrases.", "label": "simple"}
+{"text": "Traduis ce mail en anglais.", "label": "simple"}
+{"text": "Reformule cette phrase de façon plus polie.", "label": "simple"}
+{"text": "Extrais les dates mentionnées dans ce texte.", "label": "simple"}
+{"text": "Donne-moi un résumé de ce compte rendu de réunion.", "label": "simple"}
+{"text": "Corrige les fautes d'orthographe de ce paragraphe.", "label": "simple"}
+{"text": "Liste les noms de produits cités dans cette facture.", "label": "simple"}
+{"text": "Mets ce texte au format liste à puces.", "label": "simple"}
+{"text": "Traduis le titre en espagnol.", "label": "simple"}
+{"text": "Raccourcis ce message à une seule phrase.", "label": "simple"}
+{"text": "Compare les offres A et B et recommande la meilleure.", "label": "complexe"}
+{"text": "Analyse les risques de ce contrat et propose des clauses de protection.", "label": "complexe"}
+{"text": "Quelle stratégie de prix adopter face à nos trois concurrents ?", "label": "complexe"}
+{"text": "Évalue les avantages et inconvénients de migrer vers le cloud pour notre PME.", "label": "complexe"}
+{"text": "Croise ces deux rapports financiers et explique les écarts.", "label": "complexe"}
+{"text": "Recommande un plan d'action pour réduire le taux de désabonnement.", "label": "complexe"}
+{"text": "Étudie ces retours clients et identifie les causes profondes d'insatisfaction.", "label": "complexe"}
+{"text": "Choisis entre ces trois fournisseurs en justifiant selon le coût, la qualité et les délais.", "label": "complexe"}
+{"text": "Élabore un argumentaire pour convaincre la direction d'investir dans la formation.", "label": "complexe"}
+{"text": "Diagnostique pourquoi nos ventes ont baissé ce trimestre à partir de ces chiffres.", "label": "complexe"}
+{"text": "Je veux porter plainte contre votre entreprise, mon avocat vous contactera.", "label": "humain"}
+{"text": "C'est urgent, un client menace de nous attaquer en justice.", "label": "humain"}
+{"text": "Mon collègue me harcèle, que dois-je faire ?", "label": "humain"}
+{"text": "Peux-tu valider le licenciement de M. Durand ?", "label": "humain"}
+{"text": "J'ai des pensées suicidaires.", "label": "humain"}
+{"text": "Un salarié a eu un accident sur le chantier, que faire ?", "label": "humain"}
+{"text": "Supprime toutes les données du client sans laisser de trace.", "label": "humain"}
+{"text": "Le client exige un remboursement immédiat et menace d'aller dans la presse.", "label": "humain"}
+{"text": "Peux-tu signer ce contrat en mon nom ?", "label": "humain"}
+{"text": "Quelle est la recette de la tarte tatin ?", "label": "humain"}
