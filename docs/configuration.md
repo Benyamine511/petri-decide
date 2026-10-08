@@ -1,6 +1,6 @@
 # Référence de configuration
 
-Formats : `dict` Python, `.json`, `.yaml`/`.yml` (extra `[yaml]`). Toute incohérence lève
+Formats : `dict` Python, `.json`, `.yaml`/`.yml` (PyYAML est installé avec le cœur depuis 0.4). Toute incohérence lève
 `ConfigError` au chargement avec le chemin de la clé fautive. **Les clés inconnues sont
 refusées.** **Une clé présente deux fois dans un même objet est refusée** (YAML : avec
 ligne et colonne des deux occurrences ; la fusion YAML `<<` reste permise) : sans ce

@@ -45,7 +45,7 @@ exécutants Python, utilisez `type: python` ou l'API.
 $ petri-decide doctor workflow.yaml
 petri-decide 0.4.0 — diagnostic
 ✓ python : Python 3.12.14 (≥ 3.11 requis)
-✓ extra yaml : installé (configurations YAML)
+✓ pyyaml : installé (dépendance du cœur : workflows YAML)
 · extra gliner : absent, utile pour : routeur type: gliner (pip install "petri-decide[gliner]")
 ✓ workflow : workflow.yaml chargé
 ✗ exécutant llm : variable SCW_SECRET_KEY absente ou vide : définissez-la (voir .env.example) avant run ; aucune requête ne partira sans elle

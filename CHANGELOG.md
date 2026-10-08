@@ -56,6 +56,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - Un conflit `store` **certain** (deux exécutants d'un réseau parallèle écrivant la même clé, dont les entrées exclusives sont produites d'un coup par une même transition ou présentes dès le départ) est refusé dès le chargement (`ConfigError: store_conflict : ...`, qui nomme la transition déclenchante), y compris avec `require_verified=False` ou `load_config` seul. Avant : `VerificationError` à la construction de l'`Orchestrator` (ou rien sans vérification). Migration : clés `store` distinctes ou `net.parallel: false` ; attraper `PetriDecideError` couvre les deux cas. Les conflits dépendant du déroulement restent signalés par `verify`.
 
+- PyYAML devient la seule dépendance du cœur : `pip install petri-decide` suffit pour `init`, `verify`, `run` sur un workflow YAML. L'extra `[yaml]` reste accepté (compatibilité 0.3) ; `doctor` vérifie PyYAML.
+
 ### Corrections et robustesse
 
 ## 0.3.1 (non publiée)

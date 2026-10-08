@@ -45,13 +45,12 @@ se *mesurent* (`calibrate`, prédiction conforme), elles ne se prouvent pas.
 ## Installation
 
 ```bash
-pip install petri-decide                      # cœur, aucune dépendance
-pip install "petri-decide[yaml]"              # configurations YAML
+pip install petri-decide                      # cœur (seule dépendance : PyYAML)
 pip install "petri-decide[gliner]"            # GLiNER2 local (gliner2[local] : PyTorch, transformers)
 pip install "petri-decide[onnx]"              # GLiNER2 exporté ONNX, CPU sans PyTorch
 pip install "petri-decide[pydantic-ai]"       # exécutants Pydantic AI
 pip install "petri-decide[otel]"              # export OpenTelemetry
-pip install "petri-decide[all]"               # yaml + pydantic + pydantic-ai + otel
+pip install "petri-decide[all]"               # pydantic + pydantic-ai + otel
 ```
 
 Python ≥ 3.11.

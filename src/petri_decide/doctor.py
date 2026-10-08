@@ -27,7 +27,6 @@ MIN_PYTHON = (3, 11)
 
 # extra → (modules requis, usage)
 EXTRAS: Mapping[str, tuple[tuple[str, ...], str]] = {
-    "yaml": (("yaml",), "configurations YAML"),
     "pydantic": (("pydantic",), "sorties typées (output_type)"),
     "pydantic-ai": (("pydantic_ai", "openai"), "exécutant type: pydantic-ai"),
     "gliner": (("gliner2", "torch", "transformers"), "routeur type: gliner"),
@@ -106,6 +105,10 @@ def _check_python(report: DoctorReport) -> None:
         report.add("python", "ok", f"Python {version} (≥ {required} requis)")
     else:
         report.add("python", "error", f"Python {version} : petri-decide demande ≥ {required}")
+    if _installed("yaml"):
+        report.add("pyyaml", "ok", "installé (dépendance du cœur : workflows YAML)")
+    else:
+        report.add("pyyaml", "error", "absent (dépendance du cœur) : pip install pyyaml")
 
 
 def _check_extras(report: DoctorReport, needed: set[str]) -> None:
@@ -151,8 +154,7 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
 
     needed: set[str] = set()
     if str(config).endswith((".yaml", ".yml")) and not _installed("yaml"):
-        needed.add("yaml")
-        report.add("workflow", "error", f"{config} : YAML demande l'extra yaml")
+        report.add("workflow", "error", f"{config} : lecture YAML impossible sans PyYAML")
         return needed
     try:
         cfg = load_config(config)

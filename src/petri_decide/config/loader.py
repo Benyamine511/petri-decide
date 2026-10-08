@@ -1,7 +1,7 @@
 """Chargement et validation de la configuration déclarative.
 
 Formats acceptés : ``dict`` Python, fichier ``.json``, fichier ``.yaml``/``.yml``
-(extra ``[yaml]``). Toute incohérence lève :class:`~petri_decide.errors.ConfigError`
+(PyYAML, dépendance du cœur). Toute incohérence lève :class:`~petri_decide.errors.ConfigError`
 **au chargement**, avec le chemin exact de la clé fautive : une configuration qui
 se charge est structurellement cohérente (la preuve dynamique est faite par ``verify``).
 
@@ -186,7 +186,8 @@ def read_config_file(path: str | Path) -> dict[str, Any]:
             import yaml
         except ImportError:
             raise ConfigError(
-                "les fichiers YAML nécessitent : pip install 'petri-decide[yaml]'"
+                "les fichiers YAML nécessitent PyYAML (dépendance de petri-decide, absente de cet "
+                "environnement) : pip install pyyaml"
             ) from None
         try:
             # Sous-classe de SafeLoader : aucune construction d'objet Python.
