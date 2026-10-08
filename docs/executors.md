@@ -85,6 +85,12 @@ lecture de la réponse compris. Un serveur lent ou qui répond au goutte-à-gout
 est bornée à `max_response_bytes` (défaut 10 Mio, `ExecutionError` « réponse trop
 volumineuse » au-delà).
 
+Clé : `api_key_env="MA_VARIABLE"` est relue à chaque appel. Si la variable est absente
+ou vide, l'appel échoue avec `ExecutionError` (« variable d'environnement MA_VARIABLE
+absente ou vide : définissez-la… », jamais une valeur) **sans rien envoyer ni compter**,
+comme avec `PydanticAIExecutor` ; dans un run, le réseau prend `on_failure`. Sans
+`api_key_env` (serveur local), aucune clé n'est demandée.
+
 > **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
 > qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
 > incohérent : chaque exécutant borne lui-même sa durée (`timeout` ici ; pour vos

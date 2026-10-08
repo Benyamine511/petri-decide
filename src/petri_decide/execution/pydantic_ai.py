@@ -31,7 +31,7 @@ from typing import Any
 
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
 from .feedback import summarize_errors
-from .secrets import Secret
+from .secrets import Secret, missing_key_error
 from .task import TaskView
 
 _OPENAI_PREFIXES = ("openai:", "openai-chat:")
@@ -134,11 +134,7 @@ class PydanticAIExecutor:
         if self._api_key_env is not None:
             value = os.environ.get(self._api_key_env)
             if not value:
-                raise ExecutionError(
-                    f"variable d'environnement {self._api_key_env} absente ou vide : "
-                    f"définissez-la avec la clé d'API du modèle {self.model_name!r} "
-                    "(aucune requête envoyée)"
-                )
+                raise missing_key_error(self._api_key_env, self.model_name)
             return value
         return "none"  # serveur local (base_url) sans authentification
 

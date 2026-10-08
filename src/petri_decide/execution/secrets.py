@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import os
 
+from ..errors import ExecutionError
+
 
 class Secret:
     """Valeur secrète dont la représentation est toujours masquée."""
@@ -52,6 +54,29 @@ def resolve_secret(api_key: str | Secret | None, api_key_env: str | None) -> Sec
         value = os.environ.get(api_key_env)
         return Secret(value) if value else None
     return None
+
+
+def missing_key_error(env: str, model: str) -> ExecutionError:
+    """Erreur commune aux exécutants : ``api_key_env`` déclarée mais absente ou vide.
+
+    Le message nomme la variable, jamais une valeur, et précise qu'aucune requête n'est
+    partie (aucune clé de remplacement, aucun appel compté).
+    """
+    return ExecutionError(
+        f"variable d'environnement {env} absente ou vide : définissez-la avec la clé "
+        f"d'API du modèle {model!r} (aucune requête envoyée)"
+    )
+
+
+def require_secret(
+    api_key: str | Secret | None, api_key_env: str | None, model: str
+) -> Secret | None:
+    """Comme :func:`resolve_secret`, mais une ``api_key_env`` déclarée et absente ou vide
+    lève :func:`missing_key_error` au lieu de renvoyer ``None``."""
+    key = resolve_secret(api_key, api_key_env)
+    if key is None and api_key_env and not api_key:
+        raise missing_key_error(api_key_env, model)
+    return key
 
 
 def redact(text: str, *secrets: Secret | None) -> str:

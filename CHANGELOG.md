@@ -214,6 +214,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   « probabilité nulle ⇒ jamais de routage auto » (`routing.point.routes_automatically`)
   sont partagés par la porte et `sweep_tau` : le balayage mesure exactement ce que la
   porte décide (test d'équivalence sur plus de 300 cas). Comportement inchangé.
+- **`OpenAICompatible` : variable de clé absente = erreur claire, sans requête (P18).**
+  Avec `api_key_env` déclarée mais absente ou vide, la requête partait sans en-tête
+  `Authorization` (et l'appel était compté) : le fournisseur répondait « HTTP 401 » sans
+  indiquer quoi corriger. L'appel lève désormais `ExecutionError` (« variable
+  d'environnement … absente ou vide … (aucune requête envoyée) »), même message que
+  `PydanticAIExecutor` (fonction commune `secrets.missing_key_error`), avant tout envoi
+  et sans consommer `max_calls`.
 
 ### Changements visibles
 
@@ -323,6 +330,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - Sortie de `petri-decide calibrate` reformulée (en-tête « routage auto », « exemples
   exploitables », « couverture conforme », avertissement de jeux non disjoints) : les
   scripts qui analysent cette sortie texte doivent être adaptés.
+- `OpenAICompatible(api_key_env=...)` dont la variable est absente ou vide n'envoie plus
+  de requête anonyme : un serveur local qui n'attend pas de clé doit être déclaré
+  **sans** `api_key_env`.
 
 ## 0.3.0
 

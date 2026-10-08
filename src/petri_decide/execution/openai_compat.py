@@ -28,7 +28,7 @@ from typing import Any
 
 from ..errors import ExecutionError
 from .feedback import summarize_errors
-from .secrets import Secret, redact, resolve_secret
+from .secrets import Secret, redact, require_secret
 from .task import TaskView
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -181,8 +181,10 @@ class OpenAICompatible:
 
     def __call__(self, task: TaskView) -> Any:
         """Un appel au modèle ; renvoie le texte ou l'objet ``output_model`` validé."""
+        # Clé lue avant de compter l'appel : une variable déclarée mais absente lève une
+        # erreur claire sans rien envoyer (ni requête anonyme, ni appel compté).
+        key = require_secret(self._api_key, self._api_key_env, self.model)
         task.charge(1)
-        key = resolve_secret(self._api_key, self._api_key_env)
         payload: dict[str, Any] = {
             "model": self.model,
             "messages": self._messages(task),
