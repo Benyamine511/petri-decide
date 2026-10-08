@@ -23,6 +23,7 @@ orchestrateurs ; l'inférence sur une instance partagée est sérialisée par un
 from __future__ import annotations
 
 import importlib
+import inspect
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -110,6 +111,8 @@ class GlinerRouter:
         self.model = model
         self.device = device
         self._examples = tuple(examples)
+        self.examples = self._examples
+        """Exemples few-shot transmis au modèle (vide : aucun)."""
         self._schemas: dict[tuple[Any, ...], Any] = {}
         self._lock = threading.Lock()
 
@@ -160,12 +163,30 @@ def _missing(exc: ModuleNotFoundError, extra: str, content: str) -> ConfigError:
     )
 
 
+def _accepts_examples(task_cls: Any) -> bool:
+    """Vrai si le ``Task`` du runtime ONNX accepte l'argument ``examples``."""
+    try:
+        parameters = inspect.signature(task_cls).parameters
+    except (TypeError, ValueError):
+        return False
+    return "examples" in parameters or any(
+        p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()
+    )
+
+
 class GlinerOnnxRouter:
     """GLiNER2 exporté en ONNX, sans PyTorch (optimisé CPU).
 
     ``export_dir`` contient ``model.onnx`` (ou ``model_int8.onnx``),
     ``tokenizer.json`` et le runtime de référence ``gliner_onnx.py`` fourni avec
     l'export (par exemple ``nishparadox/gliner2.5-decide-onnx``).
+
+    ``examples`` (paires ``(texte, label)``, few-shot) sont transmis au runtime comme le
+    fait :class:`GlinerRouter` : le ``Task`` du runtime de référence les place dans le
+    prompt exactement comme gliner2 (``[EXAMPLE] texte [OUTPUT] label`` ; probabilités
+    identiques à PyTorch à 2e-6 près, mesuré). Un runtime dont le ``Task`` n'accepte pas
+    ``examples`` est **refusé** (``ConfigError``) quand des exemples sont demandés, au lieu
+    de les ignorer en silence (0.4.0).
 
     ``gliner_onnx.py`` est chargé depuis ce fichier précis, sous un nom de module propre
     à l'export (``sys.path`` n'est pas modifié durablement). C'est du code exécuté :
@@ -178,6 +199,7 @@ class GlinerOnnxRouter:
         *,
         model_file: str = "model.onnx",
         instruction: str = "",
+        examples: Sequence[tuple[str, str]] = (),
         shared: bool = True,
     ) -> None:
         directory = Path(export_dir)
@@ -207,12 +229,28 @@ class GlinerOnnxRouter:
         )
         self.model_file = model_file
         self._default_instruction = instruction or "Which label fits?"
+        self.examples = tuple((str(text), str(label)) for text, label in examples)
+        """Exemples few-shot transmis au modèle (vide : aucun)."""
+        if self.examples and not _accepts_examples(self._task_cls):
+            raise ConfigError(
+                f"gliner-onnx : {len(self.examples)} exemple(s) few-shot demandé(s), mais le "
+                f"Task de {runtime_file} n'accepte pas examples ; utilisez le gliner_onnx.py "
+                "de référence fourni avec l'export, ou retirez few_shot: true"
+            )
+        self._task_options: dict[str, Any] = (
+            {"examples": list(self.examples)} if self.examples else {}
+        )
 
     def probabilities(
         self, text: str, labels: Sequence[LabelSpec], instruction: str
     ) -> Mapping[str, float]:
         """Probabilités des labels pour ``text`` via onnxruntime."""
-        task = self._task_cls(_TASK, _label_map(labels), instruction or self._default_instruction)
+        task = self._task_cls(
+            _TASK,
+            _label_map(labels),
+            instruction or self._default_instruction,
+            **self._task_options,
+        )
         model = self._shared.get()
         with self._shared.lock:
             output = model.probabilities(text, [task])[_TASK]

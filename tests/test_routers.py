@@ -144,7 +144,11 @@ def test_build_router(monkeypatch, tmp_path):
     gliner = build_router(_point({"type": "gliner", "threads": 2}), Path("."))
     assert isinstance(gliner, GlinerRouter)
     assert seen["threads"] == 2
-    assert gliner._examples == (("Résume", "simple"),)  # les exemples « fallback » sont exclus
+    # 0.4.1 : few-shot explicite (few_shot: true), identique pour gliner et gliner-onnx ;
+    # par défaut les examples ne sont que des contrôles.
+    assert gliner._examples == ()
+    few_shot = build_router(_point({"type": "gliner", "few_shot": True}), Path("."))
+    assert few_shot._examples == (("Résume", "simple"),)  # les exemples « fallback » sont exclus
 
 
 @pytest.mark.parametrize(

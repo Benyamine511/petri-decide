@@ -17,10 +17,27 @@ ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {
     "keyword": {"type", "prior", "weight", "ambiguity", "ambiguity_temperature"},
-    "gliner": {"type", "model", "device", "threads"},
-    "gliner-onnx": {"type", "export_dir", "model_file"},
+    "gliner": {"type", "model", "device", "threads", "few_shot"},
+    "gliner-onnx": {"type", "export_dir", "model_file", "few_shot"},
     "python": set(ROUTER_KEYS),
 }
+
+
+def few_shot_examples(point: DecisionPoint) -> tuple[tuple[str, str], ...]:
+    """Exemples passés au modèle GLiNER : seulement avec ``few_shot: true`` (0.4.1).
+
+    Les ``examples`` d'un point sont d'abord des **contrôles** (``verify``, ``doctor``).
+    Les injecter dans le prompt les rend circulaires et, mesuré sur le workflow de
+    référence, fait chuter l'exactitude (28/30 → 15/30) : c'est donc un choix explicite,
+    identique pour ``gliner`` et ``gliner-onnx``. Les exemples ``fallback`` ne sont jamais
+    transmis (ce n'est pas un label).
+    """
+    few_shot = point.router.get("few_shot", False)
+    if not isinstance(few_shot, bool):
+        raise ConfigError(f"routing.{point.name}.router.few_shot : booléen attendu")
+    if not few_shot:
+        return ()
+    return tuple((ex.text, ex.expect) for ex in point.examples if ex.expect in point.label_names)
 
 
 def build_router(point: DecisionPoint, base_dir: Path) -> Router:
@@ -44,10 +61,8 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             ambiguity=tuple(spec.get("ambiguity", ())),
             ambiguity_temperature=float(spec.get("ambiguity_temperature", 2.0)),
         )
+    examples = few_shot_examples(point)
     if kind == "gliner":
-        examples = tuple(
-            (ex.text, ex.expect) for ex in point.examples if ex.expect in point.label_names
-        )
         return GlinerRouter(
             str(spec.get("model", DEFAULT_MODEL)),
             device=str(spec.get("device", "cpu")),
@@ -59,4 +74,6 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
     export_dir = Path(spec["export_dir"])
     if not export_dir.is_absolute():
         export_dir = base_dir / export_dir
-    return GlinerOnnxRouter(export_dir, model_file=str(spec.get("model_file", "model.onnx")))
+    return GlinerOnnxRouter(
+        export_dir, model_file=str(spec.get("model_file", "model.onnx")), examples=examples
+    )

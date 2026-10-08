@@ -32,6 +32,10 @@ Règles qui en découlent :
   (`fallback`, sous `tau`), les **détecteurs** (`pii`) et les **contraintes** (`forbid`,
   `redirect`) couvrent les cas sensibles de façon déterministe.
 
+Ces mesures sont faites **sans few-shot** (les `examples` du point ne sont que des
+contrôles, voir [Routage](routing.md#routeurs)) : avec `few_shot: true`, les deux
+exemples du workflow de référence font tomber l'exactitude à 15/30.
+
 Essayez une description sur quelques phrases avec
 `petri-decide try workflow.yaml "votre demande"`, qui affiche les probabilités.
 

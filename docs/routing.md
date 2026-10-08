@@ -199,9 +199,23 @@ Python.
   de mots insensibles à la casse (`compar` reconnaît « comparer », « comparaison »).
 - `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement
   (`pip install "petri-decide[gliner]"`, qui installe `gliner2[local]` : PyTorch,
-  `transformers` < 5, `peft`). Les `examples` du point servent de few-shot.
+  `transformers` < 5, `peft`).
 - `gliner-onnx` : export ONNX, onnxruntime sans PyTorch ; INT8 environ deux fois plus
   rapide sur CPU mais avec une perte : **recalibrez** (`pip install "petri-decide[onnx]"`).
+
+**Few-shot (`few_shot`, depuis 0.4.1).** Les `examples` d'un point sont d'abord des
+**contrôles** (`verify`, `doctor`). Avec `router: {type: gliner | gliner-onnx, …,
+few_shot: true}`, les exemples dont `expect` est un label (pas `fallback`) sont aussi
+placés dans le prompt du modèle (`[EXAMPLE] texte [OUTPUT] label`), de façon identique
+pour les deux routeurs (ONNX et PyTorch donnent les mêmes probabilités à 2e-6 près,
+mesuré). Désactivé par défaut : en 0.4.0, `gliner` les injectait toujours et
+`gliner-onnx` jamais ; et, mesuré sur le workflow de référence (export ONNX
+GLiNER2.5-multi-Decide), injecter ses deux exemples de contrôle fait passer l'exactitude
+de 28/30 à 15/30 (12/15 à 6/15 sur le jeu de contrôle), tout en rendant ces contrôles
+circulaires. Activez-le seulement si une mesure sur **vos** jeux étiquetés le justifie,
+puis **recalibrez**. Un export ONNX dont le runtime (`gliner_onnx.py`) n'accepte pas
+`examples` est refusé avec `few_shot: true` (il était ignoré en silence) ;
+`petri-decide doctor` indique ce que voit le modèle.
 
 Une dépendance absente lève une `ConfigError` qui nomme le module manquant et l'extra à
 installer.

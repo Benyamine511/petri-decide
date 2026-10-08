@@ -191,6 +191,8 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
         _check_gliner(report, point, router_type, orchestrator, load_models)
         for point, router_type in gliner_points
     )
+    for point, router_type in gliner_points:
+        _check_examples(report, point, router_type, orchestrator)
     # Les exemples de contrôle appellent les routeurs : seulement si les modèles sont
     # légers (mots-clés) ou effectivement chargés.
     smoke = not gliner_points or (load_models and loaded)
@@ -303,6 +305,22 @@ def _check_gliner(
             "requis) ; préchargez-le avec doctor --load-models",
         )
     return True
+
+
+def _check_examples(report: DoctorReport, point: Any, router_type: str, orchestrator: Any) -> None:
+    """Exemples d'un point GLiNER : few-shot transmis au modèle, ou contrôles seulement."""
+    where = f"routeur {point.name}"
+    count = sum(1 for ex in point.examples if ex.expect in point.label_names)
+    sent = len(getattr(orchestrator.gates[point.name].router, "examples", ()) or ())
+    if point.router.get("few_shot"):
+        report.add(where, "ok", f"few-shot activé : {sent} exemple(s) transmis au modèle")
+    elif count:
+        report.add(
+            where,
+            "info",
+            f"few-shot désactivé : les {count} examples ne servent que de contrôles "
+            f"({router_type} ; few_shot: true pour les transmettre au modèle)",
+        )
 
 
 def _hf_cached(model: str) -> bool | None:

@@ -64,7 +64,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `detectors` | `[pii]` | drapeaux calculés sur l'entrée : `pii` intégré, ou détecteur déclaré dans la clé racine `detectors` |
 | `constraints` | `[]` | `{when, forbid, redirect}` ; `redirect` ne peut viser aucun label interdit par une contrainte du point ([détails](routing.md#contraintes)) |
 | `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` ou `python` + paramètres |
-| `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify`, few-shot GLiNER |
+| `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify` ; few-shot GLiNER seulement avec `router.few_shot: true` |
 | `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |
 | `max_chars` | `20000` | au-delà, l'entrée est malformée |
 
@@ -77,8 +77,8 @@ labels (réservés par GLiNER2).
 | `type` | Paramètres |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
-| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads` |
-| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`) |
+| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads`, `few_shot` (`false`) |
+| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`), `few_shot` (`false`) |
 | `python` | `class` (obligatoire, `"module:Classe"`, hors bibliothèque standard), `options` (arguments nommés) ; l'instance doit avoir `probabilities(text, labels, instruction)` |
 
 ## `executors`
