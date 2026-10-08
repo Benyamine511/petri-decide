@@ -24,6 +24,8 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import logging
+import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
@@ -34,7 +36,28 @@ from ..errors import ConfigError
 from .labels import LabelSpec
 
 DEFAULT_MODEL = "fastino/GLiNER2.5-multi-Decide"
-_TASK = "route"
+DEFAULT_TASK = "route"
+"""Task name written at the start of the GLiNER2 prompt (``route: <instruction> ...``)."""
+LEGACY_ONNX_INSTRUCTION = "Which label fits?"
+"""Instruction that ``gliner-onnx`` sends when the point's is empty (unless
+``default_instruction`` is set); ``gliner`` (PyTorch) sends none."""
+RESERVED_MARKERS = (
+    "[P]",
+    "[L]",
+    "[C]",
+    "[E]",
+    "[R]",
+    "[DESCRIPTION]",
+    "[EXAMPLE]",
+    "[OUTPUT]",
+    "(",
+    ")",
+)
+"""Strings reserved by the GLiNER2 prompt syntax: gliner2 refuses them (``SchemaError``) in
+labels, descriptions, instruction, task name and few-shot examples, because they would
+corrupt the alignment between logits and labels."""
+_TASK_NAME = re.compile(r"^[^\W\d][\w-]*$")
+_LOG = logging.getLogger(__name__)
 
 
 class _SharedModel:
@@ -82,6 +105,46 @@ def _label_map(labels: Sequence[LabelSpec]) -> dict[str, str | None]:
     return {label.name: label.description or None for label in labels}
 
 
+def reserved_marker(value: str) -> str | None:
+    """First GLiNER2 reserved marker found in ``value`` (``None`` if there is none).
+
+    Args:
+        value: text that goes into the GLiNER2 prompt.
+    """
+    return next((marker for marker in RESERVED_MARKERS if marker in value), None)
+
+
+def check_prompt_text(value: str, where: str) -> str:
+    """Refuses a text containing a GLiNER2 reserved marker (``ConfigError``); returns it.
+
+    Args:
+        value: text that goes into the GLiNER2 prompt.
+        where: configuration path used in the error message.
+    """
+    marker = reserved_marker(value)
+    if marker is not None:
+        raise ConfigError(
+            f"{where} : {marker!r} is reserved by the GLiNER2 prompt syntax (reserved: "
+            f"{' '.join(RESERVED_MARKERS)}); gliner2 refuses it because it would corrupt the "
+            "alignment between scores and labels"
+        )
+    return value
+
+
+def check_task_name(value: Any, where: str) -> str:
+    """Validates a GLiNER2 task name: an identifier such as ``route`` or ``intent``.
+
+    Args:
+        value: task name.
+        where: configuration path used in the error message.
+    """
+    if not isinstance(value, str) or not _TASK_NAME.match(value):
+        raise ConfigError(
+            f"{where} : invalid task name {value!r} (an identifier such as 'route' or 'intent')"
+        )
+    return value
+
+
 class GlinerRouter:
     """GLiNER2 via l'API ``gliner2.classification`` (tâche mono-label, softmax).
 
@@ -94,6 +157,10 @@ class GlinerRouter:
             (clé YAML ``few_shot: true`` pour y mettre les ``examples`` du point).
         shared: partage le modèle chargé avec les autres routeurs du même dépôt et du même
             ``device`` (``False`` : instance propre).
+        task: task name at the start of the prompt (default ``"route"``); part of what the
+            model reads, so it can be tuned like the instruction (recalibrate after a change).
+        default_instruction: instruction sent when the point's instruction is empty
+            (default ``""``: none, as gliner2 does).
     """
 
     def __init__(
@@ -104,7 +171,13 @@ class GlinerRouter:
         threads: int | None = None,
         examples: Sequence[tuple[str, str]] = (),
         shared: bool = True,
+        task: str = DEFAULT_TASK,
+        default_instruction: str = "",
     ) -> None:
+        self.task = check_prompt_text(check_task_name(task, "gliner.task"), "gliner.task")
+        self.default_instruction = check_prompt_text(
+            default_instruction, "gliner.default_instruction"
+        )
         try:
             if threads:
                 torch: Any = importlib.import_module("torch")
@@ -132,10 +205,10 @@ class GlinerRouter:
         with self._lock:
             if key not in self._schemas:
                 self._schemas[key] = self._schema_cls().single(
-                    _TASK,
+                    self.task,
                     _label_map(labels),
                     activation="softmax",
-                    instruction=instruction or None,
+                    instruction=instruction or self.default_instruction or None,
                     examples=self._examples,
                 )
             return self._schemas[key]
@@ -148,7 +221,7 @@ class GlinerRouter:
         classifier = self._shared.get()
         with self._shared.lock:
             result = classifier.classify(text, schema)
-        return {str(k): float(v) for k, v in dict(result.probabilities(_TASK)).items()}
+        return {str(k): float(v) for k, v in dict(result.probabilities(self.task)).items()}
 
     def load(self) -> GlinerRouter:
         """Charge le modèle maintenant (sinon : au premier appel) ; renvoie le routeur."""
@@ -174,15 +247,20 @@ def _missing(exc: ModuleNotFoundError, extra: str, content: str) -> ConfigError:
     )
 
 
-def _accepts_examples(task_cls: Any) -> bool:
-    """Vrai si le ``Task`` du runtime ONNX accepte l'argument ``examples``."""
+def _accepts(callable_: Any, name: str) -> bool:
+    """True if ``callable_`` accepts the keyword argument ``name`` (or ``**kwargs``)."""
     try:
-        parameters = inspect.signature(task_cls).parameters
+        parameters = inspect.signature(callable_).parameters
     except (TypeError, ValueError):
         return False
-    return "examples" in parameters or any(
+    return name in parameters or any(
         p.kind is inspect.Parameter.VAR_KEYWORD for p in parameters.values()
     )
+
+
+def _accepts_examples(task_cls: Any) -> bool:
+    """Vrai si le ``Task`` du runtime ONNX accepte l'argument ``examples``."""
+    return _accepts(task_cls, "examples")
 
 
 class GlinerOnnxRouter:
@@ -206,11 +284,19 @@ class GlinerOnnxRouter:
     Args:
         export_dir: dossier de l'export (``model.onnx``, ``tokenizer.json``, ``gliner_onnx.py``).
         model_file: fichier du modèle dans l'export (``model_int8.onnx`` pour l'INT8).
-        instruction: instruction utilisée quand celle du point est vide (défaut, et toujours
-            depuis le YAML : ``"Which label fits?"``).
+        instruction: legacy name of the default instruction; an empty value means
+            ``"Which label fits?"``. Prefer ``default_instruction``.
         examples: paires ``(texte, label)`` placées dans le prompt (few-shot).
         shared: partage la session ONNX avec les autres routeurs du même export et du même
             ``model_file`` (``False`` : instance propre).
+        threads: onnxruntime intra-op threads (``SessionOptions.intra_op_num_threads``) for
+            this session; ``None``: onnxruntime's default (all cores). The export's
+            ``GlinerOnnx`` must accept ``threads`` (the reference runtime does), otherwise
+            ``ConfigError``.
+        task: task name at the start of the prompt (default ``"route"``).
+        default_instruction: instruction sent when the point's instruction is empty;
+            ``""`` sends none, exactly like the ``gliner`` router; ``None`` (default) keeps
+            the historical ``"Which label fits?"`` (or ``instruction`` if given).
     """
 
     def __init__(
@@ -221,7 +307,15 @@ class GlinerOnnxRouter:
         instruction: str = "",
         examples: Sequence[tuple[str, str]] = (),
         shared: bool = True,
+        threads: int | None = None,
+        task: str = DEFAULT_TASK,
+        default_instruction: str | None = None,
     ) -> None:
+        self.task = check_prompt_text(check_task_name(task, "gliner-onnx.task"), "gliner-onnx.task")
+        if threads is not None and (
+            isinstance(threads, bool) or not isinstance(threads, int) or threads < 1
+        ):
+            raise ConfigError(f"gliner-onnx.threads : positive integer expected, got {threads!r}")
         directory = Path(export_dir)
         runtime_file = directory / "gliner_onnx.py"
         if not runtime_file.is_file():
@@ -242,13 +336,33 @@ class GlinerOnnxRouter:
             )
         self._task_cls = runtime.Task
         engine = runtime.GlinerOnnx
+        options: dict[str, Any] = {}
+        if threads is not None:
+            if not _accepts(engine, "threads"):
+                raise ConfigError(
+                    f"gliner-onnx : threads={threads} requested, but the GlinerOnnx of "
+                    f"{runtime_file} does not accept threads; use the reference gliner_onnx.py "
+                    "shipped with the export, or remove threads"
+                )
+            options["threads"] = threads
         self._shared = _shared_model(
-            ("onnx", str(model_path.resolve()), str(tokenizer_path.resolve())),
-            lambda: engine(str(model_path), str(tokenizer_path)),
+            (
+                "onnx",
+                str(model_path.resolve()),
+                str(tokenizer_path.resolve()),
+                *([f"threads={threads}"] if threads is not None else []),
+            ),
+            lambda: engine(str(model_path), str(tokenizer_path), **options),
             shared,
         )
         self.model_file = model_file
-        self._default_instruction = instruction or "Which label fits?"
+        self.threads = threads
+        if default_instruction is None:
+            default_instruction = instruction or LEGACY_ONNX_INSTRUCTION
+        self.default_instruction = check_prompt_text(
+            default_instruction, "gliner-onnx.default_instruction"
+        )
+        """Instruction sent when the point's is empty (``""``: none)."""
         self.examples = tuple((str(text), str(label)) for text, label in examples)
         """Exemples few-shot transmis au modèle (vide : aucun)."""
         if self.examples and not _accepts_examples(self._task_cls):
@@ -266,14 +380,14 @@ class GlinerOnnxRouter:
     ) -> Mapping[str, float]:
         """Probabilités des labels pour ``text`` via onnxruntime."""
         task = self._task_cls(
-            _TASK,
+            self.task,
             _label_map(labels),
-            instruction or self._default_instruction,
+            instruction or self.default_instruction or None,
             **self._task_options,
         )
         model = self._shared.get()
         with self._shared.lock:
-            output = model.probabilities(text, [task])[_TASK]
+            output = model.probabilities(text, [task])[self.task]
         return {str(k): float(v) for k, v in dict(output).items()}
 
     @property

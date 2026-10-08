@@ -177,6 +177,7 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
     )
     for point, router_type in gliner_points:
         _check_examples(report, point, router_type, orchestrator)
+        _check_prompt(report, point, router_type)
     # Control examples call the routers: only when the models are light (keywords) or
     # actually loaded.
     smoke = not gliner_points or (load_models and loaded)
@@ -349,6 +350,19 @@ def _check_examples(report: DoctorReport, point: Any, router_type: str, orchestr
             "info",
             f"few-shot désactivé : les {count} examples ne servent que de contrôles "
             f"({router_type} ; few_shot: true pour les transmettre au modèle)",
+        )
+
+
+def _check_prompt(report: DoctorReport, point: Any, router_type: str) -> None:
+    """An empty instruction on ``gliner-onnx`` relies on the historical English default."""
+    legacy = "default_instruction" not in point.router
+    if router_type == "gliner-onnx" and not point.instruction and legacy:
+        report.add(
+            f"routeur {point.name}",
+            "info",
+            "empty instruction: gliner-onnx sends 'Which label fits?' whereas gliner "
+            "(PyTorch) sends none; set instruction (recommended) or "
+            'router.default_instruction ("" for the gliner prompt)',
         )
 
 

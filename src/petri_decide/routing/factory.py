@@ -7,7 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from ..errors import ConfigError
-from .gliner import DEFAULT_MODEL, GlinerOnnxRouter, GlinerRouter
+from .gliner import (
+    DEFAULT_MODEL,
+    DEFAULT_TASK,
+    GlinerOnnxRouter,
+    GlinerRouter,
+    check_prompt_text,
+    check_task_name,
+)
 from .keyword import KeywordRouter
 from .labels import Router
 from .plugins import ROUTER_KEYS, build_python_router
@@ -17,8 +24,16 @@ ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {
     "keyword": {"type", "prior", "weight", "ambiguity", "ambiguity_temperature"},
-    "gliner": {"type", "model", "device", "threads", "few_shot"},
-    "gliner-onnx": {"type", "export_dir", "model_file", "few_shot"},
+    "gliner": {"type", "model", "device", "threads", "few_shot", "task", "default_instruction"},
+    "gliner-onnx": {
+        "type",
+        "export_dir",
+        "model_file",
+        "few_shot",
+        "threads",
+        "task",
+        "default_instruction",
+    },
     "python": set(ROUTER_KEYS),
 }
 
@@ -38,6 +53,28 @@ def few_shot_examples(point: DecisionPoint) -> tuple[tuple[str, str], ...]:
     if not few_shot:
         return ()
     return tuple((ex.text, ex.expect) for ex in point.examples if ex.expect in point.label_names)
+
+
+def _threads(spec: Mapping[str, Any], where: str) -> int | None:
+    threads = spec.get("threads")
+    if threads is None:
+        return None
+    if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
+        raise ConfigError(f"{where}.threads : positive integer expected")
+    return threads
+
+
+def _prompt_options(spec: Mapping[str, Any], where: str) -> dict[str, Any]:
+    """``task`` and ``default_instruction`` keys shared by both GLiNER routers."""
+    options: dict[str, Any] = {
+        "task": check_task_name(spec.get("task", DEFAULT_TASK), f"{where}.task")
+    }
+    if "default_instruction" in spec:
+        value = spec["default_instruction"]
+        if not isinstance(value, str):
+            raise ConfigError(f"{where}.default_instruction : text expected")
+        options["default_instruction"] = check_prompt_text(value, f"{where}.default_instruction")
+    return options
 
 
 def build_router(point: DecisionPoint, base_dir: Path) -> Router:
@@ -67,12 +104,14 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             ambiguity_temperature=float(spec.get("ambiguity_temperature", 2.0)),
         )
     examples = few_shot_examples(point)
+    options = _prompt_options(spec, where)
     if kind == "gliner":
         return GlinerRouter(
             str(spec.get("model", DEFAULT_MODEL)),
             device=str(spec.get("device", "cpu")),
-            threads=spec.get("threads"),
+            threads=_threads(spec, where),
             examples=examples,
+            **options,
         )
     if "export_dir" not in spec:
         raise ConfigError(f"{where}.export_dir : obligatoire pour gliner-onnx")
@@ -80,5 +119,9 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
     if not export_dir.is_absolute():
         export_dir = base_dir / export_dir
     return GlinerOnnxRouter(
-        export_dir, model_file=str(spec.get("model_file", "model.onnx")), examples=examples
+        export_dir,
+        model_file=str(spec.get("model_file", "model.onnx")),
+        examples=examples,
+        threads=_threads(spec, where),
+        **options,
     )

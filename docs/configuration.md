@@ -103,8 +103,8 @@ un effet mesuré sur la qualité et la latence : voir
 | `type` | Paramètres |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
-| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads`, `few_shot` (`false`) |
-| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`), `few_shot` (`false`) |
+| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
+| `gliner-onnx` | `export_dir` (obligatoire), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`) |
 | `python` | `class` (obligatoire, `"module:Classe"`, hors bibliothèque standard), `options` (arguments nommés) ; l'instance doit avoir `probabilities(text, labels, instruction)` |
 
 ## `executors`

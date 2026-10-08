@@ -279,12 +279,17 @@ sauf mention contraire. Ce sont des ordres de grandeur sur des commandes vocales
 GLiNER lit **une seule séquence** : `route: <instruction>`, chaque label avec sa
 description, puis le texte (mis en minuscules). Conséquences :
 
-- **le nom de la tâche `route` est fixe** dans les deux routeurs (non configurable en
-  0.4.2) ;
-- **instruction vide** : le routeur `gliner` (PyTorch) n'envoie aucune instruction, le
-  routeur `gliner-onnx` envoie `Which label fits?`. Pour que les deux voient le même prompt,
-  **renseignez toujours `instruction`**, dans la langue des demandes. Son effet mesuré est
-  faible (3 à 4 points au plus) ;
+- **task name**: `route` by default; since 0.5.0 it can be changed with
+  `router: {task: intent}` (both GLiNER routers). It is part of what the model reads:
+  measure and recalibrate after a change;
+- **empty instruction**: the `gliner` router (PyTorch) sends no instruction, while the
+  `gliner-onnx` router sends `Which label fits?` (historical default, kept so that existing
+  calibrations stay valid). Since 0.5.0, `router: {default_instruction: ""}` on
+  `gliner-onnx` sends no instruction either, so that both routers build exactly the same
+  prompt (or set the same `default_instruction` text on both). Better still, **always set
+  `instruction`**, in the language of the requests; its measured effect is small (3 to 4
+  points at most); `petri-decide doctor` points out a `gliner-onnx` point that relies on
+  the historical default;
 - les **parenthèses** sont réservées par la syntaxe de GLiNER2 : le chargeur les refuse
   dans les noms et descriptions de labels, mais **pas dans `instruction`** en 0.4.2 ;
   évitez-les aussi là ;
@@ -313,7 +318,16 @@ et ONNX fp32 donnent les mêmes logits (écart ≤ 5e-5).
 ### Threads
 
 `gliner` accepte `threads` (`torch.set_num_threads`, réglage global du processus).
-`gliner-onnx` n'a pas de clé `threads` en 0.4.2 : onnxruntime garde son réglage par défaut.
+Since 0.5.0, `gliner-onnx` accepts `threads` too: onnxruntime intra-op threads for this
+session only (`SessionOptions.intra_op_num_threads`); without it onnxruntime uses all
+cores, which hurts on a shared machine. The export's `GlinerOnnx` must accept a
+`threads` argument (the reference `gliner_onnx.py` does); otherwise loading fails with a
+`ConfigError` instead of silently ignoring the setting. Routers with different `threads`
+values do not share a session.
+
+```yaml
+router: {type: gliner-onnx, export_dir: ./export_multi, threads: 3}
+```
 
 ## Plusieurs points de décision
 

@@ -227,7 +227,7 @@ Calibre les seuils à partir de `(probabilités, label vrai)`.
 *classe* — `petri_decide.GlinerOnnxRouter`
 
 ```text
-GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True)
+GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True, threads: int | None = None, task: str = 'route', default_instruction: str | None = None)
 ```
 
 GLiNER2 exporté en ONNX, sans PyTorch (optimisé CPU).
@@ -237,7 +237,7 @@ GLiNER2 exporté en ONNX, sans PyTorch (optimisé CPU).
 *classe* — `petri_decide.GlinerRouter`
 
 ```text
-GlinerRouter(model: str = 'fastino/GLiNER2.5-multi-Decide', *, device: str = 'cpu', threads: int | None = None, examples: Sequence[tuple[str, str]] = (), shared: bool = True)
+GlinerRouter(model: str = 'fastino/GLiNER2.5-multi-Decide', *, device: str = 'cpu', threads: int | None = None, examples: Sequence[tuple[str, str]] = (), shared: bool = True, task: str = 'route', default_instruction: str = '')
 ```
 
 GLiNER2 via l'API `gliner2.classification` (tâche mono-label, softmax).

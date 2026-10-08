@@ -11,6 +11,17 @@
   `MalformedInputError`, `BudgetExceededError`. They are the same classes as
   `ContractViolation`, `MalformedInput` and `BudgetExceeded` (which stay supported), so
   either name can be raised or caught.
+- GLiNER routers: `router.task` sets the task name written at the start of the prompt
+  (default `route`, unchanged), so it can be measured like the instruction.
+- `gliner-onnx`: `router.threads` sets onnxruntime's intra-op threads for the session
+  (default: onnxruntime's, unchanged). An export runtime whose `GlinerOnnx` does not
+  accept `threads` is refused at load time rather than ignored.
+- GLiNER routers: `router.default_instruction`, the instruction sent when the point's
+  `instruction` is empty. Defaults unchanged (`gliner`: none; `gliner-onnx`:
+  `Which label fits?`); `default_instruction: ""` on `gliner-onnx` gives exactly the
+  `gliner` prompt. `doctor` points out a `gliner-onnx` point relying on the historical
+  default. Python API: `GlinerRouter(task=..., default_instruction=...)`,
+  `GlinerOnnxRouter(threads=..., task=..., default_instruction=...)`.
 
 ## 0.4.2 — 2026-10-08
 
