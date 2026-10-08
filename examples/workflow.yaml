@@ -39,6 +39,9 @@ routing:
   detectors: [pii]
   constraints:
     - {when: pii, forbid: [complexe], redirect: humain}   # pas de LLM sur des données personnelles
+  # description : lue par GLiNER (le routeur keyword utilise keywords). Une courte liste
+  # de noms, dans la langue des demandes, marche mieux qu'une phrase ou que l'anglais
+  # (mesures et méthode : docs/calibration.md).
   labels:
     simple:
       transition: route_simple
@@ -46,14 +49,16 @@ routing:
       keywords: [résum, tradui, reformul, extrai]
     complexe:
       transition: route_llm
-      description: "comparaison, analyse croisée ou recommandation argumentée"
+      description: "comparaison, analyse, diagnostic ou recommandation argumentée"
       keywords: [compar, analys, recommand]
     humain:
       transition: route_human
-      description: "demande ambiguë, sensible ou hors périmètre"
+      description: "plainte, litige, urgence, sujet sensible ou hors périmètre"
       keywords: [plainte, avocat, urgent]
   # Prototype sans dépendance ; en production :
   #   router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
+  # Avec GLiNER, la probabilité du meilleur label dépasse rarement 0.6 : recalibrez tau
+  #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
   router: {type: keyword, weight: 3.0, ambiguity: [soit, "ou bien"]}
   examples:
     - {text: "Résume ce paragraphe en deux phrases.", expect: simple}

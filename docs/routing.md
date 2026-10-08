@@ -129,6 +129,9 @@ configuration : un checkpoint créé avec une autre calibration n'est pas repris
 
 ## Balayage de `tau`
 
+Démarche complète (descriptions adaptées à GLiNER, jeux étiquetés, choix et contrôle de
+`tau`) : [Guide de calibration](calibration.md).
+
 ```bash
 petri-decide calibrate workflow.yaml etiquetees.jsonl
 ```

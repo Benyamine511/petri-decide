@@ -1,0 +1,94 @@
+# Guide de calibration (GLiNER)
+
+Le routeur `keyword` sert à prototyper. En production, un routeur GLiNER classe chaque
+demande sans entraînement, guidé par les **descriptions** des labels ; `tau` décide ensuite
+ce qui est routé automatiquement et ce qui part en repli (revue humaine). Ce guide donne la
+démarche, de la rédaction des descriptions au choix de `tau`.
+
+## 1. Écrire les descriptions des labels
+
+La `description` est le seul texte que GLiNER lit pour comprendre un label (le nom du
+label compte aussi : gardez-le court et parlant). Mesures faites avec
+GLiNER2.5-multi-Decide (export ONNX, local) sur 30 demandes françaises étiquetées
+(10 par label), labels `simple` / `complexe` / `humain` du workflow de référence :
+
+| Style de description | Exactitude (30 ex.) |
+|---|---|
+| aucune description (nom du label seul) | 60 % |
+| phrases complètes en français (« tâche simple sur un texte fourni : résumer, … ») | 53 % |
+| verbes à l'infinitif (« transformer un texte : résumer, traduire, … ») | 70 % |
+| descriptions en anglais sur des demandes en français | 60 % |
+| courte liste de **noms**, en français (descriptions de 0.3) | 87 % |
+| même style, `humain` et `complexe` précisés (descriptions de 0.4) | 93 % |
+
+Règles qui en découlent :
+
+- une **courte liste de noms** (« comparaison, analyse, diagnostic ou recommandation
+  argumentée »), pas une phrase ;
+- dans la **langue des demandes** ;
+- des catégories **disjointes** : un mot partagé par deux descriptions les rapproche ;
+- un label « fourre-tout » (`humain` : sensible, hors périmètre…) reste le plus faible
+  (8/10 ici, 3/5 sur un jeu de contrôle). Ne comptez pas sur lui seul : le **repli**
+  (`fallback`, sous `tau`), les **détecteurs** (`pii`) et les **contraintes** (`forbid`,
+  `redirect`) couvrent les cas sensibles de façon déterministe.
+
+Essayez une description sur quelques phrases avec
+`petri-decide try workflow.yaml "votre demande"`, qui affiche les probabilités.
+
+## 2. Constituer les jeux étiquetés
+
+Deux fichiers `.jsonl` **disjoints**, une ligne `{"text": ..., "label": ...}` par demande :
+
+- `labeled.jsonl` pour choisir `tau` (au moins 30 exemples **routés** ; 100 ou plus
+  pour une estimation stable) ;
+- `labeled_eval.jsonl` pour contrôler le résultat, jamais utilisé pour régler.
+
+Prenez des demandes réelles (anonymisées), dans les proportions de la production, y
+compris des cas limites. `petri-decide init projet/ --template gliner` en crée un modèle.
+
+## 3. Choisir `tau`
+
+```bash
+petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
+```
+
+La commande balaie `tau` et recommande le seuil qui route le plus de demandes en gardant
+l'exactitude visée sur la part routée. Résultat réel (même modèle, descriptions de 0.4) :
+
+```text
+  tau   routage auto  exactitude auto  repli
+  0.35   100.0%         93.3%          0.0%  ← recommandé
+  0.40    86.7%         92.3%         13.3%
+  0.50    60.0%         94.4%         40.0%
+  0.60    23.3%        100.0%         76.7%
+tau recommandé : 0.35 (routage auto 100.0%, exactitude 93.3% ≥ 90%)
+```
+
+À retenir :
+
+- la probabilité du meilleur label est une **softmax** sur les labels du point : avec 3
+  labels, elle vaut toujours au moins 1/3 et dépasse rarement 0.6. Le `tau: 0.6` du
+  workflow de référence (pensé pour `keyword`) enverrait ici 77 % des demandes en repli ;
+- `tau` ne corrige pas une confusion : il échange de la couverture contre de
+  l'exactitude. Si l'exactitude plafonne, retravaillez les descriptions ou les labels.
+
+## 4. Contrôler sur le jeu séparé
+
+```bash
+petri-decide calibrate workflow.yaml labeled_eval.jsonl
+```
+
+Sur notre jeu de contrôle de 15 demandes, `tau: 0.35` donne **80 %** d'exactitude (et non
+93 %) : avec si peu d'exemples, l'estimation du jeu de réglage est optimiste. Si le
+contrôle reste sous la cible, ajoutez des exemples, revoyez les descriptions, ou montez
+`tau` en acceptant plus de repli. Pour une **garantie** statistique plutôt qu'une
+estimation, utilisez la calibration conforme (`--conformal --alpha 0.05`, voir
+[Routage](routing.md#prédiction-conforme-recommandé-en-production)).
+
+## 5. Recalibrer
+
+À chaque changement de modèle, de descriptions, de labels, de quantification (INT8) ou
+de type de demandes. L'empreinte de la calibration conforme entre dans l'empreinte de
+configuration : un checkpoint créé avec une autre calibration n'est pas repris par défaut.
+`petri-decide doctor workflow.yaml --load-models` vérifie que le modèle se charge et que
+les exemples de contrôle (`examples:`) passent toujours.

@@ -40,6 +40,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 - `petri-decide doctor [CONFIG] [--json] [--load-models]` : diagnostic sans réseau ni requête LLM (Python, extras, variables de clés déclarées par le workflow — présence seulement, jamais la valeur —, `PETRI_AUDIT_KEY`, chargement, construction et preuve du workflow, export ONNX ou cache Hugging Face des modèles GLiNER) ; sortie texte lisible ou JSON, code 1 en cas d'erreur. API : `petri_decide.doctor.diagnose()`.
 
+- Descriptions des labels du workflow de référence adaptées à GLiNER (courtes listes de noms en français : 93 % d'exactitude contre 87 % sur 30 demandes étiquetées, 80 % contre 73 % sur un jeu de contrôle de 15, export ONNX local) et commentaire sur le recalibrage de `tau` ; nouveau guide docs/calibration.md (descriptions, jeux étiquetés, `calibrate --target-accuracy`, contrôle séparé, recalibrage).
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance
