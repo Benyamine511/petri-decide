@@ -111,7 +111,8 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
   `_classify`, `verify_net`, `_parse_points`, `load_config`, `doctor._check_config`,
   `certain_store_conflicts`) were split into smaller units, after characterization tests
   (`tests/test_characterization_*.py`, snapshot `tests/data/characterization.json`)
-  pinned their exact outputs. No behavior change.
+  pinned their exact outputs. `GlinerOnnxRouter.__init__`, grown by the 0.5.0 options,
+  was split the same way (radon C20 to B9). No behavior change.
 
 ### Fixed
 
