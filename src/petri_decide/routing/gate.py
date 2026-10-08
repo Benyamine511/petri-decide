@@ -89,7 +89,14 @@ class Decision:
 
 
 class DecisionGate:
-    """Applique le pipeline de décision d'un :class:`DecisionPoint` avec un routeur."""
+    """Applique le pipeline de décision d'un :class:`DecisionPoint` avec un routeur.
+
+    Args:
+        point: point de décision (labels, seuils, contraintes, détecteurs).
+        router: routeur qui fournit les probabilités.
+        detectors: détecteurs disponibles ``{nom: texte -> bool}`` ; ceux du point doivent y
+            figurer (sinon ``ConfigError``).
+    """
 
     def __init__(
         self, point: DecisionPoint, router: Router, detectors: Mapping[str, Detector]

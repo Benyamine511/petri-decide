@@ -41,7 +41,12 @@ def few_shot_examples(point: DecisionPoint) -> tuple[tuple[str, str], ...]:
 
 
 def build_router(point: DecisionPoint, base_dir: Path) -> Router:
-    """Instancie le routeur décrit par ``point.router`` (``type`` + paramètres)."""
+    """Instancie le routeur décrit par ``point.router`` (``type`` + paramètres).
+
+    Args:
+        point: point de décision dont la clé ``router`` est lue.
+        base_dir: dossier de la configuration (chemins relatifs, modules maison).
+    """
     spec: Mapping[str, Any] = point.router
     kind = spec.get("type", "keyword")
     where = f"routing.{point.name}.router"

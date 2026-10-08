@@ -179,7 +179,11 @@ def _unique_key_loader(yaml: Any) -> Any:
 
 
 def read_config_file(path: str | Path) -> dict[str, Any]:
-    """Lit un fichier JSON ou YAML et renvoie le dictionnaire brut."""
+    """Lit un fichier JSON ou YAML et renvoie le dictionnaire brut.
+
+    Args:
+        path: fichier ``.json``, ``.yaml`` ou ``.yml``.
+    """
     path = Path(path)
     if not path.exists():
         raise ConfigError(f"fichier introuvable : {path}")

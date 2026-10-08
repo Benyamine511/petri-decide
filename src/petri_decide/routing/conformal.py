@@ -189,6 +189,14 @@ def fit_conformal(
 
     Le score de non-conformité d'un exemple est ``1 - p(label vrai)``. Utilisez des
     exemples **jamais vus** pendant la mise au point des descriptions de labels.
+
+    Args:
+        samples: paires ``(probabilités par label, label vrai)``.
+        labels: labels du point (en mode ``mondrian``, un label avec trop peu
+            d'exemples est sous-calibré).
+        alpha: taux d'erreur visé ; couverture garantie ``1 - alpha``.
+        mode: ``"mondrian"`` (un seuil par label) ou ``"global"`` (un seul seuil).
+        point: nom du point, enregistré dans la calibration.
     """
     labels = tuple(labels)
     by_label: dict[str, list[float]] = {label: [] for label in labels}
@@ -247,7 +255,12 @@ class ConformalReport:
 def evaluate_conformal(
     calibration: ConformalCalibration, samples: Iterable[tuple[Mapping[str, float], str]]
 ) -> ConformalReport:
-    """Évalue une calibration ; à faire sur des exemples **non** utilisés pour la calibrer."""
+    """Évalue une calibration ; à faire sur des exemples **non** utilisés pour la calibrer.
+
+    Args:
+        calibration: calibration à évaluer.
+        samples: paires ``(probabilités par label, label vrai)``.
+    """
     n = covered = singletons = correct = total_size = 0
     undercalibrated = calibration.undercalibrated
     for probabilities, truth in samples:

@@ -62,6 +62,10 @@ def resolve_audit_key(
     """Clé fournie, sinon variable d'environnement ``key_env`` si elle est définie, sinon ``None``.
 
     Une clé trop courte est refusée avec un message qui ne contient pas sa valeur.
+
+    Args:
+        key: clé fournie (prioritaire).
+        key_env: variable d'environnement lue sinon (``None`` : aucune).
     """
     if isinstance(key, Secret):
         secret: Secret | None = key
@@ -83,7 +87,11 @@ def resolve_audit_key(
 
 
 class AuditHasher:
-    """Calcule les empreintes de l'audit : SHA-256 sans clé, HMAC-SHA256 avec clé."""
+    """Calcule les empreintes de l'audit : SHA-256 sans clé, HMAC-SHA256 avec clé.
+
+    Args:
+        key: clé d'audit ; ``None`` : SHA-256 simple.
+    """
 
     __slots__ = ("_chain_key", "_content_key", "_key_id")
 
@@ -276,6 +284,12 @@ def verify_audit(
     La clé est ``key``, sinon la variable ``key_env`` (``PETRI_AUDIT_KEY``) si elle est
     définie. Avec une clé, un événement non signé (``sha256:``) est une erreur
     (rétrogradation). Sans clé, un fichier signé ne peut pas être authentifié (erreur).
+
+    Args:
+        source: chemin d'un fichier JSON Lines, ou suite d'événements (``AuditEvent`` ou ``dict``).
+        key: clé d'audit (``str`` ou :class:`Secret`).
+        key_env: variable lue si ``key`` est absente (``None`` : jamais).
+        allow_incomplete: accepte un run sans ``run_finished`` (en cours ou interrompu).
     """
     secret = resolve_audit_key(key, key_env)
     hasher = AuditHasher(secret)

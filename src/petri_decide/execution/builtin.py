@@ -40,7 +40,12 @@ class EchoExecutor:
 
 
 class PythonExecutor:
-    """Enveloppe une fonction Python ``(TaskView) -> sortie`` désignée par son chemin."""
+    """Enveloppe une fonction Python ``(TaskView) -> sortie`` désignée par son chemin.
+
+    Args:
+        callable_path: ``"module:fonction"`` de la fonction à appeler.
+        base_dir: dossier cherché en premier pour le module, le temps de l'import.
+    """
 
     def __init__(self, callable_path: str, base_dir: Path | None = None) -> None:
         self.callable_path = callable_path

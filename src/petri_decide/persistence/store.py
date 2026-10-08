@@ -56,7 +56,12 @@ _RESERVED = frozenset(
 
 
 def check_run_id(run_id: str) -> str:
-    """Valide un identifiant de run (sûr comme nom de fichier)."""
+    """Valide un identifiant de run (sûr comme nom de fichier).
+
+    Args:
+        run_id: identifiant à valider (1 à 128 caractères parmi lettres, chiffres, ``_``,
+            ``-``, ``.`` ; pas de nom réservé par Windows).
+    """
     if not _RUN_ID.match(run_id):
         raise CheckpointError(f"identifiant de run invalide : {run_id!r}")
     if run_id.split(".", 1)[0].upper() in _RESERVED:
@@ -167,7 +172,11 @@ def locked_message(run_id: str, holder: str = "") -> str:
 
 
 class MemoryCheckpointStore:
-    """Checkpoints en mémoire (tests)."""
+    """Checkpoints en mémoire (tests).
+
+    Args:
+        clock: horloge (secondes) qui date les sauvegardes, utilisée par la purge.
+    """
 
     def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
         self._states: dict[str, str] = {}
@@ -231,7 +240,11 @@ class MemoryCheckpointStore:
 
 
 class FileCheckpointStore:
-    """Un fichier JSON par run, écrit de façon atomique (fichier temporaire puis renommage)."""
+    """Un fichier JSON par run, écrit de façon atomique (fichier temporaire puis renommage).
+
+    Args:
+        directory: dossier des checkpoints (créé au besoin) ; de préférence sur un disque local.
+    """
 
     def __init__(self, directory: str | Path) -> None:
         self.directory = Path(directory)

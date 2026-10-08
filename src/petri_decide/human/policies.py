@@ -47,7 +47,11 @@ class RejectAll:
 
 
 class RejectIfMatches:
-    """Rejette si l'expression régulière apparaît dans le texte ou la dernière sortie."""
+    """Rejette si l'expression régulière apparaît dans le texte ou la dernière sortie.
+
+    Args:
+        pattern: expression régulière (``re.search``).
+    """
 
     def __init__(self, pattern: str) -> None:
         try:
@@ -62,7 +66,13 @@ class RejectIfMatches:
 
 
 class Interactive:
-    """Demande la validation dans le terminal (``o``/``oui`` = approuver)."""
+    """Demande la validation dans le terminal (``o``, ``oui``, ``y``, ``yes`` : approuver).
+
+    Args:
+        ask: fonction qui pose la question et renvoie la réponse (défaut ``input``) ; ``o``,
+            ``oui``, ``y`` ou ``yes`` approuvent.
+        show: fonction d'affichage de la tâche (défaut ``print``).
+    """
 
     def __init__(
         self,

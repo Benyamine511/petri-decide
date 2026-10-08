@@ -51,7 +51,12 @@ _MAX_DEADLOCK_REPORTS = 3
 
 
 def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> VerificationReport:
-    """Explore tous les marquages atteignables et renvoie le rapport de preuve."""
+    """Explore tous les marquages atteignables et renvoie le rapport de preuve.
+
+    Args:
+        net: réseau à vérifier (avec ses points de décision).
+        state_limit: nombre maximal d'états explorés ; au-delà, violation ``state_limit``.
+    """
     places = net.places
 
     def key(marking: Mapping[str, int]) -> Key:

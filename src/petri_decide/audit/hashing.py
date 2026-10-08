@@ -26,7 +26,11 @@ from typing import Any
 
 
 def sha256_text(text: str) -> str:
-    """Empreinte ``sha256:<hex>`` d'un texte."""
+    """Empreinte ``sha256:<hex>`` d'un texte.
+
+    Args:
+        text: texte à hacher (UTF-8).
+    """
     return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
@@ -76,5 +80,9 @@ def canonical_payload(value: Any) -> str:
 
 
 def stable_hash(value: Any) -> str:
-    """Empreinte déterministe d'une valeur (voir le module) ; ``TypeError`` si impossible."""
+    """Empreinte déterministe d'une valeur (voir le module) ; ``TypeError`` si impossible.
+
+    Args:
+        value: valeur JSON, ensemble, modèle Pydantic ou dataclass.
+    """
     return sha256_text(canonical_payload(value))

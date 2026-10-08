@@ -92,7 +92,11 @@ class Outcome:
 
 
 class CallCounter:
-    """Compte les appels d'un exécutant pendant une transition et applique ``max_calls``."""
+    """Compte les appels d'un exécutant pendant une transition et applique ``max_calls``.
+
+    Args:
+        limit: nombre maximal d'appels (``max_calls`` de l'exécution).
+    """
 
     def __init__(self, limit: int) -> None:
         self.limit = limit

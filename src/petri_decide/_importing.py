@@ -109,6 +109,10 @@ def import_callable(path: str, base_dir: Path | None = None) -> Callable[..., An
     YAML est donc trouvé sans installation, sans masquer d'autres modules pour le reste
     du processus. Les imports d'un tel module doivent être faits à son chargement (en
     tête de fichier). Une configuration désigne du code exécuté : fichiers de confiance.
+
+    Args:
+        path: ``"paquet.module:fonction"``.
+        base_dir: dossier cherché en premier (celui de la configuration) ; ``None`` : aucun.
     """
     module_name, sep, attribute = path.partition(":")
     if not sep or not module_name or not attribute:

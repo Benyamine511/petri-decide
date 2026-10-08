@@ -83,7 +83,18 @@ def _label_map(labels: Sequence[LabelSpec]) -> dict[str, str | None]:
 
 
 class GlinerRouter:
-    """GLiNER2 via l'API ``gliner2.classification`` (tâche mono-label, softmax)."""
+    """GLiNER2 via l'API ``gliner2.classification`` (tâche mono-label, softmax).
+
+    Args:
+        model: dépôt Hugging Face du modèle (défaut ``fastino/GLiNER2.5-multi-Decide``).
+        device: périphérique PyTorch (``"cpu"``, ``"cuda"``…).
+        threads: nombre de threads PyTorch (``torch.set_num_threads``, réglage global du
+            processus) ; ``None`` : inchangé.
+        examples: paires ``(texte, label)`` placées dans le prompt (few-shot) ; vide par défaut
+            (clé YAML ``few_shot: true`` pour y mettre les ``examples`` du point).
+        shared: partage le modèle chargé avec les autres routeurs du même dépôt et du même
+            ``device`` (``False`` : instance propre).
+    """
 
     def __init__(
         self,
@@ -191,6 +202,15 @@ class GlinerOnnxRouter:
     ``gliner_onnx.py`` est chargé depuis ce fichier précis, sous un nom de module propre
     à l'export (``sys.path`` n'est pas modifié durablement). C'est du code exécuté :
     n'utilisez qu'un export de confiance.
+
+    Args:
+        export_dir: dossier de l'export (``model.onnx``, ``tokenizer.json``, ``gliner_onnx.py``).
+        model_file: fichier du modèle dans l'export (``model_int8.onnx`` pour l'INT8).
+        instruction: instruction utilisée quand celle du point est vide (défaut, et toujours
+            depuis le YAML : ``"Which label fits?"``).
+        examples: paires ``(texte, label)`` placées dans le prompt (few-shot).
+        shared: partage la session ONNX avec les autres routeurs du même export et du même
+            ``model_file`` (``False`` : instance propre).
     """
 
     def __init__(

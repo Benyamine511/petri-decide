@@ -25,7 +25,15 @@ def _prefix_pattern(keyword: str) -> re.Pattern[str]:
 
 
 class KeywordRouter:
-    """Routeur à mots-clés (voir le module pour la formule)."""
+    """Routeur à mots-clés (voir le module pour la formule).
+
+    Args:
+        prior: logit de départ par label (défaut 0).
+        weight: poids d'une occurrence de mot-clé dans le logit (défaut 3.0).
+        ambiguity: mots (préfixes) dont la présence divise les logits, ce qui abaisse la
+            confiance.
+        ambiguity_temperature: diviseur appliqué aux logits en cas d'ambiguïté (défaut 2.0).
+    """
 
     def __init__(
         self,

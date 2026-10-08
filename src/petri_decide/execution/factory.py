@@ -68,7 +68,13 @@ def _model_class(path: Any, where: str, base_dir: Path) -> Any:
 
 
 def build_executor(name: str, spec: Mapping[str, Any], base_dir: Path) -> Executor:
-    """Instancie l'exécutant ``name`` décrit par ``spec``."""
+    """Instancie l'exécutant ``name`` décrit par ``spec``.
+
+    Args:
+        name: nom de l'exécutant (pour les messages d'erreur).
+        spec: entrée de la clé ``executors`` (``type`` + paramètres).
+        base_dir: dossier de la configuration (modules maison).
+    """
     where = f"executors.{name}"
     kind = spec.get("type")
     if kind not in _ALLOWED:

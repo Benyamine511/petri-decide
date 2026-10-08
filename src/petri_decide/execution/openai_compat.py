@@ -57,7 +57,11 @@ class _Cancelled(Exception):
 
 
 def extract_json(content: str) -> str:
-    """Isole l'objet JSON d'une réponse (retire les balises ``` et le texte autour)."""
+    """Isole l'objet JSON d'une réponse (retire les balises ``` et le texte autour).
+
+    Args:
+        content: texte de la réponse du modèle.
+    """
     fenced = _FENCE.match(content)
     if fenced:
         content = fenced.group(1)
@@ -68,7 +72,31 @@ def extract_json(content: str) -> str:
 
 
 class OpenAICompatible:
-    """Appelle un modèle via l'API ``chat/completions`` compatible OpenAI."""
+    """Appelle un modèle via l'API ``chat/completions`` compatible OpenAI.
+
+    Args:
+        model: nom du modèle chez le fournisseur (``"mistral-small-latest"``…).
+        base_url: adresse du serveur compatible OpenAI, avec ``/v1`` (défaut : Ollama local).
+        api_key: clé fixe (``str`` ou :class:`Secret`) ; préférez ``api_key_env``.
+        api_key_env: variable d'environnement de la clé, relue à chaque appel ; absente ou
+            vide : ``ExecutionError`` sans rien envoyer. Sans clé : serveur sans authentification.
+        instructions: prompt système.
+        output_type: classe ``pydantic.BaseModel`` ; la réponse JSON est validée contre elle.
+        temperature: température envoyée (défaut ``0.0`` ; ``None`` : non envoyée).
+        max_tokens: limite de jetons générés (non envoyée si ``None``).
+        settings: champs ajoutés tels quels à la requête (``top_p``, ``seed``…) ; ne peuvent
+            pas redéfinir ``model``, ``messages``, ``temperature``, ``max_tokens``,
+            ``response_format`` ni ``stream``.
+        timeout: échéance **totale** de l'appel en secondes (défaut 60 ; ``None`` : aucune).
+        json_mode: envoie ``response_format: {"type": "json_object"}``.
+        headers: en-têtes HTTP supplémentaires.
+        opener: remplaçant de ``urllib.request.urlopen`` (tests, proxy maison).
+        max_response_bytes: taille maximale de la réponse (défaut 10 Mio).
+        system: ancien nom de ``instructions`` (alias).
+        output_model: ancien nom de ``output_type`` (alias).
+        extra_body: ancien nom de ``settings`` (alias). Donner un nom et son alias lève
+            ``ValueError``.
+    """
 
     def __init__(
         self,

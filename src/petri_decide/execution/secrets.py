@@ -19,7 +19,11 @@ from ..errors import ExecutionError
 
 
 class Secret:
-    """Valeur secrète dont la représentation est toujours masquée."""
+    """Valeur secrète dont la représentation est toujours masquée.
+
+    Args:
+        value: valeur secrète ; lisible seulement par :meth:`reveal`.
+    """
 
     __slots__ = ("_value",)
 
@@ -45,7 +49,12 @@ class Secret:
 
 
 def resolve_secret(api_key: str | Secret | None, api_key_env: str | None) -> Secret | None:
-    """Clé directe, sinon variable d'environnement lue maintenant, sinon ``None``."""
+    """Clé directe, sinon variable d'environnement lue maintenant, sinon ``None``.
+
+    Args:
+        api_key: clé directe (prioritaire).
+        api_key_env: variable d'environnement lue sinon ; absente ou vide : ``None``.
+    """
     if isinstance(api_key, Secret):
         return api_key
     if api_key:

@@ -85,6 +85,22 @@ class PydanticAIExecutor:
     valeur) au lieu d'envoyer une clé de remplacement. Sans ``api_key`` ni
     ``api_key_env`` : avec ``base_url``, serveur local sans clé ; sans ``base_url``, la
     variable standard du fournisseur (``OPENAI_API_KEY``...), lue par Pydantic AI.
+
+    Args:
+        model: nom du modèle (``"qwen2.5:7b"``, ``"openai:gpt-4o"``…) ou objet modèle Pydantic AI.
+        base_url: serveur compatible OpenAI (le modèle est alors construit avec la clé du moment).
+        api_key: clé fixe (``str`` ou :class:`Secret`).
+        api_key_env: variable d'environnement de la clé, relue à chaque appel.
+        output_type: type de sortie de l'agent (classe Pydantic…) ; défaut ``str``.
+        instructions: instructions (prompt système) de l'agent.
+        tools: outils de l'agent (fonctions ou ``Tool`` de Pydantic AI).
+        temperature: température (non envoyée si ``None``).
+        max_tokens: limite de jetons générés (envoyée comme ``max_completion_tokens``).
+        timeout: échéance **totale** de l'exécution en secondes (défaut 60 ; ``None`` : aucune).
+        settings: autres réglages ``ModelSettings`` de Pydantic AI (``top_p``, ``seed``…) ; un
+            réglage donné aussi en paramètre lève ``ValueError``.
+        system: ancien nom de ``instructions`` (alias).
+        output_model: ancien nom de ``output_type`` (alias).
     """
 
     def __init__(

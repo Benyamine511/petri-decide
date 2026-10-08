@@ -88,7 +88,11 @@ _CHECKPOINT_FORMAT = "petri-decide/checkpoint@1"
 
 
 def normalize_whitespace(task: Task) -> None:
-    """Hook fourni : remplace toute suite d'espaces du texte par un seul espace."""
+    """Hook fourni : remplace toute suite d'espaces du texte par un seul espace.
+
+    Args:
+        task: tâche du run (son texte est modifié sur place).
+    """
     task.text = " ".join(task.text.split())
 
 
@@ -216,6 +220,8 @@ class Orchestrator:
             exécutants sont autorisées d'office ; un checkpoint n'importe jamais de code.
         require_verified: refuse de démarrer si la preuve formelle échoue (défaut).
         max_workers: parallélisme maximal d'un lot d'exécutants indépendants.
+        clock: horloge (secondes depuis l'époque Unix) qui date les événements d'audit
+            (``ts``) ; à remplacer dans les tests.
     """
 
     def __init__(

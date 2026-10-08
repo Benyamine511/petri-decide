@@ -107,7 +107,19 @@ class DecisionSite:
 
 
 class Net:
-    """Réseau de Petri immuable, partagé par le moteur et le vérificateur."""
+    """Réseau de Petri immuable, partagé par le moteur et le vérificateur.
+
+    Args:
+        places: identifiants des places.
+        transitions: transitions du réseau ; l'ordre départage les égalités de priorité.
+        initial: marquage initial ``{place: jetons}``.
+        terminal: places finales (jamais consommées).
+        budgets: paires ``(pool, used)`` dont la somme est conservée.
+        sites: points de décision vus par le moteur et la preuve.
+        max_fires: nombre maximal de tirs d'un run (garde-fou prouvé par ``verify``).
+        max_calls: borne sur les appels de modèle d'un run (``None`` : aucune).
+        parallel: tire ensemble les exécutants indépendants d'un même pas.
+    """
 
     def __init__(
         self,

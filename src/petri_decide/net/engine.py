@@ -33,7 +33,12 @@ class Step:
 
 
 def consume(marking: Mapping[str, int], pre: Mapping[str, int]) -> Marking:
-    """Retire les jetons de ``pre``. Lève ``ValueError`` si un compteur deviendrait négatif."""
+    """Retire les jetons de ``pre``. Lève ``ValueError`` si un compteur deviendrait négatif.
+
+    Args:
+        marking: marquage courant.
+        pre: jetons à retirer ``{place: poids}``.
+    """
     result = dict(marking)
     for place, weight in pre.items():
         result[place] = result.get(place, 0) - weight
@@ -43,7 +48,12 @@ def consume(marking: Mapping[str, int], pre: Mapping[str, int]) -> Marking:
 
 
 def produce(marking: Mapping[str, int], post: Mapping[str, int]) -> Marking:
-    """Ajoute les jetons de ``post``."""
+    """Ajoute les jetons de ``post``.
+
+    Args:
+        marking: marquage courant.
+        post: jetons à ajouter ``{place: poids}``.
+    """
     result = dict(marking)
     for place, weight in post.items():
         result[place] = result.get(place, 0) + weight
@@ -51,7 +61,12 @@ def produce(marking: Mapping[str, int], post: Mapping[str, int]) -> Marking:
 
 
 def next_step(net: Net, marking: Mapping[str, int]) -> Step | None:
-    """Pas suivant pour ce marquage, ou ``None`` si le run est terminé."""
+    """Pas suivant pour ce marquage, ou ``None`` si le run est terminé.
+
+    Args:
+        net: réseau.
+        marking: marquage courant.
+    """
     for site in net.sites:
         if marking.get(site.source, 0) > 0:
             return Step(site=site)
@@ -83,6 +98,11 @@ def route_options(
     retombe sur ``fallback`` : il n'apparaît donc pas ici. ``fallback`` et ``error``
     ne consomment que la source (règle validée au chargement) et sont toujours
     franchissables quand le point décide.
+
+    Args:
+        net: réseau.
+        site: point de décision qui décide.
+        marking: marquage courant.
     """
     names = [n for n in site.routes if net.enabled(marking, net.transitions[n])]
     names.append(site.fallback)

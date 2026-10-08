@@ -14,7 +14,12 @@ from .events import AuditEvent
 
 
 class OtelObserver:
-    """Sink d'audit qui émet un span par événement."""
+    """Sink d'audit qui émet un span par événement.
+
+    Args:
+        tracer: tracer OpenTelemetry ; défaut : ``opentelemetry.trace.get_tracer(name)``.
+        name: nom du tracer créé par défaut.
+    """
 
     def __init__(self, tracer: Any = None, *, name: str = "petri_decide") -> None:
         if tracer is None:

@@ -42,6 +42,10 @@ class JsonlAuditSink:
     à une coupure de courant. ``fsync=False`` se contente de ``flush`` (la ligne est
     transmise au système, qui l'écrira plus tard) : plus rapide, survit à un arrêt du
     processus mais **pas** à une coupure de courant ou à un plantage du système.
+
+    Args:
+        path: fichier JSON Lines (créé au besoin, complété sinon).
+        fsync: attend l'écriture sur disque à chaque ``emit`` (défaut ``True``).
     """
 
     def __init__(self, path: str | Path, *, fsync: bool = True) -> None:

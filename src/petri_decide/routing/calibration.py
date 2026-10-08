@@ -52,6 +52,9 @@ def load_labeled(path: str | Path) -> list[LabeledSample]:
     """Lit un fichier JSON Lines ``{"text", "label"}``.
 
     Lève ``ValueError`` (avec le numéro de ligne) si une ligne est invalide.
+
+    Args:
+        path: fichier ``.jsonl`` d'exemples étiquetés.
     """
     samples: list[LabeledSample] = []
     for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
@@ -134,6 +137,11 @@ def sweep_tau(
     Les labels qui ont leur propre ``tau`` gardent ce seuil pendant le balayage. Les
     contraintes ne sont pas appliquées (voir la docstring du module) : en production, les
     textes signalés dont la route est interdite iront en plus au repli.
+
+    Args:
+        gate: porte du point (seul son routeur est utilisé).
+        samples: exemples étiquetés.
+        taus: seuils à essayer (défaut : 0.05 à 0.95 par pas de 0.05).
     """
     scored = _scored(gate, samples)
     rows: list[TauRow] = []
@@ -189,6 +197,13 @@ def calibrate_conformal(
 
     Détecteurs et contraintes ne sont pas appliqués : la garantie de couverture porte
     sur le routeur, les contraintes restent appliquées à chaque décision en production.
+
+    Args:
+        gate: porte du point à calibrer (seul son routeur est utilisé).
+        samples: exemples étiquetés (:func:`load_labeled`) ; les entrées malformées
+            sont écartées, un label inconnu lève ``ValueError``.
+        alpha: taux d'erreur visé ; couverture garantie ``1 - alpha``.
+        mode: ``"mondrian"`` (un seuil par label) ou ``"global"`` (un seul seuil).
     """
     return fit_conformal(
         _scored(gate, samples),
@@ -206,5 +221,10 @@ def evaluate_gate(
 
     Comme la calibration, mesure le routeur seul (sans contrainte) : la couverture
     obtenue est celle que garantit la méthode conforme.
+
+    Args:
+        gate: porte du point (seul son routeur est utilisé).
+        calibration: calibration à évaluer.
+        samples: exemples étiquetés **disjoints** de ceux de la calibration.
     """
     return evaluate_conformal(calibration, _scored(gate, samples))
