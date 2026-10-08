@@ -64,6 +64,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
 
 ### Corrections et robustesse
 
+- HTTP 401 avec une clé passée directement (`api_key=`, sans variable) : le message dit « vérifiez la clé passée en api_key » au lieu de « la variable api_key ».
+
 ## 0.3.1 (non publiée)
 
 Corrections de sécurité du routage. Aucun changement du format de configuration ni du

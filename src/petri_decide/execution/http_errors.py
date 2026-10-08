@@ -14,7 +14,10 @@ def explain_http_error(
     """Message clair pour une réponse HTTP en erreur d'une API de modèle."""
     where = f" depuis {url}" if url else ""
     head = f"HTTP {status}{where}"
-    key = f"la variable {key_env}" if key_env else "la clé d'API"
+    if key_env == "api_key":  # clé passée directement, sans variable
+        key = "la clé passée en api_key"
+    else:
+        key = f"la variable {key_env}" if key_env else "la clé d'API"
     if status == 401:
         if key_env is None:
             return (

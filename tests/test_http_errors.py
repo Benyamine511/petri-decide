@@ -72,3 +72,10 @@ def test_pydantic_ai_explains(monkeypatch, status, expected):
     assert message.startswith(f"HTTP {status} depuis {server.base_url} : ")
     assert expected in message
     assert KEY not in message and "body" not in message and "erreur serveur" not in message
+
+
+def test_401_with_a_direct_key_does_not_talk_about_a_variable():
+    """Clé passée en ``api_key`` (sans variable) : le message ne parle pas de « variable »."""
+    message = explain_http_error(401, url="https://x/v1", model="m", key_env="api_key")
+    assert "vérifiez la clé passée en api_key" in message and "variable api_key" not in message
+
