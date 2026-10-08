@@ -221,6 +221,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   d'environnement … absente ou vide … (aucune requête envoyée) »), même message que
   `PydanticAIExecutor` (fonction commune `secrets.missing_key_error`), avant tout envoi
   et sans consommer `max_calls`.
+- **`OpenAICompatible` : consigne JSON séparée du prompt système (P18).** Avec `system=`
+  et `output_model=`, la consigne « Réponds uniquement par un objet JSON… » était collée
+  au texte de l'utilisateur (« Sois bref.Réponds… ») ; elle forme maintenant un
+  paragraphe distinct (`\n\n`).
 
 ### Changements visibles
 

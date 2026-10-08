@@ -107,9 +107,10 @@ class OpenAICompatible:
         system = self.system or ""
         if self.output_model is not None:
             schema = json.dumps(self.output_model.model_json_schema(), ensure_ascii=False)
-            system += (
-                "\n\nRéponds uniquement par un objet JSON valide conforme à ce schéma :\n" + schema
-            ).lstrip()
+            instruction = "Réponds uniquement par un objet JSON valide conforme à ce schéma :\n"
+            # Paragraphe séparé du prompt système de l'utilisateur (avant 0.3.1, le
+            # lstrip() collait les deux : « …bref.Réponds uniquement… »).
+            system = "\n\n".join(part for part in (system.rstrip(), instruction + schema) if part)
         user = task.text
         if task.errors:
             # Les échecs précédents aident le modèle à se corriger ; résumé borné et
