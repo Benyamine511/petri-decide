@@ -38,6 +38,7 @@ from .report import (
     MAX_FIRES,
     NON_TERMINATION,
     STATE_LIMIT,
+    STORE_CONFLICT,
     VerificationReport,
     Violation,
 )
@@ -78,6 +79,7 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
     deadlocks = 0
     totals = {b: net.initial[b.pool] + net.initial[b.used] for b in net.budgets}
     broken_budgets: set[str] = set()
+    store_conflicts: set[str] = set()
 
     while queue:
         state = queue.popleft()
@@ -106,6 +108,24 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
                     Violation(DEADLOCK, f"run bloqué, jetons restants : {left}", witness(state))
                 )
             continue
+
+        if step.site is None and len(step.batch) > 1:
+            by_store: dict[str, list[str]] = {}
+            for member in step.batch:
+                if member.store:
+                    by_store.setdefault(member.store, []).append(member.name)
+            for store, writers in by_store.items():
+                if len(writers) > 1 and store not in store_conflicts:
+                    store_conflicts.add(store)
+                    violations.append(
+                        Violation(
+                            STORE_CONFLICT,
+                            f"{' et '.join(writers)} écrivent la même clé store {store!r} dans "
+                            "un même lot parallèle : la valeur gardée dépendrait de l'ordre "
+                            "du lot ; utilisez des clés distinctes",
+                            witness(state),
+                        )
+                    )
 
         # Énumération paresseuse : un lot de k exécutants avec on_failure a 2^k issues ;
         # state_limit est contrôlé à chaque successeur, avant d'énumérer la suite.

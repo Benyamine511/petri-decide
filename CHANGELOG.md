@@ -160,6 +160,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   comme un nom de checkpoint, doublons refusés avec leurs numéros de ligne) : `resume`
   retrouve une ligne par son `id`, et relancer le même fichier ne rejoue pas les runs
   déjà enregistrés.
+- **Ordre d'un lot documenté, collision de `store` refusée (P12).** `concepts.md`
+  annonçait des résultats appliqués « dans l'ordre de déclaration » ; c'est l'ordre du
+  lot (`priority` décroissante, puis déclaration) : documentation corrigée. Deux
+  exécutants d'un même lot parallèle écrivant la même clé `store` étaient acceptés (la
+  valeur gardée dépendait de cet ordre) : nouvelle violation `store_conflict` de
+  `verify` (avec chemin témoin), donc refus de démarrer par défaut. Des branches
+  exclusives partageant une clé restent permises.
 
 ### Changements visibles
 
@@ -250,6 +257,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   (avant : `run_id` aléatoire) ; un `id` invalide comme nom de fichier ou en double est
   refusé (code 2) ; avec `--checkpoints`, relancer le même fichier échoue pour les runs
   déjà présents (code 1, utilisez `resume`). Un `.jsonl` inexistant : code 2.
+- Nouvelle violation `store_conflict` (constante `verify.STORE_CONFLICT`) : un réseau
+  où deux exécutants d'un même lot parallèle partagent une clé `store` ne démarre plus
+  (`VerificationError`) ; corrigez avec des clés distinctes ou `parallel: false`.
 
 ## 0.3.0
 

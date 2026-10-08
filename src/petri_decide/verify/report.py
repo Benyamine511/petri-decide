@@ -12,6 +12,7 @@ BUDGET = "budget_conservation"
 MAX_FIRES = "max_fires"
 MAX_CALLS = "max_calls"
 STATE_LIMIT = "state_limit"
+STORE_CONFLICT = "store_conflict"
 
 
 @dataclass(frozen=True)

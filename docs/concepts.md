@@ -33,7 +33,10 @@ elle est l'issue : elle consomme les mêmes jetons.
 2. Sinon, la transition choisissable de plus haute `priority` (puis la première
    déclarée) est tirée. Si c'est un exécutant, les autres exécutants franchissables
    **indépendants** (aucune place d'entrée commune) sont tirés dans le même lot, en
-   parallèle. Leurs résultats sont appliqués dans l'ordre de déclaration.
+   parallèle. Leurs résultats sont appliqués dans l'ordre du lot : `priority`
+   décroissante, puis ordre de déclaration (le dernier appliqué fournit `task.output`).
+   Deux exécutants d'un même lot ne peuvent pas écrire la même clé `store` : `verify`
+   le signale (violation `store_conflict`), donc l'orchestrateur refuse de démarrer.
 3. Si rien n'est franchissable, le run est terminé. Il doit alors rester exactement un
    jeton terminal et aucun jeton hors des places de budget.
 

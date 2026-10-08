@@ -18,6 +18,7 @@ approbation et rejet de chaque revue.
 | conservation des budgets | `pool + used` constant dans tous les états |
 | `max_fires` | le plus long run possible ne dépasse pas le garde-fou |
 | `max_calls` | le run le plus coûteux ne dépasse pas la borne d'appels déclarée |
+| `store` sans collision | deux exécutants d'un même lot parallèle n'écrivent jamais la même clé `store` (violation `store_conflict`) |
 
 Chaque violation est accompagnée d'un **chemin témoin** : la suite de transitions qui y
 mène depuis l'état initial.
