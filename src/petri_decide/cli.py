@@ -77,6 +77,12 @@ def _parser() -> argparse.ArgumentParser:
         help="supprime les checkpoints des runs terminés plus vieux que 30d, 12h... "
         "(avec --checkpoints)",
     )
+    run.add_argument(
+        "--allow-approve-all",
+        action="store_true",
+        help="accepte d'approuver automatiquement les revues d'un relecteur non configuré "
+        "(essais seulement)",
+    )
 
     resume = sub.add_parser("resume", help="reprend un run interrompu")
     resume.add_argument("config")
@@ -85,6 +91,7 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("--audit")
     resume.add_argument("--force", action="store_true", help="accepte une configuration modifiée")
     resume.add_argument("--retention", help="comme pour run : 30d, 12h...")
+    resume.add_argument("--allow-approve-all", action="store_true", help="comme pour run")
 
     calibrate = sub.add_parser("calibrate", help="balayage de tau ou calibration conforme")
     calibrate.add_argument("config")
@@ -268,6 +275,28 @@ def _retention(args: argparse.Namespace) -> float | None:
     return _duration(args.retention)
 
 
+def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> None:
+    """Pas d'approbation automatique *implicite* en exécution réelle (``run``/``resume``).
+
+    Un relecteur absent de ``humans`` approuverait tout en silence : on refuse, sauf
+    ``--allow-approve-all``. Un ``type: approve_all`` écrit dans la configuration est un
+    choix explicite et versionné : simple avertissement sur la sortie d'erreur.
+    """
+    implicit = sorted(orchestrator._implicit_reviewers)
+    if implicit and not args.allow_approve_all:
+        names = ", ".join(implicit)
+        raise PetriDecideError(
+            f"relecteur(s) {names} sans politique dans humans : les revues seraient approuvées "
+            "automatiquement. Configurez humans."
+            f"{implicit[0]} (interactive, reject_if_matches, reject_all...), ou, pour un "
+            "essai, relancez avec --allow-approve-all ou déclarez "
+            f"humans.{implicit[0]}: {{type: approve_all}}"
+        )
+    for warning in orchestrator.verify(smoke=False).warnings:
+        if warning.startswith("relecteur "):
+            print(f"avertissement : {warning}", file=args.err)
+
+
 def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(
         args.config,
@@ -275,6 +304,7 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
         checkpoints=FileCheckpointStore(args.checkpoints) if args.checkpoints else None,
         retention=_retention(args),
     )
+    _check_reviewers(orchestrator, args)
     items = _read_items(args.input)
     results = orchestrator.run_many(
         [
@@ -309,6 +339,7 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
         checkpoints=FileCheckpointStore(args.checkpoints),
         retention=_retention(args),
     )
+    _check_reviewers(orchestrator, args)
     result = orchestrator.resume(args.run_id, force=args.force)
     print(json.dumps(result.to_dict(), ensure_ascii=False), file=out)
     return 0
@@ -532,6 +563,7 @@ def main(
     out = out or sys.stdout
     err = err or sys.stderr
     args = _parser().parse_args(argv)
+    args.err = err
     try:
         return _COMMANDS[args.command](args, out)
     except (PetriDecideError, ValueError, OSError) as exc:

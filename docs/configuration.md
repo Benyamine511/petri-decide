@@ -120,6 +120,12 @@ approuve tout, pour que le workflow de référence tourne d'emblée ; `verify` (
 configuré en `approve_all`. En production, choisissez `interactive`,
 `reject_if_matches` ou votre propre politique (`Orchestrator(human=...)`).
 
+**En ligne de commande (`petri-decide run` / `resume`)**, l'approbation automatique
+*implicite* est refusée (code 2) : un relecteur absent de `humans` exige
+`--allow-approve-all`. Un `type: approve_all` écrit dans la configuration reste accepté —
+c'est un choix explicite et versionné — avec un avertissement sur la sortie d'erreur à
+chaque exécution. L'API Python ne change pas (seul `verify()` avertit).
+
 **Abandon après échec.** Un run peut atteindre une place terminale alors que la dernière
 exécution d'un exécutant a échoué (par exemple `give_up` après les reprises, puis
 approbation automatique) : `result.warnings` le signale (« … la dernière exécution de

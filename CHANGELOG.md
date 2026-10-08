@@ -48,6 +48,8 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
   ou une valeur plus grande pour un agent à outils ; un délai par requête se règle dans
   `settings={"timeout": …}`. `OpenAICompatible` accepte aussi `timeout=None`.
 
+- `petri-decide run` / `resume` refusent l'approbation automatique **implicite** (relecteur sans politique dans `humans`) : code 2 avec la marche à suivre. Migration : déclarer `humans: {default: {type: approve_all}}` (choix explicite, avertissement sur stderr) ou passer `--allow-approve-all` ; mieux, configurer une vraie politique. Le workflow de référence (qui déclare `approve_all`) et l'API Python sont inchangés.
+
 ### Corrections et robustesse
 
 ## 0.3.1 (non publiée)

@@ -5,7 +5,7 @@
 | `petri-decide init [FICHIER] [--force]` | écrit le workflow de référence |
 | `petri-decide verify CONFIG [--no-smoke] [--json]` | preuve formelle + exemples de contrôle |
 | `petri-decide try CONFIG TEXTE [--point P]` | décision de routage, sans exécution |
-| `petri-decide run CONFIG ENTRÉE [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d]` | exécute un texte ou un fichier `.jsonl` ; `--retention` purge automatiquement les checkpoints des runs terminés plus vieux que la durée |
+| `petri-decide run CONFIG ENTRÉE [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all]` | exécute un texte ou un fichier `.jsonl` ; `--retention` purge automatiquement les checkpoints des runs terminés plus vieux que la durée ; un relecteur sans politique dans `humans` (approbation automatique implicite) est refusé sauf `--allow-approve-all` (même règle pour `resume`) ; un `approve_all` déclaré dans la configuration donne un avertissement sur stderr |
 | `petri-decide resume CONFIG RUN_ID --checkpoints D [--audit F] [--force]` | reprend un run interrompu |
 | `petri-decide calibrate CONFIG ÉTIQUETÉS [--point P] [--target-accuracy 0.9] [--conformal --alpha A --mode M --out F --eval F] [--json]` | balayage de `tau` (avec `--target-accuracy` : `tau` recommandé) ou calibration conforme |
 | `petri-decide audit-verify FICHIER [--key-env VAR] [--allow-incomplete] [--json]` | vérifie la chaîne d'un fichier d'audit (voir [Gouvernance](governance.md)) |
