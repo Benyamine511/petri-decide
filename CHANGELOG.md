@@ -200,6 +200,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   (abandon `give_up`, sortie `None`) ressemblait à un succès : nouveau champ
   `Result.warnings` (aussi dans `to_dict()`) et `extra.last_execution_failed` dans
   l'événement `run_finished`.
+- **Calibration : libellés distincts, jeux disjoints, exemples comptés (P16).**
+  « couverture » désignait deux mesures différentes ; le balayage de `tau` affiche
+  désormais « routage auto » (et `TauRow.auto_rate`), l'évaluation conforme « couverture
+  conforme (label vrai dans l'ensemble prédit) ». `calibrate --eval` avertit si des
+  exemples d'évaluation figurent dans le jeu de calibration (nouvelle fonction
+  `shared_examples`). Le nombre affiché est celui des exemples exploitables, avec les
+  entrées malformées ignorées (nouvelle fonction `usable_count`).
 
 ### Changements visibles
 
@@ -306,6 +313,9 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   avertissement de `verify` pour les relecteurs `approve_all`, nouveau champ de
   checkpoint `last_failure`. Le modèle `workflow.yaml` (et `examples/workflow.yaml`)
   commente `approve_all` comme réservé aux essais.
+- Sortie de `petri-decide calibrate` reformulée (en-tête « routage auto », « exemples
+  exploitables », « couverture conforme », avertissement de jeux non disjoints) : les
+  scripts qui analysent cette sortie texte doivent être adaptés.
 
 ## 0.3.0
 

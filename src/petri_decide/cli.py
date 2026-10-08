@@ -32,7 +32,14 @@ from .audit.sinks import JsonlAuditSink
 from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
 from .persistence.store import FileCheckpointStore, check_run_id
-from .routing.calibration import calibrate_conformal, evaluate_gate, load_labeled, sweep_tau
+from .routing.calibration import (
+    calibrate_conformal,
+    evaluate_gate,
+    load_labeled,
+    shared_examples,
+    sweep_tau,
+    usable_count,
+)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -277,20 +284,31 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     gate = orchestrator.gates[name]
     samples = load_labeled(args.labeled)
 
+    usable = usable_count(gate, samples)
+    ignored = len(samples) - usable
+    counted = f"{usable} exemples exploitables" + (
+        f" ({ignored} entrée(s) malformée(s) ignorée(s) sur {len(samples)})" if ignored else ""
+    )
     if not args.conformal:
-        print(f"Point {name!r} : {len(samples)} exemples", file=out)
-        print("  tau  couverture  exactitude  repli", file=out)
+        print(f"Point {name!r} : {counted}", file=out)
+        print("  tau   routage auto  exactitude auto  repli", file=out)
         for row in sweep_tau(gate, samples):
             print(
-                f"  {row.tau:.2f}   {row.coverage:6.1%}     {row.accuracy:6.1%}"
-                f"    {row.fallback_rate:6.1%}",
+                f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {row.accuracy:6.1%}"
+                f"        {row.fallback_rate:6.1%}",
                 file=out,
             )
+        print(
+            "  (routage auto = couverture du routage : part décidée sans repli ; à ne pas "
+            "confondre avec la couverture conforme de --conformal --eval)",
+            file=out,
+        )
         return 0
 
     calibration = calibrate_conformal(gate, samples, alpha=args.alpha, mode=args.mode)
     calibration.save(args.out)
     print(f"Calibration conforme ({args.mode}, alpha={args.alpha}) écrite : {args.out}", file=out)
+    print(f"  {counted}", file=out)
     for label in calibration.labels:
         print(
             f"  {label:<14} seuil p ≥ {calibration.threshold(label):.3f}"
@@ -301,10 +319,20 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
         print(f"  ⚠ {warning}", file=out)
     print(f"Ajoutez au point {name!r} :  conformal: {args.out}", file=out)
     if args.eval:
-        report = evaluate_gate(gate, calibration, load_labeled(args.eval))
+        evaluation = load_labeled(args.eval)
+        shared = shared_examples(samples, evaluation)
+        if shared:
+            print(
+                f"  ⚠ {len(shared)} exemple(s) d'évaluation figurent aussi dans le jeu de "
+                "calibration : la couverture mesurée sera optimiste ; utilisez des jeux "
+                "disjoints",
+                file=out,
+            )
+        report = evaluate_gate(gate, calibration, evaluation)
         print(
-            f"Évaluation ({report.n} ex.) : couverture {report.coverage:.1%}"
-            f" (cible ≥ {1 - args.alpha:.0%}), routage auto {report.singleton_rate:.1%},"
+            f"Évaluation ({report.n} ex.) : couverture conforme {report.coverage:.1%}"
+            f" (label vrai dans l'ensemble prédit ; cible ≥ {1 - args.alpha:.0%}),"
+            f" routage auto {report.singleton_rate:.1%},"
             f" exactitude auto {report.singleton_accuracy:.1%}",
             file=out,
         )

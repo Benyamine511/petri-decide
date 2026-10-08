@@ -58,8 +58,42 @@ class TauRow:
 
     tau: float
     coverage: float
+    """Part **routée automatiquement** (probabilité ≥ tau). Ne pas confondre avec la
+    couverture conforme (label vrai dans l'ensemble prédit, :class:`ConformalReport`)."""
     accuracy: float
+    """Exactitude sur la part routée automatiquement."""
     fallback_rate: float
+
+    @property
+    def auto_rate(self) -> float:
+        """Synonyme explicite de ``coverage`` : part routée automatiquement."""
+        return self.coverage
+
+
+def _normalized(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def usable_count(gate: DecisionGate, samples: Iterable[LabeledSample]) -> int:
+    """Nombre d'exemples exploitables (les entrées malformées sont ignorées)."""
+    return sum(gate.problem(sample.text) is None for sample in samples)
+
+
+def shared_examples(
+    calibration: Iterable[LabeledSample], evaluation: Iterable[LabeledSample]
+) -> list[str]:
+    """Textes présents dans les deux jeux (espaces et casse ignorés).
+
+    Évaluer une calibration sur ses propres exemples surestime la couverture : les deux
+    jeux doivent être **disjoints**.
+    """
+    seen = {_normalized(sample.text) for sample in calibration}
+    shared: list[str] = []
+    for sample in evaluation:
+        key = _normalized(sample.text)
+        if key in seen and sample.text not in shared:
+            shared.append(sample.text)
+    return shared
 
 
 def _scored(

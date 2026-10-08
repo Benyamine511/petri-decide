@@ -133,8 +133,17 @@ configuration : un checkpoint créé avec une autre calibration n'est pas repris
 petri-decide calibrate workflow.yaml etiquetees.jsonl
 ```
 
-affiche, pour chaque seuil, la couverture (part routée automatiquement), l'exactitude sur
-cette part et le taux de repli. Les labels qui ont leur propre `tau` le gardent.
+affiche le nombre d'exemples **exploitables** (les entrées malformées, qui ne seraient
+jamais routées, sont comptées à part) puis, pour chaque seuil, le **routage auto** (part
+décidée sans repli, aussi appelée couverture du routage), l'exactitude sur cette part et
+le taux de repli. Les labels qui ont leur propre `tau` le gardent.
+
+Ne confondez pas ce « routage auto » avec la **couverture conforme** affichée par
+`--conformal --eval` (part des exemples dont le label vrai est dans l'ensemble prédit,
+cible ≥ 1 − α). L'évaluation doit se faire sur un jeu **disjoint** du jeu de calibration :
+la commande signale les exemples communs (couverture alors optimiste) ;
+`routing.calibration.shared_examples(calibration, evaluation)` fait le même contrôle en
+Python.
 
 ## Routeurs
 
