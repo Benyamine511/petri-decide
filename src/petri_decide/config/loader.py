@@ -358,124 +358,156 @@ def _parse_points(
 ) -> list[DecisionPoint]:
     if routing is None:
         return []
-    entries = [routing] if isinstance(routing, Mapping) else _sequence(routing, "routing")
-    points: list[DecisionPoint] = []
-    for index, raw_entry in enumerate(entries):
-        where = "routing" if isinstance(routing, Mapping) else f"routing[{index}]"
-        entry = _mapping(raw_entry, where)
-        _keys(entry, _POINT_KEYS, where)
-        name = _name(entry.get("name", "route"), f"{where}.name")
-        where = f"routing.{name}"
+    single = isinstance(routing, Mapping)
+    entries = [routing] if single else _sequence(routing, "routing")
+    points = [
+        _parse_point(entry, "routing" if single else f"routing[{index}]", places, names, base_dir)
+        for index, entry in enumerate(entries)
+    ]
+    _check_unique_points(points)
+    return points
 
-        source = _name(entry.get("source", "request"), f"{where}.source")
-        if source not in places:
-            raise ConfigError(f"{where}.source : place inconnue {source!r}")
 
-        labels: list[LabelSpec] = []
-        for label_name, raw_label in _mapping(entry.get("labels"), f"{where}.labels").items():
-            at = f"{where}.labels.{_name(label_name, f'{where}.labels')}"
-            label_spec = _mapping(raw_label, at)
-            _keys(label_spec, _LABEL_KEYS, at)
-            transition = _name(label_spec.get("transition"), f"{at}.transition")
-            if transition not in names:
-                raise ConfigError(f"{at}.transition : transition inconnue {transition!r}")
-            description = _text(label_spec.get("description", ""), f"{at}.description")
-            _no_parentheses(label_name, at)
-            _no_parentheses(description, f"{at}.description")
-            keywords = tuple(
-                _text(k, f"{at}.keywords")
-                for k in _sequence(label_spec.get("keywords", []), f"{at}.keywords")
-            )
-            tau = _unit(label_spec["tau"], f"{at}.tau") if "tau" in label_spec else None
-            labels.append(LabelSpec(label_name, transition, description, keywords, tau))
-        if not labels:
-            raise ConfigError(f"{where}.labels : au moins un label est requis")
-        label_names = {label.name for label in labels}
+def _parse_point(
+    raw_entry: Any, where: str, places: set[str], names: set[str], base_dir: Path
+) -> DecisionPoint:
+    """One ``routing`` entry; checks run in a fixed order (first error wins)."""
+    entry = _mapping(raw_entry, where)
+    _keys(entry, _POINT_KEYS, where)
+    name = _name(entry.get("name", "route"), f"{where}.name")
+    where = f"routing.{name}"
 
-        if "fallback" not in entry:
-            raise ConfigError(f"{where}.fallback : obligatoire")
-        fallback = _name(entry["fallback"], f"{where}.fallback")
-        error = _name(entry["error"], f"{where}.error") if entry.get("error") is not None else None
-        for key, value in (("fallback", fallback), ("error", error)):
-            if value is not None and value not in names:
-                raise ConfigError(f"{where}.{key} : transition inconnue {value!r}")
+    source = _name(entry.get("source", "request"), f"{where}.source")
+    if source not in places:
+        raise ConfigError(f"{where}.source : place inconnue {source!r}")
+    labels = _parse_labels(entry, where, names)
+    label_names = {label.name for label in labels}
+    fallback, error = _parse_backups(entry, where, names)
+    detectors = tuple(
+        _name(d, f"{where}.detectors")
+        for d in _sequence(entry.get("detectors", ["pii"]), f"{where}.detectors")
+    )
+    constraints = _parse_constraints(entry, where, detectors, label_names)
+    examples = _parse_examples(entry, where, label_names)
+    router = dict(_mapping(entry.get("router", {"type": "keyword"}), f"{where}.router"))
+    conformal = _load_conformal(entry, where, name, label_names, base_dir)
+    return DecisionPoint(
+        name=name,
+        source=source,
+        labels=tuple(labels),
+        fallback=fallback,
+        error=error,
+        field=_name(entry["field"], f"{where}.field") if entry.get("field") is not None else None,
+        tau=_unit(entry.get("tau", 0.75), f"{where}.tau"),
+        instruction=_text(entry.get("instruction", ""), f"{where}.instruction"),
+        detectors=detectors,
+        constraints=tuple(constraints),
+        router=MappingProxyType(router),
+        examples=tuple(examples),
+        whitespace_is_corruption=_bool(
+            entry.get("whitespace_is_corruption", False),
+            f"{where}.whitespace_is_corruption",
+        ),
+        max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
+        conformal=conformal,
+    )
 
-        detectors = tuple(
-            _name(d, f"{where}.detectors")
-            for d in _sequence(entry.get("detectors", ["pii"]), f"{where}.detectors")
+
+def _parse_labels(entry: Mapping[str, Any], where: str, names: set[str]) -> list[LabelSpec]:
+    labels: list[LabelSpec] = []
+    for label_name, raw_label in _mapping(entry.get("labels"), f"{where}.labels").items():
+        at = f"{where}.labels.{_name(label_name, f'{where}.labels')}"
+        label_spec = _mapping(raw_label, at)
+        _keys(label_spec, _LABEL_KEYS, at)
+        transition = _name(label_spec.get("transition"), f"{at}.transition")
+        if transition not in names:
+            raise ConfigError(f"{at}.transition : transition inconnue {transition!r}")
+        description = _text(label_spec.get("description", ""), f"{at}.description")
+        _no_parentheses(label_name, at)
+        _no_parentheses(description, f"{at}.description")
+        keywords = tuple(
+            _text(k, f"{at}.keywords")
+            for k in _sequence(label_spec.get("keywords", []), f"{at}.keywords")
         )
-        constraints: list[Constraint] = []
-        for i, raw_constraint in enumerate(
-            _sequence(entry.get("constraints", []), f"{where}.constraints")
-        ):
-            at = f"{where}.constraints[{i}]"
-            raw = _mapping(raw_constraint, at)
-            _keys(raw, {"when", "forbid", "redirect"}, at)
-            when = _name(raw.get("when"), f"{at}.when")
-            if when not in detectors:
-                raise ConfigError(f"{at}.when : {when!r} n'est pas dans detectors")
-            forbid = tuple(
-                _name(f, f"{at}.forbid") for f in _sequence(raw.get("forbid"), f"{at}.forbid")
-            )
-            if not forbid or not set(forbid) <= label_names:
-                raise ConfigError(f"{at}.forbid : liste non vide de labels existants attendue")
-            redirect = raw.get("redirect")
-            if redirect is not None and redirect not in label_names:
-                raise ConfigError(f"{at}.redirect : label inconnu {redirect!r}")
-            constraints.append(Constraint(when, forbid, redirect))
-        _check_redirects(constraints, f"{where}.constraints")
+        tau = _unit(label_spec["tau"], f"{at}.tau") if "tau" in label_spec else None
+        labels.append(LabelSpec(label_name, transition, description, keywords, tau))
+    if not labels:
+        raise ConfigError(f"{where}.labels : au moins un label est requis")
+    return labels
 
-        examples: list[Example] = []
-        for i, raw_example in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):
-            at = f"{where}.examples[{i}]"
-            raw = _mapping(raw_example, at)
-            _keys(raw, {"text", "expect"}, at)
-            expect = _text(raw.get("expect"), f"{at}.expect")
-            if expect not in label_names and expect != FALLBACK:
-                raise ConfigError(f"{at}.expect : label inconnu {expect!r} (ou 'fallback')")
-            examples.append(Example(_text(raw.get("text"), f"{at}.text"), expect))
 
-        router = dict(_mapping(entry.get("router", {"type": "keyword"}), f"{where}.router"))
-        conformal = None
-        if entry.get("conformal") is not None:
-            path = Path(_text(entry["conformal"], f"{where}.conformal"))
-            path = path if path.is_absolute() else base_dir / path
-            try:
-                conformal = ConformalCalibration.load(path)
-            except (OSError, ValueError, KeyError) as exc:
-                raise ConfigError(
-                    f"{where}.conformal : calibration illisible ({type(exc).__name__})"
-                ) from None
-            if set(conformal.labels) != label_names:
-                raise ConfigError(f"{where}.conformal : les labels calibrés ne correspondent pas")
-            if conformal.point and conformal.point != name:
-                raise ConfigError(f"{where}.conformal : calibration du point {conformal.point!r}")
+def _parse_backups(entry: Mapping[str, Any], where: str, names: set[str]) -> tuple[str, str | None]:
+    """``fallback`` (required) and ``error`` (optional) transitions of a point."""
+    if "fallback" not in entry:
+        raise ConfigError(f"{where}.fallback : obligatoire")
+    fallback = _name(entry["fallback"], f"{where}.fallback")
+    error = _name(entry["error"], f"{where}.error") if entry.get("error") is not None else None
+    for key, value in (("fallback", fallback), ("error", error)):
+        if value is not None and value not in names:
+            raise ConfigError(f"{where}.{key} : transition inconnue {value!r}")
+    return fallback, error
 
-        points.append(
-            DecisionPoint(
-                name=name,
-                source=source,
-                labels=tuple(labels),
-                fallback=fallback,
-                error=error,
-                field=_name(entry["field"], f"{where}.field")
-                if entry.get("field") is not None
-                else None,
-                tau=_unit(entry.get("tau", 0.75), f"{where}.tau"),
-                instruction=_text(entry.get("instruction", ""), f"{where}.instruction"),
-                detectors=detectors,
-                constraints=tuple(constraints),
-                router=MappingProxyType(router),
-                examples=tuple(examples),
-                whitespace_is_corruption=_bool(
-                    entry.get("whitespace_is_corruption", False),
-                    f"{where}.whitespace_is_corruption",
-                ),
-                max_chars=_int(entry.get("max_chars", 20_000), f"{where}.max_chars", 1),
-                conformal=conformal,
-            )
+
+def _parse_constraints(
+    entry: Mapping[str, Any], where: str, detectors: tuple[str, ...], label_names: set[str]
+) -> list[Constraint]:
+    constraints: list[Constraint] = []
+    for i, raw_constraint in enumerate(
+        _sequence(entry.get("constraints", []), f"{where}.constraints")
+    ):
+        at = f"{where}.constraints[{i}]"
+        raw = _mapping(raw_constraint, at)
+        _keys(raw, {"when", "forbid", "redirect"}, at)
+        when = _name(raw.get("when"), f"{at}.when")
+        if when not in detectors:
+            raise ConfigError(f"{at}.when : {when!r} n'est pas dans detectors")
+        forbid = tuple(
+            _name(f, f"{at}.forbid") for f in _sequence(raw.get("forbid"), f"{at}.forbid")
         )
+        if not forbid or not set(forbid) <= label_names:
+            raise ConfigError(f"{at}.forbid : liste non vide de labels existants attendue")
+        redirect = raw.get("redirect")
+        if redirect is not None and redirect not in label_names:
+            raise ConfigError(f"{at}.redirect : label inconnu {redirect!r}")
+        constraints.append(Constraint(when, forbid, redirect))
+    _check_redirects(constraints, f"{where}.constraints")
+    return constraints
 
+
+def _parse_examples(entry: Mapping[str, Any], where: str, label_names: set[str]) -> list[Example]:
+    examples: list[Example] = []
+    for i, raw_example in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):
+        at = f"{where}.examples[{i}]"
+        raw = _mapping(raw_example, at)
+        _keys(raw, {"text", "expect"}, at)
+        expect = _text(raw.get("expect"), f"{at}.expect")
+        if expect not in label_names and expect != FALLBACK:
+            raise ConfigError(f"{at}.expect : label inconnu {expect!r} (ou 'fallback')")
+        examples.append(Example(_text(raw.get("text"), f"{at}.text"), expect))
+    return examples
+
+
+def _load_conformal(
+    entry: Mapping[str, Any], where: str, name: str, label_names: set[str], base_dir: Path
+) -> ConformalCalibration | None:
+    if entry.get("conformal") is None:
+        return None
+    path = Path(_text(entry["conformal"], f"{where}.conformal"))
+    path = path if path.is_absolute() else base_dir / path
+    try:
+        conformal = ConformalCalibration.load(path)
+    except (OSError, ValueError, KeyError) as exc:
+        raise ConfigError(
+            f"{where}.conformal : calibration illisible ({type(exc).__name__})"
+        ) from None
+    if set(conformal.labels) != label_names:
+        raise ConfigError(f"{where}.conformal : les labels calibrés ne correspondent pas")
+    if conformal.point and conformal.point != name:
+        raise ConfigError(f"{where}.conformal : calibration du point {conformal.point!r}")
+    return conformal
+
+
+def _check_unique_points(points: list[DecisionPoint]) -> None:
     seen_names: set[str] = set()
     seen_sources: set[str] = set()
     for point in points:
@@ -487,7 +519,6 @@ def _parse_points(
             )
         seen_names.add(point.name)
         seen_sources.add(point.source)
-    return points
 
 
 def _parse_detectors(value: Any, points: list[DecisionPoint]) -> dict[str, Mapping[str, Any]]:
@@ -507,11 +538,31 @@ def _parse_detectors(value: Any, points: list[DecisionPoint]) -> dict[str, Mappi
     return detectors
 
 
+_HumanGroups = dict[tuple[tuple[tuple[str, int], ...], str], dict[str, list[str]]]
+
+
 def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[Transition]:
     """Déduit le rôle de chaque transition et vérifie les règles structurelles."""
     by_name = {raw.name: raw for raw in raws}
-    where = "net.transitions"
+    route_owner = _route_owners(points, by_name)
+    alternative_owner = _alternative_owners(raws, by_name)
+    human_groups: _HumanGroups = defaultdict(lambda: {"approve": [], "reject": []})
+    transitions = [
+        _build_transition(raw, raw.name in route_owner, raw.name in alternative_owner, human_groups)
+        for raw in raws
+    ]
+    partners = _pair_reviews(human_groups)
+    return [
+        Transition(**{**t.__dict__, "reject": partners[t.name]}) if t.kind is Kind.APPROVE else t
+        for t in transitions
+    ]
 
+
+def _route_owners(
+    points: list[DecisionPoint], by_name: Mapping[str, _RawTransition]
+) -> dict[str, str]:
+    """Route, fallback and error transitions of each point: ``{transition: point}``."""
+    where = "net.transitions"
     route_owner: dict[str, str] = {}
     for point in points:
         site = point.site()
@@ -521,8 +572,7 @@ def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[T
                 raise ConfigError(
                     f"{where}.{name} : utilisée par deux points ({owner}, {point.name})"
                 )
-            raw = by_name[name]
-            if raw.pre.get(point.source) != 1:
+            if by_name[name].pre.get(point.source) != 1:
                 raise ConfigError(
                     f"{where}.{name}.pre : doit consommer 1 jeton de {point.source!r}"
                 )
@@ -531,30 +581,37 @@ def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[T
                 raise ConfigError(
                     f"{where}.{backup}.pre : un repli doit valoir exactement {{{point.source}: 1}}"
                 )
+    return route_owner
 
+
+def _executor_targets(raw: _RawTransition) -> list[tuple[str, str]]:
+    """``(key, target)`` of the ``on_failure`` and ``outcomes`` of an executor transition."""
+    where = f"net.transitions.{raw.name}"
+    spec = raw.spec
+    targets: list[tuple[str, str]] = []
+    if spec.get("on_failure") is not None:
+        targets.append(("on_failure", _name(spec["on_failure"], f"{where}.on_failure")))
+    for outcome, target in _mapping(spec.get("outcomes", {}), f"{where}.outcomes").items():
+        _name(outcome, f"{where}.outcomes")
+        targets.append((f"outcomes.{outcome}", _name(target, f"{where}.outcomes.{outcome}")))
+    return targets
+
+
+def _alternative_owners(
+    raws: list[_RawTransition], by_name: Mapping[str, _RawTransition]
+) -> dict[str, str]:
+    """Alternative outcomes of executors: ``{alternative transition: executor transition}``."""
+    where = "net.transitions"
     alternative_owner: dict[str, str] = {}
     for raw in raws:
-        spec = raw.spec
-        if "executor" not in spec:
+        if "executor" not in raw.spec:
             for key in ("on_failure", "outcomes", "max_calls", "store"):
-                if key in spec:
+                if key in raw.spec:
                     raise ConfigError(
                         f"{where}.{raw.name}.{key} : réservé aux transitions avec executor"
                     )
             continue
-        targets: list[tuple[str, str]] = []
-        if spec.get("on_failure") is not None:
-            targets.append(
-                ("on_failure", _name(spec["on_failure"], f"{where}.{raw.name}.on_failure"))
-            )
-        for outcome, target in _mapping(
-            spec.get("outcomes", {}), f"{where}.{raw.name}.outcomes"
-        ).items():
-            _name(outcome, f"{where}.{raw.name}.outcomes")
-            targets.append(
-                (f"outcomes.{outcome}", _name(target, f"{where}.{raw.name}.outcomes.{outcome}"))
-            )
-        for key, target in targets:
+        for key, target in _executor_targets(raw):
             at = f"{where}.{raw.name}.{key}"
             if target not in by_name:
                 raise ConfigError(f"{at} : transition inconnue {target!r}")
@@ -565,76 +622,73 @@ def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[T
             owner = alternative_owner.setdefault(target, raw.name)
             if owner != raw.name:
                 raise ConfigError(f"{at} : {target!r} est déjà l'issue de {owner!r}")
+    return alternative_owner
 
-    human_groups: dict[tuple[tuple[tuple[str, int], ...], str], dict[str, list[str]]] = defaultdict(
-        lambda: {"approve": [], "reject": []}
-    )
-    transitions: list[Transition] = []
-    for raw in raws:
-        spec = raw.spec
-        at = f"{where}.{raw.name}"
-        is_route = raw.name in route_owner
-        is_alternative = raw.name in alternative_owner
-        human = spec.get("human")
-        if is_route and is_alternative:
-            raise ConfigError(
-                f"{at} : ne peut pas être à la fois une route et une issue d'exécutant"
-            )
-        if (is_route or is_alternative) and ("executor" in spec or human is not None):
-            raise ConfigError(f"{at} : une route ou une issue ne peut pas avoir executor ou human")
-        if "executor" in spec and human is not None:
-            raise ConfigError(f"{at} : executor et human sont exclusifs")
-        if "reviewer" in spec and human is None:
-            raise ConfigError(f"{at}.reviewer : réservé aux transitions human")
 
-        common: dict[str, Any] = {
-            "name": raw.name,
-            "pre": MappingProxyType(raw.pre),
-            "post": MappingProxyType(raw.post),
-            "order": raw.order,
-            "priority": _int(spec.get("priority", 0), f"{at}.priority"),
-            "hook": _hook(spec.get("hook"), f"{at}.hook"),
-        }
-        if is_route:
-            transitions.append(Transition(kind=Kind.ROUTE, **common))
-        elif is_alternative:
-            transitions.append(Transition(kind=Kind.ALTERNATIVE, **common))
-        elif "executor" in spec:
-            transitions.append(
-                Transition(
-                    kind=Kind.EXECUTE,
-                    executor=_name(spec["executor"], f"{at}.executor"),
-                    on_failure=spec.get("on_failure"),
-                    outcomes=MappingProxyType(dict(spec.get("outcomes", {}))),
-                    max_calls=_int(spec.get("max_calls", 1), f"{at}.max_calls", 0),
-                    store=_name(spec["store"], f"{at}.store") if "store" in spec else None,
-                    **common,
-                )
-            )
-        elif human is not None:
-            if human not in ("approve", "reject"):
-                raise ConfigError(f"{at}.human : 'approve' ou 'reject' attendu")
-            reviewer = _name(spec.get("reviewer", DEFAULT_REVIEWER), f"{at}.reviewer")
-            group = human_groups[(tuple(sorted(raw.pre.items())), reviewer)]
-            group[human].append(raw.name)
-            kind = Kind.APPROVE if human == "approve" else Kind.REJECT
-            transitions.append(Transition(kind=kind, reviewer=reviewer, **common))
-        else:
-            transitions.append(Transition(kind=Kind.PLAIN, **common))
+def _check_role(at: str, spec: Mapping[str, Any], is_route: bool, is_alternative: bool) -> None:
+    human = spec.get("human")
+    if is_route and is_alternative:
+        raise ConfigError(f"{at} : ne peut pas être à la fois une route et une issue d'exécutant")
+    if (is_route or is_alternative) and ("executor" in spec or human is not None):
+        raise ConfigError(f"{at} : une route ou une issue ne peut pas avoir executor ou human")
+    if "executor" in spec and human is not None:
+        raise ConfigError(f"{at} : executor et human sont exclusifs")
+    if "reviewer" in spec and human is None:
+        raise ConfigError(f"{at}.reviewer : réservé aux transitions human")
 
+
+def _build_transition(
+    raw: _RawTransition, is_route: bool, is_alternative: bool, human_groups: _HumanGroups
+) -> Transition:
+    spec = raw.spec
+    at = f"net.transitions.{raw.name}"
+    _check_role(at, spec, is_route, is_alternative)
+    common: dict[str, Any] = {
+        "name": raw.name,
+        "pre": MappingProxyType(raw.pre),
+        "post": MappingProxyType(raw.post),
+        "order": raw.order,
+        "priority": _int(spec.get("priority", 0), f"{at}.priority"),
+        "hook": _hook(spec.get("hook"), f"{at}.hook"),
+    }
+    if is_route:
+        return Transition(kind=Kind.ROUTE, **common)
+    if is_alternative:
+        return Transition(kind=Kind.ALTERNATIVE, **common)
+    if "executor" in spec:
+        return Transition(
+            kind=Kind.EXECUTE,
+            executor=_name(spec["executor"], f"{at}.executor"),
+            on_failure=spec.get("on_failure"),
+            outcomes=MappingProxyType(dict(spec.get("outcomes", {}))),
+            max_calls=_int(spec.get("max_calls", 1), f"{at}.max_calls", 0),
+            store=_name(spec["store"], f"{at}.store") if "store" in spec else None,
+            **common,
+        )
+    human = spec.get("human")
+    if human is None:
+        return Transition(kind=Kind.PLAIN, **common)
+    if human not in ("approve", "reject"):
+        raise ConfigError(f"{at}.human : 'approve' ou 'reject' attendu")
+    reviewer = _name(spec.get("reviewer", DEFAULT_REVIEWER), f"{at}.reviewer")
+    human_groups[(tuple(sorted(raw.pre.items())), reviewer)][human].append(raw.name)
+    kind = Kind.APPROVE if human == "approve" else Kind.REJECT
+    return Transition(kind=kind, reviewer=reviewer, **common)
+
+
+def _pair_reviews(human_groups: _HumanGroups) -> dict[str, str]:
+    """Exactly one approve and one reject per (pre, reviewer): ``{approve: reject}``."""
     partners: dict[str, str] = {}
     for (pre, reviewer), group in human_groups.items():
         if len(group["approve"]) != 1 or len(group["reject"]) != 1:
             names = group["approve"] + group["reject"]
             raise ConfigError(
-                f"{where} : revue humaine {names} (reviewer {reviewer!r}, pre {dict(pre)}) : "
-                "il faut exactement une transition approve et une reject avec le même pre"
+                f"net.transitions : revue humaine {names} (reviewer {reviewer!r}, pre "
+                f"{dict(pre)}) : il faut exactement une transition approve et une reject avec "
+                "le même pre"
             )
         partners[group["approve"][0]] = group["reject"][0]
-    return [
-        Transition(**{**t.__dict__, "reject": partners[t.name]}) if t.kind is Kind.APPROVE else t
-        for t in transitions
-    ]
+    return partners
 
 
 def load_config(
@@ -647,78 +701,28 @@ def load_config(
         base_dir: dossier de résolution des chemins relatifs (par défaut, celui du
             fichier ; le dossier courant pour un dictionnaire).
     """
-    if isinstance(source, str | Path):
-        path = Path(source)
-        raw: Mapping[str, Any] = read_config_file(path)
-        directory = Path(base_dir) if base_dir is not None else path.resolve().parent
-    else:
-        raw = _mapping(source, "configuration")
-        directory = Path(base_dir) if base_dir is not None else Path.cwd()
-
+    raw, directory = _read_source(source, base_dir)
     _keys(raw, _TOP_KEYS, "configuration")
     net_spec = _mapping(raw.get("net"), "net")
     _keys(net_spec, _NET_KEYS, "net")
-
-    places_list = [_name(p, "net.places") for p in _sequence(net_spec.get("places"), "net.places")]
-    if not places_list:
-        raise ConfigError("net.places : au moins une place est requise")
-    if len(set(places_list)) != len(places_list):
-        raise ConfigError("net.places : place en double")
+    places_list = _parse_places(net_spec)
     places = set(places_list)
-
     initial = _weights(net_spec.get("initial", {}), "net.initial", places, allow_zero=True)
-    terminal = [
-        _name(p, "net.terminal") for p in _sequence(net_spec.get("terminal"), "net.terminal")
-    ]
-    if not terminal:
-        raise ConfigError("net.terminal : au moins une place terminale est requise")
-    unknown_terminal = sorted(set(terminal) - places)
-    if unknown_terminal:
-        raise ConfigError(f"net.terminal : place(s) inconnue(s) {unknown_terminal}")
-
-    budgets: list[BudgetPair] = []
-    for i, raw_budget in enumerate(_sequence(net_spec.get("budgets", []), "net.budgets")):
-        at = f"net.budgets[{i}]"
-        budget = _mapping(raw_budget, at)
-        _keys(budget, {"pool", "used"}, at)
-        pool, used = (
-            _name(budget.get("pool"), f"{at}.pool"),
-            _name(budget.get("used"), f"{at}.used"),
-        )
-        if pool not in places or used not in places or pool == used:
-            raise ConfigError(f"{at} : pool et used doivent être deux places distinctes existantes")
-        budgets.append(BudgetPair(pool, used))
+    terminal = _parse_terminal(net_spec, places)
+    budgets = _parse_budgets(net_spec, places)
 
     raws = _parse_transitions(net_spec, places)
-    names = {raw.name for raw in raws}
     consumed_terminal = sorted({p for raw in raws for p in raw.pre if p in terminal})
     if consumed_terminal:
         raise ConfigError(
             f"net.transitions : une place terminale ne peut pas être consommée {consumed_terminal}"
         )
-
-    points = _parse_points(raw.get("routing"), places, names, directory)
+    points = _parse_points(raw.get("routing"), places, {raw.name for raw in raws}, directory)
     for point in points:
         if point.source in terminal:
             raise ConfigError(f"routing.{point.name}.source : ne peut pas être une place terminale")
     transitions = _classify(raws, points)
-
-    executors = {
-        _name(name, "executors"): MappingProxyType(dict(_mapping(spec, f"executors.{name}")))
-        for name, spec in _mapping(raw.get("executors", {}), "executors").items()
-    }
-    if "human" in raw and "humans" in raw:
-        raise ConfigError("configuration : 'human' et 'humans' sont exclusifs")
-    humans_raw = (
-        {DEFAULT_REVIEWER: raw["human"]}
-        if "human" in raw
-        else _mapping(raw.get("humans", {}), "humans")
-    )
-    humans = {
-        _name(name, "humans"): MappingProxyType(dict(_mapping(spec, f"humans.{name}")))
-        for name, spec in humans_raw.items()
-    }
-
+    executors, humans = _parse_actors(raw)
     detectors = _parse_detectors(raw.get("detectors", {}), points)
 
     max_calls = net_spec.get("max_calls")
@@ -736,8 +740,92 @@ def load_config(
     conflicts = certain_store_conflicts(net)
     if conflicts:
         raise ConfigError("store_conflict : " + " ; ".join(conflicts))
+    return WorkflowConfig(
+        net=net,
+        points=tuple(points),
+        executors=MappingProxyType(executors),
+        humans=MappingProxyType(humans),
+        base_dir=directory,
+        fingerprint=_fingerprint(raw, points),
+        raw=MappingProxyType(dict(raw)),
+        detectors=MappingProxyType(detectors),
+    )
+
+
+def _read_source(
+    source: str | Path | Mapping[str, Any], base_dir: str | Path | None
+) -> tuple[Mapping[str, Any], Path]:
+    """Raw mapping and the directory used to resolve relative paths."""
+    if isinstance(source, str | Path):
+        path = Path(source)
+        raw: Mapping[str, Any] = read_config_file(path)
+        return raw, Path(base_dir) if base_dir is not None else path.resolve().parent
+    raw = _mapping(source, "configuration")
+    return raw, Path(base_dir) if base_dir is not None else Path.cwd()
+
+
+def _parse_places(net_spec: Mapping[str, Any]) -> list[str]:
+    places_list = [_name(p, "net.places") for p in _sequence(net_spec.get("places"), "net.places")]
+    if not places_list:
+        raise ConfigError("net.places : au moins une place est requise")
+    if len(set(places_list)) != len(places_list):
+        raise ConfigError("net.places : place en double")
+    return places_list
+
+
+def _parse_terminal(net_spec: Mapping[str, Any], places: set[str]) -> list[str]:
+    terminal = [
+        _name(p, "net.terminal") for p in _sequence(net_spec.get("terminal"), "net.terminal")
+    ]
+    if not terminal:
+        raise ConfigError("net.terminal : au moins une place terminale est requise")
+    unknown_terminal = sorted(set(terminal) - places)
+    if unknown_terminal:
+        raise ConfigError(f"net.terminal : place(s) inconnue(s) {unknown_terminal}")
+    return terminal
+
+
+def _parse_budgets(net_spec: Mapping[str, Any], places: set[str]) -> list[BudgetPair]:
+    budgets: list[BudgetPair] = []
+    for i, raw_budget in enumerate(_sequence(net_spec.get("budgets", []), "net.budgets")):
+        at = f"net.budgets[{i}]"
+        budget = _mapping(raw_budget, at)
+        _keys(budget, {"pool", "used"}, at)
+        pool, used = (
+            _name(budget.get("pool"), f"{at}.pool"),
+            _name(budget.get("used"), f"{at}.used"),
+        )
+        if pool not in places or used not in places or pool == used:
+            raise ConfigError(f"{at} : pool et used doivent être deux places distinctes existantes")
+        budgets.append(BudgetPair(pool, used))
+    return budgets
+
+
+def _parse_actors(
+    raw: Mapping[str, Any],
+) -> tuple[dict[str, Mapping[str, Any]], dict[str, Mapping[str, Any]]]:
+    """``executors`` and ``humans`` (or the single ``human`` shortcut) sections."""
+    executors: dict[str, Mapping[str, Any]] = {
+        _name(name, "executors"): MappingProxyType(dict(_mapping(spec, f"executors.{name}")))
+        for name, spec in _mapping(raw.get("executors", {}), "executors").items()
+    }
+    if "human" in raw and "humans" in raw:
+        raise ConfigError("configuration : 'human' et 'humans' sont exclusifs")
+    humans_raw = (
+        {DEFAULT_REVIEWER: raw["human"]}
+        if "human" in raw
+        else _mapping(raw.get("humans", {}), "humans")
+    )
+    humans: dict[str, Mapping[str, Any]] = {
+        _name(name, "humans"): MappingProxyType(dict(_mapping(spec, f"humans.{name}")))
+        for name, spec in humans_raw.items()
+    }
+    return executors, humans
+
+
+def _fingerprint(raw: Mapping[str, Any], points: list[DecisionPoint]) -> str:
     try:
-        fingerprint = stable_hash(
+        return stable_hash(
             {
                 "config": raw,
                 "conformal": {p.name: p.conformal.fingerprint for p in points if p.conformal},
@@ -748,13 +836,3 @@ def load_config(
             f"configuration : {exc} ; une configuration ne contient que des valeurs "
             "JSON/YAML (textes, nombres, listes, objets)"
         ) from None
-    return WorkflowConfig(
-        net=net,
-        points=tuple(points),
-        executors=MappingProxyType(executors),
-        humans=MappingProxyType(humans),
-        base_dir=directory,
-        fingerprint=fingerprint,
-        raw=MappingProxyType(dict(raw)),
-        detectors=MappingProxyType(detectors),
-    )
