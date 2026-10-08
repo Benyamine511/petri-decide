@@ -45,8 +45,12 @@ elle est l'issue : elle consomme les mêmes jetons.
 
 ## Les trois issues d'un exécutant
 
+<!-- doc-test: fragment (variables du contexte : PLAFOND, banque_disponible) -->
 ```python
-def payer(task):
+from petri_decide import ExecutionError, Outcome, TaskView
+
+
+def payer(task: TaskView):
     if task.data["montant"] > PLAFOND:
         return Outcome("plafond", {"montant": task.data["montant"]})  # décision métier
     if not banque_disponible():

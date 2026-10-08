@@ -260,7 +260,10 @@ propre ; `petri_decide.routing.clear_shared_models()` libère la mémoire.
 
 Un routeur passé en Python remplace celui de la configuration, pour un point ou pour tous :
 
+<!-- doc-test: fragment (variables du contexte : cfg, MonScoring) -->
 ```python
+from petri_decide import GlinerRouter, Orchestrator
+
 Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MonScoring()})
 ```
 

@@ -9,8 +9,8 @@ fichier puis le dossier, donc un checkpoint écrit survit à une coupure de cour
 from petri_decide import FileCheckpointStore, Orchestrator
 
 orch = Orchestrator("workflow.yaml", checkpoints=FileCheckpointStore("checkpoints/"))
-orch.run(texte, run_id="dossier-42")
-# ... crash, redémarrage ...
+orch.run("Compare les offres A et B", run_id="dossier-42")
+# ... crash, redémarrage : reprise au dernier checkpoint (résultat rendu si le run est fini)
 orch.resume("dossier-42")
 ```
 
@@ -76,6 +76,9 @@ sans rien réexécuter) : supprimez-les régulièrement.
 ```python
 from datetime import timedelta
 
+from petri_decide import FileCheckpointStore
+
+store = FileCheckpointStore("checkpoints/")
 store.purge(timedelta(days=30))  # runs terminés, sauvegardés il y a plus de 30 jours
 store.purge(0, finished_only=False)  # tout, y compris les runs interrompus
 ```
@@ -87,7 +90,10 @@ petri-decide purge checkpoints/ --older-than 30d   # par exemple dans un cron qu
 Ou, sans cron, laissez l'orchestrateur purger lui-même (option `retention`, désactivée par
 défaut) :
 
+<!-- doc-test: fragment (variables du contexte : cfg, store) -->
 ```python
+from petri_decide import Orchestrator
+
 Orchestrator(cfg, checkpoints=store, retention="30d")  # ou 3600 (secondes), timedelta(...)
 ```
 
@@ -103,7 +109,10 @@ lève `ConfigError` dès la construction.
 
 Pour ne **jamais** conserver les données brutes d'un run terminé, même avant la purge :
 
+<!-- doc-test: fragment (variables du contexte : cfg, store) -->
 ```python
+from petri_decide import Orchestrator
+
 Orchestrator(cfg, checkpoints=store, keep_finished_data=False)
 ```
 

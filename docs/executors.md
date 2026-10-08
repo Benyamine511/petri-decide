@@ -108,7 +108,10 @@ commençant par `HTTP <code>`, sans clé ni corps de réponse) :
 
 ## LLM compatible OpenAI (local ou distant)
 
+<!-- doc-test: fragment (variables du contexte : Analyse, modèle Pydantic de la réponse) -->
 ```python
+from petri_decide import OpenAICompatible
+
 OpenAICompatible(
     "qwen2.5:7b",
     base_url="http://localhost:11434/v1",  # Ollama, vLLM, TGI...
@@ -136,7 +139,10 @@ mais ne peut pas redéfinir `model`, `messages`, `temperature`, `max_tokens`,
 
 ## Pydantic AI
 
+<!-- doc-test: fragment (variables du contexte : Analyse, mon_outil) -->
 ```python
+from petri_decide import PydanticAIExecutor
+
 PydanticAIExecutor(
     "qwen2.5:7b",
     base_url="http://localhost:11434/v1",

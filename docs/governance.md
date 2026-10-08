@@ -101,8 +101,9 @@ de clé) ; en ligne de commande, `audit-verify --key-env AUTRE_VARIABLE`.
 
 ## Destinations
 
+<!-- doc-test: fragment (variables du contexte : cfg, psycopg, dsn) -->
 ```python
-from petri_decide import JsonlAuditSink, DbApiAuditSink, OtelObserver
+from petri_decide import DbApiAuditSink, JsonlAuditSink, Orchestrator, OtelObserver
 
 Orchestrator(
     cfg,
@@ -147,7 +148,10 @@ chaque calibration conforme, et chaque exécutant (type, modèle, URL ; jamais d
 Chaque paire `approve`/`reject` désigne un `reviewer`. Un relecteur nommé sans politique
 est refusé au démarrage. Branchez votre outil de validation avec une politique Python :
 
+<!-- doc-test: fragment (variables du contexte : cfg et vos deux politiques de revue) -->
 ```python
+from petri_decide import Orchestrator
+
 Orchestrator(cfg, human={"expert": file_validation_experts, "manager": file_validation_managers})
 ```
 
