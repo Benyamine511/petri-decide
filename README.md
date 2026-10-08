@@ -12,10 +12,12 @@ On ne peut pas prouver ce que dira un modèle. On peut prouver ce que le systèm
 
 ```bash
 pip install petri-decide                 # cœur (seule dépendance : PyYAML), Python ≥ 3.11
+pip install -e .                         # ou depuis une copie des sources
 ```
 
 Extras : `[gliner]` (GLiNER2 local, PyTorch), `[onnx]` (GLiNER2 exporté ONNX, sans
-PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]`, `[all]`.
+PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]` ; `[all]` les réunit, sauf les deux
+routeurs GLiNER (lourds) : ajoutez `[gliner]` ou `[onnx]` explicitement.
 
 ## Hello world (sans clé ni modèle)
 
@@ -110,17 +112,15 @@ avec `PETRI_AUDIT_KEY`).
 | [Gouvernance](docs/governance.md) | audit, provenance, revues humaines |
 | [Persistance](docs/persistence.md) | checkpoints, reprise, rétention, Windows |
 | [Ligne de commande](docs/cli.md) | toutes les commandes et options |
+| [Référence de l'API](docs/api.md) | chaque objet public : signature et rôle (générée depuis le code) |
 
 Exemples : [`examples/`](examples/) (hello world, LLM réel, démarrage rapide, sinistres
 avec fan-out parallèle). Historique : [CHANGELOG](CHANGELOG.md).
 
-## Développement
+## Contribuer
 
-```bash
-pip install -e ".[dev]"
-pytest                  # PETRI_REAL_LLM=1 pour le test réel (clé requise)
-mypy && ruff check . && ruff format --check .
-```
+Installation de développement, contrôles et conventions : [CONTRIBUTING](CONTRIBUTING.md).
+Failles de sécurité : [SECURITY](SECURITY.md). Code de conduite : [CODE_OF_CONDUCT](CODE_OF_CONDUCT.md).
 
 ## Licence
 
