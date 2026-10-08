@@ -276,6 +276,49 @@ def _accepts_examples(task_cls: Any) -> bool:
     return _accepts(task_cls, "examples")
 
 
+def _check_threads(threads: int | None) -> None:
+    """Refuse a ``gliner-onnx.threads`` value that is not a positive integer."""
+    if threads is not None and (
+        isinstance(threads, bool) or not isinstance(threads, int) or threads < 1
+    ):
+        raise ConfigError(f"gliner-onnx.threads: positive integer expected, got {threads!r}")
+
+
+def _load_export(directory: Path, model_file: str) -> tuple[Any, Path, Path, Path]:
+    """Load the export runtime; return it with its file, the model and the tokenizer paths."""
+    runtime_file = directory / "gliner_onnx.py"
+    if not runtime_file.is_file():
+        raise ConfigError(
+            f"incomplete GLiNER ONNX export: {runtime_file} not found (the "
+            "gliner_onnx.py runtime is shipped with the export)"
+        )
+    try:
+        runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
+    except ModuleNotFoundError as exc:
+        raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
+    model_path, tokenizer_path = directory / model_file, directory / "tokenizer.json"
+    missing = [p.name for p in (model_path, tokenizer_path) if not p.is_file()]
+    if missing:
+        raise ConfigError(
+            f"incomplete GLiNER ONNX export in {directory}: {', '.join(missing)} "
+            "not found (check export_dir and model_file)"
+        )
+    return runtime, runtime_file, model_path, tokenizer_path
+
+
+def _engine_options(engine: Any, threads: int | None, runtime_file: Path) -> dict[str, Any]:
+    """Keyword arguments of the export's ``GlinerOnnx`` (``threads`` only if requested)."""
+    if threads is None:
+        return {}
+    if not _accepts(engine, "threads"):
+        raise ConfigError(
+            f"gliner-onnx: threads={threads} requested, but the GlinerOnnx of "
+            f"{runtime_file} does not accept threads; use the reference gliner_onnx.py "
+            "shipped with the export, or remove threads"
+        )
+    return {"threads": threads}
+
+
 class GlinerOnnxRouter:
     """GLiNER2 exported to ONNX, without PyTorch (CPU-optimized).
 
@@ -325,39 +368,13 @@ class GlinerOnnxRouter:
         default_instruction: str | None = None,
     ) -> None:
         self.task = check_prompt_text(check_task_name(task, "gliner-onnx.task"), "gliner-onnx.task")
-        if threads is not None and (
-            isinstance(threads, bool) or not isinstance(threads, int) or threads < 1
-        ):
-            raise ConfigError(f"gliner-onnx.threads: positive integer expected, got {threads!r}")
-        directory = Path(export_dir)
-        runtime_file = directory / "gliner_onnx.py"
-        if not runtime_file.is_file():
-            raise ConfigError(
-                f"incomplete GLiNER ONNX export: {runtime_file} not found (the "
-                "gliner_onnx.py runtime is shipped with the export)"
-            )
-        try:
-            runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
-        except ModuleNotFoundError as exc:
-            raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
-        model_path, tokenizer_path = directory / model_file, directory / "tokenizer.json"
-        missing = [p.name for p in (model_path, tokenizer_path) if not p.is_file()]
-        if missing:
-            raise ConfigError(
-                f"incomplete GLiNER ONNX export in {directory}: {', '.join(missing)} "
-                "not found (check export_dir and model_file)"
-            )
+        _check_threads(threads)
+        runtime, runtime_file, model_path, tokenizer_path = _load_export(
+            Path(export_dir), model_file
+        )
         self._task_cls = runtime.Task
         engine = runtime.GlinerOnnx
-        options: dict[str, Any] = {}
-        if threads is not None:
-            if not _accepts(engine, "threads"):
-                raise ConfigError(
-                    f"gliner-onnx: threads={threads} requested, but the GlinerOnnx of "
-                    f"{runtime_file} does not accept threads; use the reference gliner_onnx.py "
-                    "shipped with the export, or remove threads"
-                )
-            options["threads"] = threads
+        options = _engine_options(engine, threads, runtime_file)
         self._shared = _shared_model(
             (
                 "onnx",
