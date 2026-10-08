@@ -13,6 +13,12 @@
 ## Formats
 
 - Entrée de `run` : un texte, ou un fichier `.jsonl` de lignes `{"text": ..., "data": {...}, "id": ...}`.
+  Une entrée qui se termine par `.jsonl` doit être un fichier existant (sinon code 2,
+  « fichier introuvable »). L'`id` d'une ligne (texte ou entier, 1 à 128 caractères parmi
+  lettres, chiffres, `_`, `-`, `.`) devient le `run_id` : `petri-decide resume CONFIG id`
+  reprend cette ligne, et relancer le même fichier avec `--checkpoints` refuse les runs
+  déjà présents au lieu de les rejouer. Deux lignes de même `id` : code 2. Sans `id`, un
+  `run_id` aléatoire est attribué (colonne `id` = numéro de ligne).
 - Sortie de `run` : `.csv` (une ligne par run) ou `.jsonl` (résultat complet), sinon la
   sortie standard.
 - Exemples étiquetés : `.jsonl` de lignes `{"text": ..., "label": ...}`.

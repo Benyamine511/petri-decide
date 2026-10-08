@@ -154,6 +154,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   canonique lève `TypeError` ; dans un run, `output_hash` reste vide et
   `extra.output_unhashable` donne le type. Le JSON natif garde exactement son empreinte
   0.3.0 (empreintes de configuration inchangées).
+- **CLI `run` : entrée `.jsonl` (P11).** Un `.jsonl` inexistant était traité comme un
+  texte (un run sur la chaîne « demandes.jsonl », code 0) ; il donne désormais
+  « fichier introuvable » et le code 2. L'`id` des lignes devient le `run_id` (validé
+  comme un nom de checkpoint, doublons refusés avec leurs numéros de ligne) : `resume`
+  retrouve une ligne par son `id`, et relancer le même fichier ne rejoue pas les runs
+  déjà enregistrés.
 
 ### Changements visibles
 
@@ -240,6 +246,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   imbriqué dans un objet non JSON change (elle est désormais stable). Une configuration
   passée en `dict` contenant un objet non sérialisable lève `ConfigError` au chargement
   (avant : empreinte via `repr`, différente à chaque processus, donc reprise refusée).
+- `petri-decide run` : une ligne `.jsonl` avec `id` utilise cet `id` comme `run_id`
+  (avant : `run_id` aléatoire) ; un `id` invalide comme nom de fichier ou en double est
+  refusé (code 2) ; avec `--checkpoints`, relancer le même fichier échoue pour les runs
+  déjà présents (code 1, utilisez `resume`). Un `.jsonl` inexistant : code 2.
 
 ## 0.3.0
 

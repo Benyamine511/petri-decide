@@ -28,9 +28,9 @@ from typing import Any, TextIO
 from ._version import __version__
 from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
-from .errors import PetriDecideError
+from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
-from .persistence.store import FileCheckpointStore
+from .persistence.store import FileCheckpointStore, check_run_id
 from .routing.calibration import calibrate_conformal, evaluate_gate, load_labeled, sweep_tau
 
 
@@ -135,23 +135,54 @@ def _cmd_try(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _read_items(raw: str) -> list[dict[str, Any]]:
+    """Un texte, ou les lignes d'un fichier ``.jsonl`` (``id`` explicite → ``run_id``)."""
     path = Path(raw)
-    if not (path.suffix == ".jsonl" and path.exists()):
+    if path.suffix.lower() != ".jsonl":
         return [{"text": raw}]
+    if not path.is_file():
+        raise PetriDecideError(
+            f"fichier introuvable : {path} (une entrée en .jsonl doit être un fichier ; "
+            "vérifiez le chemin)"
+        )
     items: list[dict[str, Any]] = []
+    seen: dict[str, int] = {}
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
         if not line.strip():
             continue
         try:
             row = json.loads(line)
-            items.append(
-                {"text": str(row["text"]), "data": row.get("data"), "id": row.get("id", number)}
-            )
-        except (json.JSONDecodeError, KeyError, TypeError):
+            item: dict[str, Any] = {"text": str(row["text"]), "data": row.get("data")}
+            if row.get("id") is None:
+                item["id"] = number
+            else:
+                item["id"] = row["id"]
+                item["run_id"] = _run_id_of(row["id"], path, number)
+        except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
             raise PetriDecideError(
                 f"{path}:{number} : ligne invalide (attendu {{text, data?, id?}})"
             ) from None
+        run_id = item.get("run_id")
+        if run_id is not None:
+            if run_id in seen:
+                raise PetriDecideError(
+                    f"{path}:{number} : id {run_id!r} déjà utilisé ligne {seen[run_id]} "
+                    "(chaque id devient un run_id, qui doit être unique)"
+                )
+            seen[run_id] = number
+        items.append(item)
     return items
+
+
+def _run_id_of(value: Any, path: Path, number: int) -> str:
+    if isinstance(value, bool) or not isinstance(value, str | int):
+        raise PetriDecideError(f"{path}:{number} : id doit être un texte ou un entier")
+    try:
+        return check_run_id(str(value))
+    except CheckpointError:
+        raise PetriDecideError(
+            f"{path}:{number} : id {value!r} invalide comme run_id (1 à 128 caractères parmi "
+            "lettres, chiffres, '_', '-', '.')"
+        ) from None
 
 
 def _write_results(rows: list[dict[str, Any]], target: str | None, out: TextIO) -> None:
@@ -188,7 +219,14 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     )
     items = _read_items(args.input)
     results = orchestrator.run_many(
-        [{"text": i["text"], "data": i.get("data")} for i in items],
+        [
+            {
+                "text": i["text"],
+                "data": i.get("data"),
+                **({"run_id": i["run_id"]} if "run_id" in i else {}),
+            }
+            for i in items
+        ],
         concurrency=args.concurrency,
         return_exceptions=True,
     )
