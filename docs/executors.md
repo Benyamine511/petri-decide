@@ -87,6 +87,20 @@ Le `timeout` couvre tout l'appel : connexion, envoi, attente et lecture de la r�
 (et, pour un agent Pydantic AI, toutes ses requêtes et ses outils). Dépassé, il lève
 `ExecutionError` (« délai total dépassé (60 s)… ») et le réseau prend `on_failure`.
 
+### Erreurs HTTP expliquées
+
+Les deux exécutants traduisent les réponses en erreur courantes (message `ExecutionError`
+commençant par `HTTP <code>`, sans clé ni corps de réponse) :
+
+| Code | Message (extrait) | À vérifier |
+|---|---|---|
+| 401 | clé d'API refusée ; vérifiez la variable … | la clé, le fournisseur |
+| 403 | accès refusé ; la clé n'a pas les droits sur le modèle … | droits du projet |
+| 404 | modèle … ou adresse introuvable | `model`, `base_url` (souvent `/v1`) |
+| 400, 422 | requête refusée ; modèle inconnu ou réglage non pris en charge | `model`, `temperature`, `max_tokens`, `settings` |
+| 429 | quota ou limite de débit atteint | patienter, `--concurrency`, quota |
+| 5xx | erreur du serveur du fournisseur | réessayer plus tard |
+
 > **Pas de délai global imposé par l'orchestrateur.** Un exécutant tourne dans un thread,
 > qu'on ne peut pas interrompre de l'extérieur sans risquer de laisser un état
 > incohérent : chaque exécutant borne lui-même sa durée (`timeout` ; pour vos fonctions

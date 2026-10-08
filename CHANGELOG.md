@@ -12,6 +12,11 @@ expliquées, portabilité Windows, CI. Inclut toutes les corrections de 0.3.1 (c
   `max_tokens`, `timeout`, `settings` (Python et YAML). Anciens noms conservés comme
   alias : `system`, `output_model`, `extra_body`.
 
+- **Erreurs HTTP expliquées (401/403 clé, 404/400/422 modèle ou réglage, 429 quota,
+  5xx fournisseur)** dans les deux exécutants : le message commence par `HTTP <code>`,
+  donne la cause probable et quoi vérifier ; il ne contient plus le corps de la réponse
+  (Pydantic AI affichait `ModelHTTPError: status_code: …, body: {…}`).
+
 ### Changements de comportement (migration : docs/migration-0.4.md)
 
 - **`PydanticAIExecutor` : échéance totale de 60 s par défaut.** Avant, aucune échéance

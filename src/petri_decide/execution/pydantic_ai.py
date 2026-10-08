@@ -40,6 +40,7 @@ from typing import Any
 
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
 from .feedback import summarize_errors
+from .http_errors import explain_http_error
 from .secrets import Secret, missing_key_error
 from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
 from .task import TaskView
@@ -116,6 +117,7 @@ class PydanticAIExecutor:
         exceptions: Any = importlib.import_module("pydantic_ai.exceptions")
         self._limit_error = exceptions.UsageLimitExceeded
         self._agent_errors = (exceptions.AgentRunError, exceptions.UserError)
+        self._http_error = exceptions.ModelHTTPError
         self.model_name = model if isinstance(model, str) else type(model).__name__
         self.base_url = base_url
         self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else None
@@ -212,6 +214,14 @@ class PydanticAIExecutor:
             raise BudgetExceeded(f"limite de requêtes atteinte : {exc}") from None
         except self._agent_errors as exc:
             self._record(task, usage, sent, failing=True)
+            status = getattr(exc, "status_code", None)
+            if isinstance(exc, self._http_error) and isinstance(status, int):
+                key_env = self._api_key_env or ("api_key" if self._api_key is not None else None)
+                raise ExecutionError(
+                    explain_http_error(
+                        status, url=self.base_url, model=self.model_name, key_env=key_env
+                    )
+                ) from None
             raise ExecutionError(f"{type(exc).__name__}: {exc}") from None
         except BaseException:
             self._record(task, usage, sent, failing=True)

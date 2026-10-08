@@ -32,6 +32,7 @@ from typing import Any
 
 from ..errors import ExecutionError
 from .feedback import summarize_errors
+from .http_errors import explain_http_error
 from .secrets import Secret, redact, require_secret
 from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
 from .task import TaskView
@@ -138,6 +139,11 @@ class OpenAICompatible:
         """Alias de :attr:`settings` (nom de 0.3.1)."""
         return self.settings
 
+    def _key_env_name(self) -> str | None:
+        if self._api_key_env:
+            return self._api_key_env
+        return "api_key" if self._api_key is not None else None
+
     def __repr__(self) -> str:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
 
@@ -218,7 +224,11 @@ class OpenAICompatible:
                 f"depuis {self.base_url}"
             )
         if isinstance(error, urllib.error.HTTPError):
-            raise ExecutionError(f"HTTP {error.code} depuis {self.base_url}")
+            raise ExecutionError(
+                explain_http_error(
+                    error.code, url=self.base_url, model=self.model, key_env=self._key_env_name()
+                )
+            )
         if isinstance(error, urllib.error.URLError | TimeoutError | OSError):
             reason = redact(str(getattr(error, "reason", error)), key)
             raise ExecutionError(f"serveur injoignable ({type(error).__name__}: {reason})")
