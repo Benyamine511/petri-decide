@@ -15,6 +15,12 @@ Un exécutant est un appelable `(TaskView) -> sortie` :
 `max_calls`. Plusieurs exécutants peuvent tourner en parallèle : aucun ne peut modifier
 l'état partagé. Pour écrire dans `task.data`, déclarez `store: cle` sur la transition.
 
+La lecture seule est profonde : les dictionnaires et listes imbriqués sont des
+`FrozenDict` / `FrozenList` (des `dict` / `list` ordinaires en lecture : `json.dumps`,
+`isinstance`, itération fonctionnent), toute modification lève `TypeError`, et les autres
+objets (modèles Pydantic…) sont des copies propres à l'exécution. Pour travailler sur
+une copie modifiable : `copy.deepcopy(task.data["x"])`, `dict(...)` ou `list(...)`.
+
 ## `max_calls` : la borne qui couvre les boucles internes
 
 Chaque exécution a un budget d'appels de modèle (`max_calls`, défaut 1). `verify` en

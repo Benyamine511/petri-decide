@@ -6,16 +6,76 @@
   Plusieurs exécutants pouvant tourner en parallèle (fan-out), aucun ne peut
   modifier l'état partagé : un exécutant renvoie une valeur, et c'est le réseau
   (clé ``store``) qui l'écrit dans ``task.data`` après le lot.
+
+La lecture seule est **profonde** : les dictionnaires et listes imbriqués de la vue
+sont des :class:`FrozenDict` / :class:`FrozenList` (sous-classes de ``dict`` / ``list``,
+donc ``json.dumps``, ``isinstance`` et ``dict(...)`` fonctionnent, mais toute
+modification lève ``TypeError``), les ensembles deviennent des ``frozenset`` et les
+autres objets (modèles Pydantic...) sont des **copies** propres à la vue.
 """
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
 from ..errors import BudgetExceeded
+
+_READONLY = (
+    "vue en lecture seule (TaskView) : un exécutant ne modifie pas l'état du run, il "
+    "renvoie une valeur ; déclarez `store: cle` sur la transition pour l'écrire dans "
+    "task.data (copie modifiable : dict(valeur), list(valeur) ou copy.deepcopy(valeur))"
+)
+
+
+def _readonly(self: Any, *args: Any, **kwargs: Any) -> Any:
+    raise TypeError(_READONLY)
+
+
+class FrozenDict(dict[Any, Any]):
+    """``dict`` en lecture seule (vue d'exécutant) ; ``dict(d)`` : copie modifiable."""
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __ior__ = _readonly
+    clear = pop = popitem = setdefault = update = _readonly
+
+    def __reduce__(self) -> Any:  # copy / deepcopy / pickle : un dict ordinaire
+        return (dict, (dict(self),))
+
+
+class FrozenList(list[Any]):
+    """``list`` en lecture seule (vue d'exécutant) ; ``list(l)`` : copie modifiable."""
+
+    __slots__ = ()
+    __setitem__ = __delitem__ = __iadd__ = __imul__ = _readonly
+    append = extend = insert = pop = remove = clear = sort = reverse = _readonly
+
+    def __reduce__(self) -> Any:
+        return (list, (list(self),))
+
+
+_IMMUTABLE = (str, bytes, int, float, complex, bool, type(None), frozenset)
+
+
+def freeze(value: Any) -> Any:
+    """Copie profondément immuable de ``value`` (voir le module)."""
+    if isinstance(value, _IMMUTABLE):
+        return value
+    if isinstance(value, Mapping):
+        return FrozenDict({k: freeze(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return FrozenList(freeze(v) for v in value)
+    if isinstance(value, tuple) and not hasattr(value, "_fields"):
+        return tuple(freeze(v) for v in value)
+    if isinstance(value, set):
+        return frozenset(value)
+    try:  # objet quelconque (modèle Pydantic, dataclass...) : copie propre à la vue
+        return copy.deepcopy(value)
+    except Exception:  # objet non copiable (verrou, connexion...) : partagé tel quel
+        return value
 
 
 @dataclass(frozen=True)
@@ -111,9 +171,9 @@ class Task:
             run_id=self.run_id,
             transition=transition,
             text=self.text,
-            data=MappingProxyType(dict(self.data)),
-            output=self.output,
-            outputs=MappingProxyType(dict(self.outputs)),
+            data=MappingProxyType({k: freeze(v) for k, v in self.data.items()}),
+            output=freeze(self.output),
+            outputs=MappingProxyType({k: freeze(v) for k, v in self.outputs.items()}),
             errors=tuple(self.errors),
             max_calls=max_calls,
             _counter=counter,

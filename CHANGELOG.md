@@ -83,6 +83,15 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   conditions. Le README et `docs/verification.md` distinguent maintenant ce qui est
   prouvé sur le réseau, les arrêts par exception encore possibles (et ceux que `verify`
   signale), la limite des appels non comptés et celle du détecteur `pii`.
+- **Vue d'exécutant profondément en lecture seule (P1).** Seule la racine de
+  `task.data` était protégée : un exécutant pouvait modifier un dictionnaire ou une liste
+  imbriqués (`task.data["dossier"]["montant"] = 0`) et changer l'état du run, y compris
+  ce que lisait un exécutant parallèle. Les dictionnaires et listes de la vue sont
+  désormais des `FrozenDict` / `FrozenList` (sous-classes de `dict` / `list` : lecture,
+  `json.dumps`, `isinstance` et copie inchangés ; toute modification lève `TypeError`
+  avec un message qui renvoie vers `store`), les ensembles des `frozenset`, et les autres
+  objets (modèles Pydantic…) des copies propres à la vue. Coût : une copie de `data` et
+  des sorties par exécution.
 
 ### Changements visibles
 
@@ -134,6 +143,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   singletons d'un label sous-calibré.
 - Avertissement de `calibrate` reformulé : « il sera toujours inclus et tout ensemble
   qui le contient ira au repli ».
+- Un exécutant qui modifiait une valeur imbriquée de `task.data`, `task.output` ou
+  `task.outputs` échoue désormais (`TypeError`, donc `on_failure`) au lieu de modifier
+  silencieusement l'état ; `copy.deepcopy(valeur)`, `dict(valeur)` ou `list(valeur)`
+  donnent une copie modifiable. Un modèle Pydantic lu dans la vue est une copie.
 
 ## 0.3.0
 
