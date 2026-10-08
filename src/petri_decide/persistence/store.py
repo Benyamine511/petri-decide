@@ -51,6 +51,35 @@ def check_run_id(run_id: str) -> str:
     return run_id
 
 
+_DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
+
+
+def parse_duration(value: str | float | timedelta) -> float:
+    """Durée en secondes : ``timedelta``, nombre de secondes, ou ``"30d"``, ``"12h"``,
+    ``"45m"``, ``"3600s"`` ; ``ValueError`` claire sinon (négatif compris)."""
+    if isinstance(value, timedelta):
+        seconds = value.total_seconds()
+    elif isinstance(value, bool):
+        raise ValueError(f"durée invalide {value!r}")
+    elif isinstance(value, int | float):
+        seconds = float(value)
+    elif isinstance(value, str):
+        text = value.strip().lower()
+        unit = text[-1:] if text[-1:] in _DURATION_UNITS else "s"
+        number = text[:-1] if text[-1:] in _DURATION_UNITS else text
+        try:
+            seconds = float(number) * _DURATION_UNITS[unit]
+        except ValueError:
+            raise ValueError(
+                f"durée invalide {value!r} (exemples : 30d, 12h, 45m, 3600s)"
+            ) from None
+    else:
+        raise ValueError(f"durée invalide {value!r}")
+    if seconds < 0 or seconds != seconds:
+        raise ValueError(f"durée invalide {value!r} : négative")
+    return seconds
+
+
 def _seconds(older_than: float | timedelta) -> float:
     seconds = older_than.total_seconds() if isinstance(older_than, timedelta) else older_than
     if seconds < 0:

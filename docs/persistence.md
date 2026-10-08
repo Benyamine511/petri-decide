@@ -84,6 +84,23 @@ store.purge(0, finished_only=False)        # tout, y compris les runs interrompu
 petri-decide purge checkpoints/ --older-than 30d   # par exemple dans un cron quotidien
 ```
 
+Ou, sans cron, laissez l'orchestrateur purger lui-même (option `retention`, désactivée par
+défaut) :
+
+```python
+Orchestrator(cfg, checkpoints=store, retention="30d")   # ou 3600 (secondes), timedelta(...)
+```
+
+```bash
+petri-decide run workflow.yaml demandes.jsonl --checkpoints checkpoints/ --retention 30d
+```
+
+Après chaque `run`/`resume` (au plus une fois par minute), les checkpoints des runs
+**terminés** plus vieux que la durée sont supprimés ; un run en cours ou interrompu n'est
+jamais touché. Une purge qui échoue (disque, droits) ne fait jamais échouer le run : elle
+émet un `RuntimeWarning`. `retention` sans stockage capable de purger (`SupportsPurge`)
+lève `ConfigError` dès la construction.
+
 Pour ne **jamais** conserver les données brutes d'un run terminé, même avant la purge :
 
 ```python

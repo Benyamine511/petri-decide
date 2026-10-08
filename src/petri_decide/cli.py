@@ -31,7 +31,7 @@ from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
 from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
-from .persistence.store import FileCheckpointStore, check_run_id
+from .persistence.store import FileCheckpointStore, check_run_id, parse_duration
 from .routing.calibration import (
     MIN_RELIABLE_ROUTED,
     calibrate_conformal,
@@ -72,6 +72,11 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--concurrency", type=int, default=4)
     run.add_argument("--audit", help="fichier d'audit JSON Lines")
     run.add_argument("--checkpoints", help="dossier de checkpoints (reprise après crash)")
+    run.add_argument(
+        "--retention",
+        help="supprime les checkpoints des runs terminés plus vieux que 30d, 12h... "
+        "(avec --checkpoints)",
+    )
 
     resume = sub.add_parser("resume", help="reprend un run interrompu")
     resume.add_argument("config")
@@ -79,6 +84,7 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("--checkpoints", required=True)
     resume.add_argument("--audit")
     resume.add_argument("--force", action="store_true", help="accepte une configuration modifiée")
+    resume.add_argument("--retention", help="comme pour run : 30d, 12h...")
 
     calibrate = sub.add_parser("calibrate", help="balayage de tau ou calibration conforme")
     calibrate.add_argument("config")
@@ -254,11 +260,20 @@ def _write_results(rows: list[dict[str, Any]], target: str | None, out: TextIO) 
             print(line, file=out)
 
 
+def _retention(args: argparse.Namespace) -> float | None:
+    if not getattr(args, "retention", None):
+        return None
+    if not args.checkpoints:
+        raise PetriDecideError("--retention demande --checkpoints DOSSIER")
+    return _duration(args.retention)
+
+
 def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(
         args.config,
         audit=[JsonlAuditSink(args.audit)] if args.audit else [],
         checkpoints=FileCheckpointStore(args.checkpoints) if args.checkpoints else None,
+        retention=_retention(args),
     )
     items = _read_items(args.input)
     results = orchestrator.run_many(
@@ -292,6 +307,7 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
         args.config,
         audit=[JsonlAuditSink(args.audit)] if args.audit else [],
         checkpoints=FileCheckpointStore(args.checkpoints),
+        retention=_retention(args),
     )
     result = orchestrator.resume(args.run_id, force=args.force)
     print(json.dumps(result.to_dict(), ensure_ascii=False), file=out)
@@ -473,22 +489,11 @@ def _cmd_audit_verify(args: argparse.Namespace, out: TextIO) -> int:
     return 0 if report.ok else 1
 
 
-_DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
-
-
 def _duration(text: str) -> float:
-    value = text.strip().lower()
-    unit = value[-1:] if value[-1:] in _DURATION_UNITS else "s"
-    number = value[:-1] if value[-1:] in _DURATION_UNITS else value
     try:
-        seconds = float(number) * _DURATION_UNITS[unit]
-    except ValueError:
-        raise PetriDecideError(
-            f"durée invalide {text!r} (exemples : 30d, 12h, 45m, 3600s)"
-        ) from None
-    if seconds < 0:
-        raise PetriDecideError(f"durée invalide {text!r} : négative")
-    return seconds
+        return parse_duration(text)
+    except ValueError as exc:
+        raise PetriDecideError(str(exc)) from None
 
 
 def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:

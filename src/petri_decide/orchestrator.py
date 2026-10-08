@@ -18,10 +18,12 @@ from __future__ import annotations
 import threading
 import time
 import uuid
+import warnings
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
+from datetime import timedelta
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -60,7 +62,14 @@ from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_pol
 from .net.engine import consume, next_step, produce
 from .net.model import DecisionSite, Kind, Marking, Transition
 from .persistence.codec import decode, encode, executor_models, model_registry, to_json
-from .persistence.store import CheckpointStore, SupportsClaims, check_run_id, locked_message
+from .persistence.store import (
+    CheckpointStore,
+    SupportsClaims,
+    SupportsPurge,
+    check_run_id,
+    locked_message,
+    parse_duration,
+)
 from .routing.detectors import BUILTIN_DETECTORS, Detector
 from .routing.factory import build_router
 from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision, DecisionGate
@@ -197,6 +206,10 @@ class Orchestrator:
             texte, ni ``data``, ni les sorties, ni les messages d'erreur (seulement le
             chemin, les décisions sans contenu et l'état final) ; ``resume`` d'un tel run
             renvoie un résultat sans ces champs. Défaut ``True`` (comportement 0.3.0).
+        retention: rétention automatique des checkpoints de runs **terminés** : ``"30d"``,
+            ``"12h"``, un nombre de secondes ou un ``timedelta``. Après chaque run (au plus
+            une fois par minute), les checkpoints terminés plus vieux sont supprimés ; un
+            run en cours ou interrompu n'est jamais touché. Défaut ``None`` : aucune purge.
         checkpoint_models: classes Pydantic supplémentaires que la reprise peut restaurer
             depuis un checkpoint. Les classes ``output_model`` / ``output_type`` des
             exécutants sont autorisées d'office ; un checkpoint n'importe jamais de code.
@@ -217,6 +230,7 @@ class Orchestrator:
         checkpoints: CheckpointStore | None = None,
         checkpoint_models: Iterable[type] = (),
         keep_finished_data: bool = True,
+        retention: str | float | timedelta | None = None,
         audit_key: str | Secret | None = None,
         audit_key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
         require_verified: bool = True,
@@ -232,6 +246,19 @@ class Orchestrator:
         )
         self._checkpoints = checkpoints
         self._keep_finished_data = keep_finished_data
+        self._retention: float | None = None
+        if retention is not None:
+            try:
+                self._retention = parse_duration(retention)
+            except ValueError as exc:
+                raise ConfigError(f"retention : {exc}") from None
+            if not isinstance(checkpoints, SupportsPurge):
+                raise ConfigError(
+                    "retention demande un stockage de checkpoints qui sait purger "
+                    "(checkpoints=FileCheckpointStore(...) ou MemoryCheckpointStore())"
+                )
+        self._last_purge = float("-inf")
+        self._purge_lock = threading.Lock()
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
         # événements d'un pas (au plus 4 par transition du lot : début, échec ou revue,
@@ -416,7 +443,27 @@ class Orchestrator:
             raise TypeError("text doit être une chaîne")
         run_id = check_run_id(run_id or uuid.uuid4().hex)
         with self._claim(run_id):
-            return self._run(run_id, text, data)
+            result = self._run(run_id, text, data)
+        self._apply_retention()
+        return result
+
+    def _apply_retention(self) -> None:
+        """Purge des vieux checkpoints terminés (option ``retention``), au plus 1 fois/min."""
+        if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
+            return
+        with self._purge_lock:
+            now = time.monotonic()
+            if now - self._last_purge < min(60.0, self._retention):
+                return
+            self._last_purge = now
+        try:
+            self._checkpoints.purge(self._retention, finished_only=True)
+        except Exception as exc:  # la rétention ne doit jamais faire échouer un run
+            warnings.warn(
+                f"rétention : purge des checkpoints impossible ({type(exc).__name__}: {exc})",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
     def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
         if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
@@ -468,7 +515,9 @@ class Orchestrator:
         if self._checkpoints is None:
             raise CheckpointError("aucun stockage de checkpoints configuré")
         with self._claim(check_run_id(run_id)):
-            return self._resume(run_id, force)
+            result = self._resume(run_id, force)
+        self._apply_retention()
+        return result
 
     @contextmanager
     def _claim(self, run_id: str) -> Iterator[None]:
