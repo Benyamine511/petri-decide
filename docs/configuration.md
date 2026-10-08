@@ -58,7 +58,7 @@ Exemple commenté : [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `conformal` | aucun | fichier de calibration conforme (remplace `tau`) |
 | `instruction` | `""` | question posée au classifieur |
 | `detectors` | `[pii]` | drapeaux calculés sur l'entrée |
-| `constraints` | `[]` | `{when, forbid, redirect}` |
+| `constraints` | `[]` | `{when, forbid, redirect}` ; `redirect` ne peut viser aucun label interdit par une contrainte du point ([détails](routing.md#contraintes)) |
 | `router` | `{type: keyword}` | `keyword`, `gliner` ou `gliner-onnx` + paramètres |
 | `examples` | `[]` | `{text, expect}` (label ou `fallback`) : contrôles de `verify`, few-shot GLiNER |
 | `whitespace_is_corruption` | `false` | espaces multiples = entrée corrompue (prose uniquement) |

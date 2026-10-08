@@ -5,10 +5,15 @@ Pipeline appliqué à **tout** routeur, dans cet ordre :
 1. **validation** de l'entrée → transition ``error`` si elle est malformée ;
 2. **détecteurs** → drapeaux (par exemple ``pii``) ;
 3. **contrat** du routeur : chaque label présent, probabilités dans [0, 1], somme ≤ 1 ;
-4. **contraintes** : la probabilité des labels interdits par un drapeau est retirée
-   (ou transférée sur ``redirect``) **avant** le choix ; un label interdit ne peut pas sortir ;
-5. **sélection** : prédiction conforme si une calibration est chargée, sinon
-   seuil ``tau`` (celui du label s'il en a un) ; en dessous → ``fallback``.
+4. **contraintes** : on calcule l'**union** des labels interdits par toutes les
+   contraintes actives (drapeau levé), on met leur probabilité à zéro et on ne la
+   transfère sur ``redirect`` que si ce label n'est lui-même pas interdit (sinon elle
+   est retirée) ; l'ordre des contraintes ne peut donc pas réintroduire un label interdit ;
+5. **sélection** parmi les labels non interdits : prédiction conforme si une
+   calibration est chargée, sinon seuil ``tau`` (celui du label s'il en a un) ;
+   en dessous → ``fallback`` ;
+6. **garde-fou final** : si la décision désigne malgré tout un label interdit, elle
+   part au ``fallback`` (raison ``forbidden_label``).
 
 Le routeur ne voit jamais le réseau et ne peut donc pas contourner ces règles.
 """
@@ -18,7 +23,7 @@ from __future__ import annotations
 import math
 import re
 import threading
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass, replace
 from typing import Any
 
@@ -36,6 +41,10 @@ CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
 CONFORMAL_EMPTY = "conformal_empty"
 MALFORMED = "malformed"
 NOT_ENABLED = "not_enabled"
+ALL_FORBIDDEN = "all_forbidden"
+"""Tous les labels sont interdits par les contraintes actives : repli."""
+FORBIDDEN_LABEL = "forbidden_label"
+"""Garde-fou final : la sélection a désigné un label interdit, la décision part au repli."""
 
 _SUM_TOLERANCE = 1e-6
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -127,6 +136,15 @@ class DecisionGate:
             raise ContractViolation(f"routeur du point {self.point.name!r} : somme > 1")
         return checked
 
+    def forbidden(self, flags: Sequence[str]) -> frozenset[str]:
+        """Union des labels interdits par les contraintes actives (dont le drapeau est levé)."""
+        return frozenset(
+            label
+            for constraint in self.point.constraints
+            if constraint.when in flags
+            for label in constraint.forbid
+        )
+
     def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
         """Probabilités après contrat et contraintes, et drapeaux levés.
 
@@ -136,16 +154,35 @@ class DecisionGate:
         flags = tuple(name for name, detector in self._detectors.items() if detector(text))
         with self._lock:
             raw = self.router.probabilities(text, self.point.labels, self.point.instruction)
-        probabilities = self._checked(raw)
+        return self._constrained(self._checked(raw), flags), flags
+
+    def _constrained(self, checked: Mapping[str, float], flags: Sequence[str]) -> dict[str, float]:
+        """Applique toutes les contraintes actives **ensemble** (indépendamment de leur ordre).
+
+        1. union des labels interdits par les contraintes actives → probabilité 0 ;
+        2. la masse **d'origine** de chaque label interdit est transférée une seule fois,
+           sur le ``redirect`` de la première contrainte active qui l'interdit, et
+           seulement si ce ``redirect`` n'est pas lui-même interdit ; sinon elle est
+           retirée (ce qui pousse vers le repli). La somme ne peut donc pas augmenter.
+        """
+        forbidden = self.forbidden(flags)
+        probabilities = dict(checked)
+        if not forbidden:
+            return probabilities
+        for label in forbidden:
+            probabilities[label] = 0.0
+        moved: set[str] = set()
         for constraint in self.point.constraints:
             if constraint.when not in flags:
                 continue
             for label in constraint.forbid:
-                mass = probabilities[label]
-                probabilities[label] = 0.0
-                if constraint.redirect and constraint.redirect not in constraint.forbid:
-                    probabilities[constraint.redirect] += mass
-        return probabilities, flags
+                if label in moved:
+                    continue
+                moved.add(label)
+                target = constraint.redirect
+                if target is not None and target not in forbidden:
+                    probabilities[target] += checked[label]
+        return probabilities
 
     # -- décision ----------------------------------------------------------------
 
@@ -163,6 +200,21 @@ class DecisionGate:
 
         assert isinstance(text, str)  # garanti par problem()
         probabilities, flags = self.score(text)
+        forbidden = self.forbidden(flags)
+        return _enforce_forbidden(
+            self._select(probabilities, flags, forbidden, content_hash), forbidden, point.fallback
+        )
+
+    def _select(
+        self,
+        probabilities: dict[str, float],
+        flags: tuple[str, ...],
+        forbidden: frozenset[str],
+        content_hash: str,
+    ) -> Decision:
+        """Choix de la route parmi les labels **non interdits**."""
+        point = self.point
+        allowed = tuple(name for name in point.label_names if name not in forbidden)
 
         if point.conformal is not None:
             predicted = point.conformal.prediction_set(probabilities)
@@ -193,8 +245,20 @@ class DecisionGate:
                 content_hash,
             )
 
+        if not allowed:
+            return Decision(
+                point.name,
+                point.fallback,
+                None,
+                max(probabilities.values()),
+                ALL_FORBIDDEN,
+                probabilities,
+                flags,
+                None,
+                content_hash,
+            )
         # max() garde le premier en cas d'égalité : l'ordre de déclaration départage.
-        best = max(point.label_names, key=lambda n: probabilities[n])
+        best = max(allowed, key=lambda n: probabilities[n])
         label = point.label(best)
         tau = label.tau if label.tau is not None else point.tau
         if probabilities[best] < tau:
@@ -220,3 +284,15 @@ class DecisionGate:
             None,
             content_hash,
         )
+
+
+def _enforce_forbidden(decision: Decision, forbidden: frozenset[str], fallback: str) -> Decision:
+    """Garde-fou final : une décision ne peut jamais désigner un label interdit."""
+    if decision.label is None or decision.label not in forbidden:
+        return decision
+    return replace(
+        decision,
+        transition=fallback,
+        label=None,
+        reason=f"{decision.reason}+{FORBIDDEN_LABEL}",
+    )

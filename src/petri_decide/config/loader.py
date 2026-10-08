@@ -248,6 +248,29 @@ def _parse_transitions(net: Mapping[str, Any], places: set[str]) -> list[_RawTra
     return raws
 
 
+def _check_redirects(constraints: list[Constraint], where: str) -> None:
+    """Refuse un ``redirect`` vers un label qu'une contrainte du point peut interdire.
+
+    Règle : le ``redirect`` d'une contrainte ne peut viser **aucun** label interdit par
+    une contrainte du même point, elle-même comprise, **quel que soit son drapeau**.
+    Les détecteurs sont des fonctions arbitraires du texte : rien ne garantit que deux
+    drapeaux différents (``pii`` et ``secret`` par exemple) ne se lèvent pas sur le même
+    texte, donc deux contraintes quelconques peuvent être actives en même temps. La porte
+    reste sûre si cette règle est contournée (configuration construite en Python) : la
+    masse destinée à un label interdit est alors retirée.
+    """
+    for i, constraint in enumerate(constraints):
+        if constraint.redirect is None:
+            continue
+        for j, other in enumerate(constraints):
+            if constraint.redirect in other.forbid:
+                raise ConfigError(
+                    f"{where}[{i}].redirect : {constraint.redirect!r} est interdit par "
+                    f"{where}[{j}] (when: {other.when!r}) ; deux contraintes pouvant être "
+                    "actives en même temps, un redirect ne peut pas viser un label interdit"
+                )
+
+
 def _parse_points(
     routing: Any, places: set[str], names: set[str], base_dir: Path
 ) -> list[DecisionPoint]:
@@ -316,6 +339,7 @@ def _parse_points(
             if redirect is not None and redirect not in label_names:
                 raise ConfigError(f"{at}.redirect : label inconnu {redirect!r}")
             constraints.append(Constraint(when, forbid, redirect))
+        _check_redirects(constraints, f"{where}.constraints")
 
         examples: list[Example] = []
         for i, raw in enumerate(_sequence(entry.get("examples", []), f"{where}.examples")):

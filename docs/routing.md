@@ -11,11 +11,43 @@ ensuite, à **tout** routeur :
 3. **contrat** du routeur : chaque label présent, probabilités finies dans [0, 1],
    somme ≤ 1, sinon `ContractViolation` ;
 4. **contraintes** : la probabilité des labels interdits est retirée (ou transférée sur
-   `redirect`) **avant** le choix. Un label interdit ne peut donc jamais sortir ;
-5. **sélection** : prédiction conforme si `conformal` est configuré, sinon `tau`
-   (celui du label s'il en a un). En dessous → `fallback`.
+   `redirect`) **avant** le choix, voir [Contraintes](#contraintes) ;
+5. **sélection** parmi les labels non interdits : prédiction conforme si `conformal` est
+   configuré, sinon `tau` (celui du label s'il en a un). En dessous → `fallback` ;
+6. **garde-fou final** : une décision qui désignerait malgré tout un label interdit part
+   au `fallback` (raison `…+forbidden_label`). Un label interdit ne peut donc jamais sortir.
 
 `petri-decide try workflow.yaml "texte"` montre la décision et les probabilités.
+
+## Contraintes
+
+```yaml
+detectors: [pii, secret]   # « secret » : détecteur maison, Orchestrator(detectors={"secret": f})
+constraints:
+  - {when: pii, forbid: [complexe], redirect: humain}   # pas de LLM sur des données personnelles
+  - {when: secret, forbid: [simple, complexe]}           # masse retirée : repli probable
+```
+
+Une contrainte est **active** quand son drapeau (`when`) est levé. Toutes les contraintes
+actives sont appliquées **ensemble**, leur ordre est sans effet :
+
+1. l'**union** des labels interdits par les contraintes actives est calculée et leur
+   probabilité est mise à zéro ;
+2. la masse d'origine de chaque label interdit est transférée **une seule fois**, sur le
+   `redirect` de la première contrainte active qui l'interdit, et **seulement si ce
+   `redirect` n'est pas lui-même interdit** ; sinon (ou sans `redirect`) elle est retirée,
+   ce qui pousse vers le repli ;
+3. la sélection ne considère que les labels non interdits ; si tous le sont → `fallback`
+   (raison `all_forbidden`).
+
+**Validation au chargement.** Un `redirect` ne peut viser aucun label interdit par une
+contrainte du même point, elle-même comprise, **quel que soit son drapeau** : les
+détecteurs sont des fonctions arbitraires du texte et deux drapeaux différents peuvent se
+lever sur le même texte (une adresse e-mail et un secret, par exemple). Une telle
+configuration lève `ConfigError`. Si vous avez besoin d'interdire le label cible dans un
+autre cas, retirez le `redirect` (la masse est alors retirée et la demande part
+probablement au repli). Un point construit directement en Python n'est pas validé ainsi,
+mais la porte reste sûre (étapes 1 à 3 et garde-fou final).
 
 ## Seuils par label
 

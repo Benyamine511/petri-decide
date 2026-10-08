@@ -1,5 +1,32 @@
 # Journal des modifications
 
+## 0.3.1 (non publiée)
+
+Corrections de sécurité du routage. Aucun changement du format de configuration ni du
+format de calibration, mais certaines configurations auparavant acceptées sont refusées.
+
+### Corrections
+
+- **Contraintes appliquées ensemble (C1).** Les contraintes actives étaient appliquées
+  l'une après l'autre : une contrainte pouvait rediriger de la masse vers un label
+  qu'une contrainte précédente venait d'interdire (par exemple `complexe → humain` puis
+  `simple → complexe` sur `pii` : un texte contenant une adresse e-mail partait au LLM),
+  et avec `tau: 0` et des probabilités toutes nulles le premier label sortait même
+  interdit. Désormais l'union des labels interdits est mise à zéro, la masse n'est
+  transférée que vers un `redirect` non interdit (sinon elle est retirée), la sélection
+  ne considère que les labels autorisés (tous interdits → repli, raison `all_forbidden`)
+  et un garde-fou final envoie au repli toute décision qui désignerait un label interdit
+  (raison `…+forbidden_label`).
+
+### Changements visibles
+
+- `load_config` refuse un `redirect` qui vise un label interdit par une contrainte du
+  même point (elle-même comprise), quel que soit le drapeau de cette contrainte. Avant,
+  un `redirect` présent dans son propre `forbid` était accepté et ignoré ; il est
+  maintenant refusé. Voir `docs/routing.md`, section « Contraintes ».
+- Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe).
+- Nouvelle méthode `DecisionGate.forbidden(flags)` : labels interdits pour ces drapeaux.
+
 ## 0.3.0
 
 Reconstruction complète du framework à partir de la conception 0.2, organisée par
