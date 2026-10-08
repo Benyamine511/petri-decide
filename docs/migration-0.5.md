@@ -1,4 +1,4 @@
-# Migrating to 0.5
+# Migrating to 0.5 (from 0.4.2 to 0.5.0, released 2026-10-08)
 
 0.5.0 adds options (all off by default) and a few safety or reliability fixes. The public
 Python API is kept: no name was removed, only arguments, keys and aliases were added.

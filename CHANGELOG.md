@@ -4,7 +4,7 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
-## 0.5.0 — unreleased
+## 0.5.0 — 2026-10-08
 
 What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
 

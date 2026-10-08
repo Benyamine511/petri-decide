@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "petri-decide"
-version = "0.4.2"
+version = "0.5.0"
 description = "Verifiable agent orchestration: Petri-net control flow proven before execution, routing by a local non-generative classifier."
 readme = "README.md"
 requires-python = ">=3.11"
