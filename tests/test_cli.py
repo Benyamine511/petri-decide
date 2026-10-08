@@ -1,4 +1,4 @@
-"""Ligne de commande : chaque commande et ses codes de sortie."""
+"""Command line: each command and its exit codes."""
 
 import csv
 import io

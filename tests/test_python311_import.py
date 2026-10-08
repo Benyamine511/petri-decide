@@ -1,9 +1,9 @@
-"""0.4.1 ne s'importait pas sous Python 3.11 (``requires-python >= 3.11``).
+"""0.4.1 did not import on Python 3.11 (``requires-python >= 3.11``).
 
-``WorkflowConfig.detectors`` avait pour défaut ``MappingProxyType({})`` : sous 3.11,
-``dataclasses`` refuse un défaut dont la classe n'est pas hachable (« mutable default
-<class 'mappingproxy'> ... use default_factory ») ; 3.12 accepte la classe, mais l'objet
-lui-même n'est pas hachable. Ce test échoue aussi sous 3.12 sur le code fautif.
+``WorkflowConfig.detectors`` defaulted to ``MappingProxyType({})``: on 3.11,
+``dataclasses`` refuses a default whose class is not hashable ("mutable default
+<class 'mappingproxy'> ... use default_factory"); 3.12 accepts the class, but the object
+itself is not hashable. This test also fails on 3.12 with the faulty code.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ def test_dataclass_defaults_are_hashable_as_python_3_11_requires():
         for item in dataclasses.fields(cls):
             if item.default is not dataclasses.MISSING:
                 checked += 1
-                hash(item.default)  # TypeError : défaut refusé par Python 3.11
+                hash(item.default)  # TypeError: default refused by Python 3.11
     assert checked > 0
 
 
@@ -42,4 +42,4 @@ def test_workflow_config_detectors_default_is_an_empty_read_only_mapping():
     except TypeError:
         pass
     else:  # pragma: no cover
-        raise AssertionError("detectors doit rester en lecture seule")
+        raise AssertionError("detectors must stay read-only")

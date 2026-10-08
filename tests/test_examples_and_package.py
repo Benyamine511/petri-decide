@@ -1,4 +1,4 @@
-"""Exemples exécutables, API publique et métadonnées du paquet."""
+"""Runnable examples, public API and package metadata."""
 
 import subprocess
 import sys

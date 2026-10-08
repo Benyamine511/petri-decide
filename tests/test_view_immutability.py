@@ -1,8 +1,8 @@
-"""Phase 3, point 1 : la vue d'un exécutant est profondément en lecture seule.
+"""Phase 3, item 1: the view of an executor is deeply read-only.
 
-En 0.3.0, seule la racine de ``task.data`` était protégée (``MappingProxyType``) :
-un exécutant pouvait modifier un dictionnaire ou une liste imbriqués et changer l'état
-du run, y compris celui vu par un exécutant parallèle (scénario r07 G).
+In 0.3.0, only the root of ``task.data`` was protected (``MappingProxyType``): an
+executor could modify a nested dictionary or list and change the state of the run,
+including the one seen by a parallel executor (scenario r07 G).
 """
 
 from __future__ import annotations
@@ -68,7 +68,7 @@ def test_objects_are_private_copies():
 
 
 def test_parallel_executor_cannot_change_what_the_other_sees():
-    """Scénario r07 G : ea modifie, eb lit (exécution parallèle)."""
+    """Scenario r07 G: ea modifies, eb reads (parallel execution)."""
     seen = {}
 
     def ea(task):

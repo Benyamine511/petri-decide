@@ -1,4 +1,4 @@
-"""Revue humaine : politiques, un relecteur par niveau, valeurs par défaut sûres."""
+"""Human review: policies, one reviewer per level, safe defaults."""
 
 import pytest
 
@@ -92,4 +92,4 @@ def test_legacy_human_key_and_default_reviewer():
     assert Orchestrator(cfg).run("une plainte").final_state == "rejected"
     assert (
         Orchestrator(base_config()).run("une plainte").final_state == "done"
-    )  # approve_all par défaut
+    )  # approve_all by default

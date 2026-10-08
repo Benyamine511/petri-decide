@@ -1,9 +1,9 @@
-"""C2 : prédiction conforme sûre par défaut.
+"""C2: conformal prediction safe by default.
 
-En 0.3.0, en Mondrian, un label sous-échantillonné recevait un seuil nul : toujours
-dans l'ensemble prédit ; si l'ensemble se réduisait à lui, il était routé automatiquement
-(``conformal_singleton``), même interdit par une contrainte (texte avec IBAN envoyé au
-LLM), alors que la documentation promettait « toujours inclus → repli ».
+In 0.3.0, in Mondrian mode, an under-sampled label got a zero threshold: always in the
+predicted set; if the set was reduced to it, it was routed automatically
+(``conformal_singleton``), even when forbidden by a constraint (text with an IBAN sent
+to the LLM), while the documentation promised "always included → fallback".
 """
 
 from __future__ import annotations
@@ -42,11 +42,11 @@ from test_constraints_safety import (
     make_gate,
 )
 
-# Valeur littérale (et non importée) : le module se charge aussi sur la version 0.3.0,
-# ce qui permet de constater que ces tests y échouent un par un.
+# Literal value (not imported): the module also loads on version 0.3.0,
+# which makes it possible to see these tests fail there one by one.
 CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
 TRI = ("simple", "complexe", "humain")
-# Calibration du rapport (r02) : 'complexe' n'a que 2 exemples (< 9 pour alpha = 0,1).
+# Calibration from the report (r02): 'complexe' only has 2 examples (< 9 for alpha = 0.1).
 R02_SAMPLES = (
     [({"simple": 0.95, "complexe": 0.03, "humain": 0.02}, "simple")] * 20
     + [({"simple": 0.02, "complexe": 0.03, "humain": 0.95}, "humain")] * 20
@@ -74,7 +74,7 @@ def mondrian(qhat, counts, labels=NAMES, alpha=0.1):
     )
 
 
-# -- cas du rapport d'analyse (r02) ------------------------------------------------
+# -- cases from the analysis report (r02) ----------------------------------------------
 
 
 def test_undercalibrated_label_is_flagged():
@@ -85,24 +85,24 @@ def test_undercalibrated_label_is_flagged():
 
 
 def test_iban_with_undercalibrated_forbidden_label_goes_to_fallback():
-    """r02 : IBAN, contrainte pii (complexe interdit → humain), complexe sous-calibré."""
+    """r02: IBAN, pii constraint (complexe forbidden → humain), complexe under-calibrated."""
     gate = tri_gate(HESITANT, r02_calibration(), [Constraint("pii", ("complexe",), "humain")])
     d = gate.decide(IBAN)
     assert d.flags == ("pii",)
     assert (d.transition, d.label) == ("route_human", None)
     assert d.reason == CONFORMAL_UNDERCALIBRATED
-    assert d.prediction_set == ()  # 'complexe', interdit, est retiré de l'ensemble
+    assert d.prediction_set == ()  # 'complexe', forbidden, is removed from the set
 
 
 def test_undercalibrated_singleton_without_constraint_goes_to_fallback():
-    """Sans drapeau, l'ensemble réduit au label sous-calibré ne doit pas être routé."""
+    """Without a flag, the set reduced to the under-calibrated label must not be routed."""
     d = tri_gate(HESITANT, r02_calibration()).decide("que faire de mon compte ?")
     assert (d.transition, d.label, d.reason) == ("route_human", None, CONFORMAL_UNDERCALIBRATED)
     assert d.prediction_set == ("complexe",)
 
 
 def test_end_to_end_iban_never_reaches_the_llm(tmp_path):
-    """Scénario r02 de bout en bout (configuration chargée normalement)."""
+    """Scenario r02 end to end (configuration loaded normally)."""
     path = tmp_path / "cal.json"
     r02_calibration().save(path)
     raw = load_yaml(TEMPLATE)
@@ -126,8 +126,9 @@ def test_set_with_an_undercalibrated_label_is_never_routed():
 
 
 def test_forbidden_undercalibrated_label_still_sends_to_fallback():
-    """Le label sous-calibré est retiré de l'ensemble s'il est interdit, mais sa présence
-    (seuil nul, toujours inclus) envoie quand même au repli : vérifié avant le retrait."""
+    """The under-calibrated label is removed from the set if it is forbidden, but its
+    presence (zero threshold, always included) still sends to the fallback: checked before
+    the removal."""
     calibration = mondrian({"a": 0.5, "b": 1.0, "h": 0.5}, {"a": 50, "b": 2, "h": 50})
     constraints = (Constraint("pii", ("b",)),)
     probabilities = {"a": 0.7, "b": 0.2, "h": 0.1}
@@ -143,14 +144,14 @@ def test_forbidden_undercalibrated_label_still_sends_to_fallback():
 
 
 class _LeakyCalibration(ConformalCalibration):
-    """Calibration défectueuse : l'ensemble prédit contient tous les labels, même à p = 0."""
+    """Faulty calibration: the predicted set contains every label, even at p = 0."""
 
     def prediction_set(self, probabilities):
         return self.labels
 
 
 def test_forbidden_labels_are_removed_from_the_prediction_set():
-    """Défense en profondeur : un label interdit qui entrerait dans l'ensemble en sort."""
+    """Defense in depth: a forbidden label that would enter the set is taken out."""
     leaky = _LeakyCalibration(
         alpha=0.1,
         mode="mondrian",
@@ -171,8 +172,8 @@ def test_forbidden_labels_are_removed_from_the_prediction_set():
     everything = make_gate(
         {"a": 0.6, "b": 0.3, "h": 0.1}, (Constraint("pii", NAMES),), conformal=leaky
     )
-    # 0.4.1 : tous les labels interdits → raison all_forbidden (0.4.0 : conformal_empty) ;
-    # le repli et l'ensemble prédit vide sont inchangés.
+    # 0.4.1: every label forbidden → reason all_forbidden (0.4.0: conformal_empty);
+    # the fallback and the empty predicted set are unchanged.
     assert (
         everything.decide("PII").transition,
         everything.decide("PII").reason,
@@ -181,14 +182,14 @@ def test_forbidden_labels_are_removed_from_the_prediction_set():
 
 
 def test_global_mode_with_too_few_examples_never_routes():
-    """Mode global, un seul label et trop peu d'exemples : avant, routage automatique."""
+    """Global mode, a single label and too few examples: before, automatic routing."""
     calibration = fit_conformal([({"a": 0.9}, "a")] * 3, ("a",), alpha=0.1, mode="global")
     assert calibration.undercalibrated == frozenset({"a"})
     d = make_gate({"a": 0.9}, (), labels=(LabelSpec("a", "ta"),), conformal=calibration).decide("x")
     assert (d.transition, d.reason) == ("fb", CONFORMAL_UNDERCALIBRATED)
 
 
-# -- critère « sous-calibré » et compatibilité du format ------------------------------
+# -- "under-calibrated" criterion and format compatibility ---------------------------
 
 
 def test_reason_constant():
@@ -205,23 +206,23 @@ def test_minimum_calibration_size():
 
 
 def test_undercalibrated_uses_counts_when_present_and_threshold_otherwise():
-    # Fichier modifié à la main : seuil non nul mais trop peu d'exemples.
+    # File edited by hand: non-zero threshold but too few examples.
     edited = mondrian({"a": 0.5, "b": 0.5, "h": 0.5}, {"a": 50, "b": 3, "h": 50})
     assert edited.undercalibrated == frozenset({"b"})
-    # Compteur absent pour un label alors que d'autres sont présents : 0 exemple.
+    # Counter missing for one label while others are present: 0 example.
     partial = mondrian({"a": 0.5, "b": 0.5, "h": 0.5}, {"a": 50, "b": 50})
     assert partial.undercalibrated == frozenset({"h"})
-    # Sans aucun compteur (fichier ancien ou écrit à la main) : seul le seuil nul compte.
+    # Without any counter (old or hand-written file): only the zero threshold counts.
     no_counts = mondrian({"a": 0.5, "b": 1.0, "h": 0.5}, {})
     assert no_counts.undercalibrated == frozenset({"b"})
-    # Mode global : décision pour tous les labels à la fois.
+    # Global mode: decision for all labels at once.
     ok = ConformalCalibration(0.1, "global", NAMES, {"*": 0.5}, {"a": 5, "b": 5, "h": 5})
     few = ConformalCalibration(0.1, "global", NAMES, {"*": 0.5}, {"a": 2, "b": 2, "h": 2})
     assert ok.undercalibrated == frozenset() and few.undercalibrated == frozenset(NAMES)
 
 
 def test_calibration_format_is_unchanged(tmp_path):
-    """Un fichier 0.3.0 (même clés, même format) se relit et se réécrit à l'identique."""
+    """A 0.3.0 file (same keys, same format) is read and rewritten identically."""
     data = {
         "format": "petri-decide/conformal@1",
         "alpha": 0.1,
@@ -250,35 +251,35 @@ def test_evaluation_does_not_count_undercalibrated_singletons_as_automatic():
     assert report.singleton_rate == 0.0 and report.coverage == 1.0
 
 
-# -- propriété : grille exhaustive ---------------------------------------------------
+# -- property: exhaustive grid -------------------------------------------------------
 
 _CALIBRATIONS = {
-    "calibrée": mondrian({"a": 0.5, "b": 0.5, "h": 0.5}, {"a": 50, "b": 50, "h": 50}),
-    "a sous-calibré": mondrian({"a": 1.0, "b": 0.5, "h": 0.5}, {"a": 2, "b": 50, "h": 50}),
-    "h sous-calibré": mondrian({"a": 0.4, "b": 0.6, "h": 1.0}, {"a": 50, "b": 50, "h": 0}),
-    "tout inclus": mondrian({"a": 1.0, "b": 1.0, "h": 1.0}, {"a": 1, "b": 1, "h": 1}),
+    "calibrated": mondrian({"a": 0.5, "b": 0.5, "h": 0.5}, {"a": 50, "b": 50, "h": 50}),
+    "a under-calibrated": mondrian({"a": 1.0, "b": 0.5, "h": 0.5}, {"a": 2, "b": 50, "h": 50}),
+    "h under-calibrated": mondrian({"a": 0.4, "b": 0.6, "h": 1.0}, {"a": 50, "b": 50, "h": 0}),
+    "all included": mondrian({"a": 1.0, "b": 1.0, "h": 1.0}, {"a": 1, "b": 1, "h": 1}),
     "global": ConformalCalibration(0.1, "global", NAMES, {"*": 0.6}, {"a": 9, "b": 9, "h": 9}),
 }
-# Oracle indépendant du code testé : labels sans garantie (trop peu d'exemples, seuil nul).
+# Oracle independent of the code under test: labels without guarantee (too few examples, zero threshold).
 _UNDERCALIBRATED = {
-    "calibrée": set(),
-    "a sous-calibré": {"a"},
-    "h sous-calibré": {"h"},
-    "tout inclus": set(NAMES),
+    "calibrated": set(),
+    "a under-calibrated": {"a"},
+    "h under-calibrated": {"h"},
+    "all included": set(NAMES),
     "global": set(),
 }
 
 
 @pytest.mark.parametrize("name", list(_CALIBRATIONS))
 def test_property_forbidden_label_is_never_the_route_with_conformal(name):
-    """Pour toute combinaison, aucun label interdit n'est choisi en mode conforme."""
+    """For every combination, no forbidden label is chosen in conformal mode."""
     _check_never_forbidden(0.6, conformal=_CALIBRATIONS[name])
 
 
 @pytest.mark.parametrize("name", list(_CALIBRATIONS))
 def test_property_undercalibrated_label_is_never_routed(name):
-    """Une route automatique n'a jamais lieu sur un ensemble avec un label sous-calibré,
-    et seulement sur un singleton d'un label autorisé."""
+    """An automatic route never happens on a set with an under-calibrated label, and
+    only on a singleton of an allowed label."""
     calibration = _CALIBRATIONS[name]
     undercalibrated = _UNDERCALIBRATED[name]
     for constraints in _CONSTRAINT_SETS:

@@ -1,9 +1,8 @@
-"""I5 (b) : ``net.max_calls`` est appliqué à l'exécution, pas seulement prouvé.
+"""I5 (b): ``net.max_calls`` is enforced at run time, not only proven.
 
-En 0.3.0, la borne n'était vérifiée que par ``verify`` : un réseau non vérifié
-(``require_verified=False``), repris avec ``force=True`` après un changement de
-configuration, ou un exécutant qui compte après coup, pouvait la dépasser sans que
-rien ne l'arrête.
+In 0.3.0, the bound was only checked by ``verify``: an unverified net
+(``require_verified=False``), resumed with ``force=True`` after a configuration change,
+or an executor that counts afterwards, could exceed it without anything stopping it.
 """
 
 from __future__ import annotations
@@ -23,7 +22,7 @@ def _template(max_calls):
 
 
 def test_unverified_net_cannot_exceed_its_call_budget():
-    """Le modèle échoue deux fois ; la relance dépasserait net.max_calls = 1."""
+    """The model fails twice; the retry would exceed net.max_calls = 1."""
     calls = []
 
     def llm(task):
@@ -32,7 +31,7 @@ def test_unverified_net_cannot_exceed_its_call_budget():
         raise ExecutionError("sortie invalide")
 
     orch = Orchestrator(_template(1), executors={"llm": llm}, require_verified=False)
-    assert not orch.verify(smoke=False).ok  # la preuve signale déjà le dépassement
+    assert not orch.verify(smoke=False).ok  # the proof already reports the overrun
     result = orch.run(COMPLEX)
     assert len(calls) == 1 and result.calls == 1
     assert any("run call budget exhausted" in e for e in result.errors)
@@ -53,7 +52,7 @@ def test_budget_is_shared_by_a_parallel_batch():
         return run
 
     transitions = config["net"]["transitions"]
-    for branch in ("a", "b"):  # un échec mène quand même au fan-in
+    for branch in ("a", "b"):  # a failure still leads to the fan-in
         transitions[f"{branch}_failed"] = {
             "pre": {f"{branch}_in": 1},
             "post": {f"{branch}_done": 1},
@@ -63,13 +62,13 @@ def test_budget_is_shared_by_a_parallel_batch():
         config, executors={"ea": worker("A"), "eb": worker("B")}, require_verified=False
     ).run("x")
     assert result.calls == 1
-    assert seen == {"A": 1}  # run_b n'a plus de budget : non appelé
+    assert seen == {"A": 1}  # run_b has no budget left: not called
     assert any("run_b" in e and "exhausted" in e for e in result.errors)
 
 
 def test_executor_counting_after_the_fact_stops_the_run():
     def chatty(task):
-        task.record(5)  # 5 appels faits sans demander (limite de la transition : 1)
+        task.record(5)  # 5 calls made without asking (transition limit: 1)
 
     orch = Orchestrator(_template(3), executors={"llm": chatty}, require_verified=False)
     with pytest.raises(RunError, match=r"net.max_calls \(3\) exceeded"):

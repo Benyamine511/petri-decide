@@ -1,8 +1,8 @@
-"""Phase 3, point 15 : relecteur ``default`` qui approuve tout, abandon silencieux.
+"""Phase 3, item 15: ``default`` reviewer that approves everything, silent abandonment.
 
-En 0.3.0 : sans configuration, le relecteur ``default`` approuvait tout sans le
-moindre avertissement ; et un run dont l'exécutant échouait puis abandonnait
-(``give_up``) finissait « deployed » sans sortie, sans rien qui le signale.
+In 0.3.0: without configuration, the ``default`` reviewer approved everything without the
+slightest warning; and a run whose executor failed then gave up (``give_up``) ended
+"deployed" without output, with nothing reporting it.
 """
 
 from __future__ import annotations
@@ -55,7 +55,7 @@ def test_give_up_after_failure_is_not_a_silent_success():
     assert len(result.warnings) == 1 and "run_llm failed" in result.warnings[0]
     assert result.to_dict()["warnings"] == list(result.warnings)
     assert sink.events[-1].extra == {"last_execution_failed": "run_llm"}
-    assert orch.resume("r1").warnings == result.warnings  # run terminé relu
+    assert orch.resume("r1").warnings == result.warnings  # finished run read again
 
 
 def test_success_after_a_failure_has_no_warning():

@@ -1,10 +1,10 @@
-"""Phase 4 : même sémantique de ``timeout`` et mêmes noms de réglages dans les deux exécutants.
+"""Phase 4: same ``timeout`` semantics and same setting names in both executors.
 
-Avant 0.4 : ``PydanticAIExecutor`` n'avait aucune échéance par défaut (jusqu'à 600 s par
-requête, défaut du SDK OpenAI) et son ``timeout`` (0.3.1) s'appliquait à chaque requête,
-alors que celui d'``OpenAICompatible`` est une échéance totale de 60 s. Les noms
-différaient (``system``/``instructions``, ``output_model``/``output_type``,
-``extra_body``/``settings``) ; les anciens noms restent des alias.
+Before 0.4: ``PydanticAIExecutor`` had no default deadline (up to 600 s per request, the
+OpenAI SDK default) and its ``timeout`` (0.3.1) applied to each request, while the one of
+``OpenAICompatible`` is a total deadline of 60 s. The names differed
+(``system``/``instructions``, ``output_model``/``output_type``,
+``extra_body``/``settings``); the old names remain aliases.
 """
 
 from __future__ import annotations

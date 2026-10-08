@@ -1,8 +1,8 @@
-"""Phase 3, point 11 : entrée ``.jsonl`` de ``petri-decide run``.
+"""Phase 3, item 11: ``.jsonl`` input of ``petri-decide run``.
 
-En 0.3.0 : un ``.jsonl`` inexistant était traité comme un texte (code 0, un run sur
-la chaîne « demandes.jsonl ») ; l'``id`` des lignes n'était pas utilisé comme ``run_id``
-(``resume`` impossible à relier à une ligne).
+In 0.3.0: a missing ``.jsonl`` was handled as a text (exit code 0, one run on the string
+"demandes.jsonl"); the ``id`` of the lines was not used as ``run_id`` (``resume``
+impossible to relate to a line).
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def test_line_ids_become_run_ids(tmp_path):
     assert [r["run_id"] for r in rows[:2]] == ["dossier-1", "42"]
     assert rows[2]["id"] == 3 and rows[2]["run_id"] not in ("3", "dossier-1")
     assert (checkpoints / "dossier-1.json").exists() and (checkpoints / "42.json").exists()
-    # le même fichier relancé : les runs existent déjà, rien n'est rejoué en double
+    # the same file started again: the runs already exist, nothing is replayed twice
     code, out, _ = call("run", TEMPLATE, source, "--checkpoints", checkpoints)
     assert code == 1 and "already" in out
 

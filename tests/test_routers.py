@@ -1,8 +1,8 @@
-"""Routeurs fournis et fabrique de routeurs.
+"""Bundled routers and router factory.
 
-Les adaptateurs GLiNER2 sont testés contre la surface réelle de l'API
-``gliner2.classification`` (signatures relevées dans le code source de gliner2 2.0),
-avec des doubles : les poids ne peuvent pas être téléchargés dans la CI.
+The GLiNER2 adapters are tested against the real surface of the
+``gliner2.classification`` API (signatures taken from the source code of gliner2 2.0),
+with doubles: the weights cannot be downloaded in the CI.
 """
 
 import sys
@@ -85,7 +85,7 @@ def test_gliner_adapter_uses_the_real_api_shape(monkeypatch):
     _fake_gliner(monkeypatch, seen)
     router = GlinerRouter(threads=4, examples=[("Traduis", "simple")])
     p = router.probabilities("Compare A et B", LABELS, "Quel traitement ?")
-    router.probabilities("Encore", LABELS, "Quel traitement ?")  # schéma mis en cache
+    router.probabilities("Encore", LABELS, "Quel traitement ?")  # schema cached
     assert p["complexe"] == 0.8
     assert seen["model"] == "fastino/GLiNER2.5-multi-Decide" and seen["device"] == "cpu"
     assert seen["name"] == "route" and seen["task"] == "route"
@@ -114,7 +114,7 @@ def test_gliner_onnx_adapter(tmp_path, monkeypatch):
     )
     monkeypatch.delitem(sys.modules, "gliner_onnx", raising=False)
     monkeypatch.syspath_prepend(str(tmp_path))
-    # 0.4 : les fichiers de l'export sont vérifiés à la construction.
+    # 0.4: the files of the export are checked at construction.
     (tmp_path / "model_int8.onnx").write_bytes(b"")
     (tmp_path / "tokenizer.json").write_text("{}")
     router = GlinerOnnxRouter(tmp_path, model_file="model_int8.onnx")
@@ -144,11 +144,11 @@ def test_build_router(monkeypatch, tmp_path):
     gliner = build_router(_point({"type": "gliner", "threads": 2}), Path())
     assert isinstance(gliner, GlinerRouter)
     assert seen["threads"] == 2
-    # 0.4.1 : few-shot explicite (few_shot: true), identique pour gliner et gliner-onnx ;
-    # par défaut les examples ne sont que des contrôles.
+    # 0.4.1: explicit few-shot (few_shot: true), identical for gliner and gliner-onnx;
+    # by default the examples are only checks.
     assert gliner._examples == ()
     few_shot = build_router(_point({"type": "gliner", "few_shot": True}), Path())
-    assert few_shot._examples == (("Résume", "simple"),)  # les exemples « fallback » sont exclus
+    assert few_shot._examples == (("Résume", "simple"),)  # "fallback" examples are excluded
 
 
 @pytest.mark.parametrize(
@@ -173,7 +173,7 @@ def test_build_gliner_onnx_router_resolves_relative_export_dir(tmp_path, monkeyp
     )
     monkeypatch.delitem(sys.modules, "gliner_onnx", raising=False)
     monkeypatch.syspath_prepend(str(export))
-    (export / "model.onnx").write_bytes(b"")  # 0.4 : fichiers vérifiés à la construction
+    (export / "model.onnx").write_bytes(b"")  # 0.4: files checked at construction
     (export / "tokenizer.json").write_text("{}")
     router = build_router(_point({"type": "gliner-onnx", "export_dir": "export"}), tmp_path)
     assert isinstance(router, GlinerOnnxRouter)

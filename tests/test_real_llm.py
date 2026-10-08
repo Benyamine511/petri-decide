@@ -1,8 +1,8 @@
-"""Test réel de l'exemple examples/llm (Scaleway par défaut) : ignoré sans PETRI_REAL_LLM=1.
+"""Real test of the examples/llm example (Scaleway by default): skipped without PETRI_REAL_LLM=1.
 
     PETRI_REAL_LLM=1 SCW_SECRET_KEY=... pytest tests/test_real_llm.py
 
-Une seule requête : la comparaison, routée vers l'exécutant ``llm``.
+A single request: the comparison, routed to the ``llm`` executor.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ pytestmark = [
     pytest.mark.real,
     pytest.mark.skipif(
         os.environ.get("PETRI_REAL_LLM") != "1" or not os.environ.get("SCW_SECRET_KEY"),
-        reason="test réel : PETRI_REAL_LLM=1 et SCW_SECRET_KEY requis",
+        reason="real test: PETRI_REAL_LLM=1 and SCW_SECRET_KEY required",
     ),
 ]
 

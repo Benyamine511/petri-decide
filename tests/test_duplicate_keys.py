@@ -1,7 +1,7 @@
-"""Phase 3, point 5 : une clé en double dans la configuration est refusée.
+"""Phase 3, item 5: a duplicate key in the configuration is refused.
 
-En 0.3.0, ``yaml.safe_load`` gardait silencieusement la dernière occurrence : deux
-transitions ``finish`` donnaient une seule transition, celle de la fin du fichier.
+In 0.3.0, ``yaml.safe_load`` silently kept the last occurrence: two ``finish``
+transitions gave a single transition, the one at the end of the file.
 """
 
 from __future__ import annotations

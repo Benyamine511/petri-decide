@@ -1,8 +1,8 @@
-"""Phase 4 : erreurs HTTP courantes traduites et expliquées dans les deux exécutants.
+"""Phase 4: common HTTP errors translated and explained in both executors.
 
-Avant 0.4 : ``OpenAICompatible`` disait seulement « HTTP 401 depuis URL » et
-``PydanticAIExecutor`` « ModelHTTPError: status_code: 401, model_name: m, body: {…} »
-(corps de la réponse compris), sans indiquer quoi vérifier.
+Before 0.4: ``OpenAICompatible`` only said "HTTP 401 depuis URL" and
+``PydanticAIExecutor`` "ModelHTTPError: status_code: 401, model_name: m, body: {…}"
+(response body included), without saying what to check.
 """
 
 from __future__ import annotations
@@ -75,13 +75,13 @@ def test_pydantic_ai_explains(monkeypatch, status, expected):
 
 
 def test_401_with_a_direct_key_does_not_talk_about_a_variable():
-    """Clé passée en ``api_key`` (sans variable) : le message ne parle pas de « variable »."""
+    """Key passed as ``api_key`` (no variable): the message does not mention a "variable"."""
     message = explain_http_error(401, url="https://x/v1", model="m", key_env="api_key")
     assert "check the key passed in api_key" in message and "variable api_key" not in message
 
 
 def test_403_mentions_an_invalid_key():
-    """Revalidation réelle (phase 4) : Scaleway répond 403, pas 401, à une clé invalide."""
+    """Real revalidation (phase 4): Scaleway answers 403, not 401, to an invalid key."""
     message = explain_http_error(403, url="https://x/v1", model="m", key_env="SCW_SECRET_KEY")
     assert "check the variable SCW_SECRET_KEY: invalid key" in message
     assert "no rights on the model 'm'" in message

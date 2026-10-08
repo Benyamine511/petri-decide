@@ -1,4 +1,4 @@
-"""Orchestrateur : résultats, provenance, issues d'exécutants, hooks, garde-fous."""
+"""Orchestrator: results, provenance, executor outcomes, hooks, safeguards."""
 
 import json
 
@@ -117,13 +117,13 @@ def test_router_overrides():
     router = FixedRouter(
         {"express": 0.0, "complet": 0.0, "atypique": 1.0, "indemniser": 1.0, "enquete": 0.0}
     )
-    # Labels d'un autre point : contrat violé au premier appel. Depuis 0.4.0 (I5 c), le run
-    # ne s'arrête plus : la décision part au repli, avec l'erreur tracée.
+    # Labels of another point: contract violated at the first call. Since 0.4.0 (I5 c), the run
+    # no longer stops: the decision goes to the fallback, with the error recorded.
     with pytest.raises(ContractViolation):
         Orchestrator(CLAIMS, router=router).decide("x")
     violated = Orchestrator(CLAIMS, router=router).run("x", data={"montant": 1})
     assert violated.decisions[0].reason == "router_error"
-    assert violated.path[0] == "route_atypique"  # repli du point « tri »
+    assert violated.path[0] == "route_atypique"  # fallback of the "tri" point
     assert any("ContractViolation" in e for e in violated.errors)
     tri = FixedRouter({"express": 1.0, "complet": 0.0, "atypique": 0.0})
     result = Orchestrator(CLAIMS, router={"tri": tri}).run("n'importe quoi", data={"montant": 1})

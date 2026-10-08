@@ -1,10 +1,10 @@
-"""Phase 3, point 17 : une seule règle de franchissabilité et une seule règle de seuil.
+"""Phase 3, item 17: a single fireability rule and a single threshold rule.
 
-En 0.3.0, ``engine._has_tokens`` recopiait ``Net.enabled`` et ``sweep_tau``
-recopiait (sous une autre forme) le choix du seuil et la règle « probabilité nulle »
-de la porte : une correction faite d'un côté pouvait être oubliée de l'autre. Les tests
-d'équivalence ci-dessous comparent la porte et le balayage sur des cas variés (zéros,
-égalités, probabilité exactement au seuil, labels avec leur propre ``tau``).
+In 0.3.0, ``engine._has_tokens`` copied ``Net.enabled`` and ``sweep_tau`` copied (in
+another form) the threshold choice and the "zero probability" rule of the gate: a fix
+made on one side could be forgotten on the other. The equivalence tests below compare
+the gate and the sweep on varied cases (zeros, ties, probability exactly at the
+threshold, labels with their own ``tau``).
 """
 
 from __future__ import annotations

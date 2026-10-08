@@ -1,8 +1,8 @@
-"""Phase 3, point 8 : échéance totale et taille maximale de réponse pour ``OpenAICompatible``.
+"""Phase 3, item 8: total deadline and maximum response size for ``OpenAICompatible``.
 
-En 0.3.0, ``timeout`` était un délai **par opération** de socket : un serveur qui
-envoie 5 octets toutes les 0,4 s retenait l'exécution bien au-delà (r14), et la réponse
-était lue entièrement en mémoire quelle que soit sa taille.
+In 0.3.0, ``timeout`` was a deadline **per** socket operation: a server that sends 5
+bytes every 0.4 s held the execution well beyond it (r14), and the response was read
+entirely into memory whatever its size.
 """
 
 from __future__ import annotations
@@ -104,7 +104,7 @@ def test_invalid_limits_are_refused():
 )
 def test_a_socket_timeout_racing_the_deadline_gives_the_deadline_message(error):
     # The socket timeout (same value) can fire just before join() returns: before 0.5.0
-    # this surfaced as "serveur injoignable" about one time in ten under load.
+    # this surfaced as "unreachable server" about one time in ten under load.
     def opener(request, timeout=None):
         raise error
 

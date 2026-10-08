@@ -1,4 +1,4 @@
-"""I5 (d) : les garanties annoncées par le README sont exactes (avec leurs conditions)."""
+"""I5 (d): the guarantees announced by the README are accurate (with their conditions)."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ def test_readme_guarantees_state_their_conditions():
     # Formulations absolues de 0.3.0, inexactes.
     assert "every run ends in a clean final state" not in section
     assert "whatever the router does" not in section
-    # Conditions et limites désormais explicites.
+    # Conditions and limits now explicit.
     for expected in (
         "MalformedInput",
         "on_failure",

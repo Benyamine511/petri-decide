@@ -1,4 +1,4 @@
-"""Audit : séquence d'événements, aucune donnée brute, destinations fournies."""
+"""Audit: sequence of events, no raw data, bundled destinations."""
 
 import json
 import sqlite3
@@ -126,7 +126,7 @@ def test_opentelemetry_spans():
     assert "petri_decide.decision" in [s.name for s in spans]
     assert all("petri_decide.run_id" in s.attributes for s in spans)
     assert "CONFIDENTIEL" not in str([dict(s.attributes) for s in spans])
-    OtelObserver().emit(_event())  # traceur global par défaut (no-op sans SDK configuré)
+    OtelObserver().emit(_event())  # default global tracer (no-op without a configured SDK)
 
 
 def _event():

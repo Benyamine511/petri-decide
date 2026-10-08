@@ -1,4 +1,4 @@
-"""Checkpoints et reprise après crash."""
+"""Checkpoints and resumption after a crash."""
 
 import json
 
@@ -17,7 +17,7 @@ class Model(BaseModel):
 
 
 class Crash(BaseException):
-    """Simule un arrêt brutal (ce n'est pas une Exception : rien ne l'attrape)."""
+    """Simulates an abrupt stop (it is not an Exception: nothing catches it)."""
 
 
 def ok_llm(task):
@@ -30,8 +30,8 @@ def crashing_llm(task):
 
 
 def test_codec_roundtrip():
-    # Depuis 0.4.0 : le tuple est restauré (était une liste) ; le modèle n'est restauré que
-    # s'il est dans le registre ; une classe inconnue est refusée (était un dict).
+    # Since 0.4.0: the tuple is restored (was a list); the model is only restored
+    # if it is in the registry; an unknown class is refused (was a dict).
     value = {"m": Model(x=1), "l": [1, (2, 3)], "s": "a"}
     models = model_registry([Model])
     assert decode(json.loads(json.dumps(encode(value))), models=models) == {
@@ -86,7 +86,7 @@ def test_crash_then_resume_gives_the_same_result(tmp_path):
     assert resumed.final_state == reference.final_state == "deployed"
     assert resumed.path == reference.path == ("route_llm", "run_llm", "approve")
     assert resumed.calls == 1
-    assert restarted.resume("run-1").path == resumed.path  # run terminé : rien n'est rejoué
+    assert restarted.resume("run-1").path == resumed.path  # finished run: nothing is replayed
     with pytest.raises(CheckpointError, match="already"):
         restarted.run(COMPLEX, run_id="run-1")
 

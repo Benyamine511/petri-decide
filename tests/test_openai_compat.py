@@ -1,4 +1,4 @@
-"""Exécutant compatible OpenAI, testé contre un vrai serveur HTTP local."""
+"""OpenAI-compatible executor, tested against a real local HTTP server."""
 
 import json
 import threading

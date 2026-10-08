@@ -1,9 +1,9 @@
-"""Phase 4 : les classes de sortie annotées des exécutants sont restaurables d'office.
+"""Phase 4: the annotated output classes of the executors are restorable automatically.
 
-Avant 0.4 : seule une classe déclarée en ``output_model`` / ``output_type`` (ou dans
-``checkpoint_models``) pouvait être restaurée d'un checkpoint ; une fonction Python
-``def analyser(t) -> Analyse`` obligeait à répéter ``checkpoint_models=[Analyse]`` pour
-reprendre un run dans un nouveau processus.
+Before 0.4: only a class declared as ``output_model`` / ``output_type`` (or in
+``checkpoint_models``) could be restored from a checkpoint; a Python function
+``def analyze(t) -> Analysis`` forced repeating ``checkpoint_models=[Analysis]`` to resume
+a run in a new process.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ class Reco(BaseModel):
     reco: str
 
 
-class Crash(BaseException):  # traverse l'orchestrateur (simule un crash du processus)
+class Crash(BaseException):  # goes through the orchestrator (simulates a process crash)
     pass
 
 
@@ -105,12 +105,12 @@ def test_python_executor_from_yaml_resumes_in_a_new_orchestrator(tmp_path):
     def boom(task):
         raise Crash()
 
-    # Crash après le routage, avec une donnée de type Analyse dans la tâche.
+    # Crash after routing, with an Analyse-typed value in the task.
     crashing = Orchestrator(path, checkpoints=store)
     crashing.executors["llm"] = boom
     with pytest.raises(Crash):
         crashing.run(COMPLEX, run_id="r2", data={"a": analyse_cls(reco="Z")})
-    # Nouvel orchestrateur (comme un nouveau processus), sans checkpoint_models.
+    # New orchestrator (like a new process), without checkpoint_models.
     result = Orchestrator(path, checkpoints=store).resume("r2")
     assert result.final_state == "deployed"
     assert result.data["a"] == analyse_cls(reco="Z") and result.output.reco == "A"

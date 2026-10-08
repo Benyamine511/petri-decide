@@ -1,7 +1,8 @@
-"""Phase 3, point 18 : le prompt système de l'utilisateur et la consigne JSON sont séparés.
+"""Phase 3, item 18: the user's system prompt and the JSON instruction are separate.
 
-En 0.3.0, ``system += ("\\n\\nRéponds…").lstrip()`` retirait les sauts de ligne : le
-modèle recevait « Sois bref.Réponds uniquement par un objet JSON… ».
+In 0.3.0, ``system += ("\\n\\nRéponds…").lstrip()`` removed the line breaks: the model
+received "Sois bref.Réponds uniquement par un objet JSON…" (the JSON instruction was
+French until 0.4; it is English since 0.5.0).
 """
 
 from __future__ import annotations

@@ -1,7 +1,7 @@
-"""Phase 3, point 14 a : rétention des checkpoints (purge).
+"""Phase 3, item 14 a: checkpoint retention (purge).
 
-En 0.3.0, les checkpoints des runs terminés (texte, données et sorties en clair)
-restaient indéfiniment, sans outil pour les supprimer.
+In 0.3.0, the checkpoints of finished runs (text, data and outputs in clear text) stayed
+forever, without a tool to delete them.
 """
 
 from __future__ import annotations
@@ -52,10 +52,10 @@ def test_file_store_purges_old_finished_runs_only(tmp_path):
     _fill(store)
     for run_id in ("fini-1", "en-panne"):
         _age(store, run_id, 3 * 86400)
-    assert store.purge(86400) == ["fini-1"]  # fini-2 trop récent, en-panne non terminé
+    assert store.purge(86400) == ["fini-1"]  # fini-2 too recent, en-panne not finished
     assert store.list_runs() == ["en-panne", "fini-2"]
     assert store.purge(0) == ["fini-2"]
-    # le run interrompu reste reprenable
+    # the interrupted run stays resumable
     assert Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=store).resume("en-panne").ok
     assert store.purge(0, finished_only=False) == ["en-panne"]
     assert store.list_runs() == []

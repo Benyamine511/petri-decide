@@ -1,4 +1,4 @@
-"""Phase 4 (F) : la CI couvre ce qui est annoncé (qualité, matrice, paquet)."""
+"""Phase 4 (F): the CI covers what is announced (quality, matrix, package)."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Outils partagés par les tests."""
+"""Tools shared by the tests."""
 
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ def load_yaml(path: Path) -> dict[str, Any]:
 
 
 class FixedRouter:
-    """Routeur de test : probabilités fixes ou calculées à partir du texte."""
+    """Test router: fixed probabilities or computed from the text."""
 
     def __init__(
         self,
@@ -42,7 +42,7 @@ class FixedRouter:
 
 
 def base_config() -> dict[str, Any]:
-    """Workflow minimal : tri → exécution (avec échec) → revue humaine."""
+    """Minimal workflow: triage → execution (with failure) → human review."""
     return copy.deepcopy(
         {
             "net": {
@@ -81,7 +81,7 @@ def base_config() -> dict[str, Any]:
 
 
 def fan_config(parallel: bool = True) -> dict[str, Any]:
-    """Fan-out vers deux exécutants indépendants puis fan-in, sans routage."""
+    """Fan-out to two independent executors then fan-in, without routing."""
     return {
         "net": {
             "places": ["request", "a_in", "b_in", "a_done", "b_done", "done"],
@@ -109,7 +109,7 @@ def fan_config(parallel: bool = True) -> dict[str, Any]:
 
 
 def cycle_config() -> dict[str, Any]:
-    """Réseau qui boucle à l'infini (ba a priorité sur finish)."""
+    """Net that loops forever (ba has priority over finish)."""
     return {
         "net": {
             "places": ["request", "a", "b", "done"],

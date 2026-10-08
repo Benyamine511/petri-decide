@@ -1,7 +1,7 @@
-"""Phase 4 : ``calibrate`` recommande un tau pour une exactitude visée ; sorties JSON.
+"""Phase 4: ``calibrate`` recommends a tau for a target accuracy; JSON outputs.
 
-Avant 0.4 : le balayage affichait un tableau à lire soi-même, sans recommandation ni
-sortie exploitable par un script ; ``purge`` n'avait pas de sortie JSON non plus.
+Before 0.4: the sweep showed a table to read by yourself, without recommendation or an
+output usable by a script; ``purge`` had no JSON output either.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from test_cli import call
 ROWS = [
     TauRow(0.5, 1.0, 0.70, 0.0),
     TauRow(0.6, 0.8, 0.90, 0.2),
-    TauRow(0.7, 0.8, 0.90, 0.2),  # même routage, tau plus prudent
+    TauRow(0.7, 0.8, 0.90, 0.2),  # same routing, more cautious tau
     TauRow(0.8, 0.5, 1.00, 0.5),
     TauRow(0.9, 0.0, 0.00, 1.0),
 ]

@@ -1,4 +1,4 @@
-"""Porte de décision : validation, contrat, contraintes, seuils, conformal."""
+"""Decision gate: validation, contract, constraints, thresholds, conformal."""
 
 import pytest
 

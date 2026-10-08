@@ -1,9 +1,9 @@
-"""Phase 4 (A11) : un conflit ``store`` certain est refusé dès le chargement.
+"""Phase 4 (A11): a certain ``store`` conflict is refused at load time.
 
-Avant 0.4 : il n'était signalé que par ``verify`` ; avec ``require_verified=False`` (ou
-``load_config`` seul) le workflow se chargeait et la valeur gardée dépendait de l'ordre du
-lot. Seuls les cas structurellement certains sont refusés au chargement ; les autres
-restent l'affaire de ``verify``.
+Before 0.4: it was only reported by ``verify``; with ``require_verified=False`` (or
+``load_config`` alone) the workflow loaded and the value kept depended on the batch
+order. Only the structurally certain cases are refused at load time; the others remain
+the job of ``verify``.
 """
 
 from __future__ import annotations
@@ -45,15 +45,15 @@ def test_distinct_stores_are_fine():
 
 
 def test_shared_input_place_is_left_to_verify():
-    # Une autre transition peut consommer a_in : le conflit n'est plus certain.
+    # Another transition can consume a_in: the conflict is no longer certain.
     config = _shared(fan_config(), "run_a", "run_b")
     config["net"]["transitions"]["steal"] = {"pre": {"a_in": 1}, "post": {"a_done": 1}}
-    assert load_config(config)  # pas d'erreur au chargement
+    assert load_config(config)  # no error at load time
 
 
 def test_order_dependent_conflict_is_still_found_by_verify():
-    # a_in et b_in sont produits par deux transitions différentes : rien de certain
-    # structurellement, mais l'exploration montre qu'ils finissent dans le même lot.
+    # a_in and b_in are produced by two different transitions: nothing certain
+    # structurally, but the exploration shows that they end up in the same batch.
     config = _shared(fan_config(), "run_a", "run_b")
     net = config["net"]
     net["places"].append("relay")

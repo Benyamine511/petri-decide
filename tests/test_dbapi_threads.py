@@ -1,7 +1,7 @@
-"""I3 : DbApiAuditSink utilisable depuis plusieurs threads (run_many, fan-out).
+"""I3: DbApiAuditSink usable from several threads (run_many, fan-out).
 
-En 0.3.0, une seule connexion était partagée entre threads : avec sqlite3 (connexion
-liée à son thread de création), 7 runs sur 8 échouaient avec run_many(concurrency=4).
+In 0.3.0, a single connection was shared between threads: with sqlite3 (connection bound
+to the thread that created it), 7 runs out of 8 failed with run_many(concurrency=4).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _event(run_id="r", seq=1):
 
 def test_run_many_with_a_plain_sqlite_factory(tmp_path):
     database = tmp_path / "audit.db"
-    sink = DbApiAuditSink(lambda: sqlite3.connect(database))  # check_same_thread par défaut
+    sink = DbApiAuditSink(lambda: sqlite3.connect(database))  # default check_same_thread
     orch = Orchestrator(TEMPLATE, audit=sink)
     results = orch.run_many(["Bonjour"] * 8, concurrency=4, return_exceptions=True)
     assert [type(r).__name__ for r in results] == ["Result"] * 8
@@ -44,7 +44,7 @@ def test_emit_and_close_from_different_threads(tmp_path):
     def worker(i):
         try:
             sink.emit(_event(run_id=f"t{i}"))
-        except BaseException as exc:  # noqa: BLE001  # pragma: no cover - échec du test
+        except BaseException as exc:  # noqa: BLE001  # pragma: no cover - test failure
             errors.append(exc)
 
     threads = [threading.Thread(target=worker, args=(i,)) for i in range(6)]
@@ -52,9 +52,9 @@ def test_emit_and_close_from_different_threads(tmp_path):
         t.start()
     for t in threads:
         t.join()
-    sink.close()  # depuis le thread principal : ne doit pas lever
+    sink.close()  # from the main thread: must not raise
     assert errors == []
-    sink.emit(_event(run_id="après-close"))  # rouvre une connexion
+    sink.emit(_event(run_id="après-close"))  # reopens a connection
     sink.close()
     with sqlite3.connect(database) as conn:
         assert conn.execute("SELECT COUNT(*) FROM petri_decide_audit").fetchone() == (7,)
@@ -121,6 +121,6 @@ def test_unusable_connection_is_replaced():
     sink = DbApiAuditSink(Conn)
     with pytest.raises(RuntimeError):
         sink.emit(_event(seq=1))
-    sink.emit(_event(seq=1))  # nouvelle connexion
+    sink.emit(_event(seq=1))  # new connection
     sink.close()
     assert len(opened) == 2

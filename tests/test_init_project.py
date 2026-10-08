@@ -1,8 +1,8 @@
-"""Phase 4 (C) : ``petri-decide init DOSSIER`` crée un projet de départ.
+"""Phase 4 (C): ``petri-decide init FOLDER`` creates a starter project.
 
-Avant 0.4 : ``init`` n'écrivait que le workflow de référence ; ni exemples de
-calibration, ni ``.env.example``, ni variante LLM ou GLiNER. ``init FICHIER.yaml`` (et
-``init`` sans argument) gardent exactement l'ancien comportement.
+Before 0.4: ``init`` only wrote the reference workflow; no calibration examples, no
+``.env.example``, no LLM or GLiNER variant. ``init FILE.yaml`` (and ``init`` without
+argument) keep exactly the old behavior.
 """
 
 from __future__ import annotations

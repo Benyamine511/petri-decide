@@ -1,9 +1,9 @@
-"""Phase 3, point 18 : résumé d'``audit-verify`` sans ambiguïté sur la clé.
+"""Phase 3, item 18: ``audit-verify`` summary without ambiguity about the key.
 
-En 0.3.0, le résumé décrivait la clé *de vérification*, pas le fichier : un audit
-signé HMAC vérifié sans clé s'affichait « Audit ALTÉRÉ OU INVALIDE … SHA-256 (sans
-clé) », comme si le fichier avait été falsifié et n'était pas signé, avec en plus
-l'avertissement « chaînage SHA-256 sans clé ».
+In 0.3.0, the summary described the *verification* key, not the file: an HMAC-signed
+audit verified without a key showed "Audit ALTÉRÉ OU INVALIDE … SHA-256 (sans clé)", as
+if the file had been forged and was not signed, plus the warning "chaînage SHA-256 sans
+clé".
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ def test_signed_file_without_key_is_not_called_tampered(tmp_path, monkeypatch):
     path = tmp_path / "audit.jsonl"
     _write_audit(path, audit_key=KEY)
     code, text = _cli("audit-verify", path)
-    assert code == 1  # toujours un échec : rien n'est authentifié
+    assert code == 1  # still a failure: nothing is authenticated
     first = text.splitlines()[0]
     assert "NOT AUTHENTICATED (key missing)" in first and "ALTERED" not in first
     assert "signatures NOT verified (no key given)" in first

@@ -1,14 +1,13 @@
-"""0.4.1, correctif 4 : ``examples`` et few-shot cohérents entre ``gliner`` et ``gliner-onnx``.
+"""0.4.1, fix 4: consistent ``examples`` and few-shot between ``gliner`` and ``gliner-onnx``.
 
-En 0.4.0, le routeur ``gliner`` (PyTorch) injectait toujours les ``examples`` du point dans
-le prompt (few-shot) ; ``gliner-onnx`` les ignorait en silence : même workflow, deux
-comportements. Le runtime de référence de l'export ONNX accepte ``examples`` et construit
-le même prompt que gliner2 (parité mesurée à 2e-6 près). Mais injecter les exemples de
-contrôle fait chuter l'exactitude du workflow de référence (28/30 → 15/30, mesuré) et rend
-les contrôles circulaires. Choix : few-shot **explicite et identique** pour les deux
-routeurs (``router: {..., few_shot: true}``) ; un runtime ONNX qui ne sait pas le faire
-est refusé au chargement au lieu d'ignorer en silence ; ``doctor`` dit ce qui est
-transmis.
+In 0.4.0, the ``gliner`` router (PyTorch) always injected the ``examples`` of the point
+into the prompt (few-shot); ``gliner-onnx`` silently ignored them: same workflow, two
+behaviors. The reference runtime of the ONNX export accepts ``examples`` and builds the
+same prompt as gliner2 (parity measured within 2e-6). But injecting the control examples
+makes the accuracy of the reference workflow drop (28/30 → 15/30, measured) and makes the
+checks circular. Choice: **explicit and identical** few-shot for both routers
+(``router: {..., few_shot: true}``); an ONNX runtime that cannot do it is refused at load
+time instead of silently ignoring it; ``doctor`` says what is passed on.
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from petri_decide.routing import DecisionPoint, Example, build_router, gliner
 
 LABELS = (LabelSpec("simple", "t1"), LabelSpec("complexe", "t2"), LabelSpec("humain", "t3"))
 
-# Runtime calqué sur gliner_onnx.py de l'export de référence (Task en dataclass).
+# Runtime modeled on gliner_onnx.py of the reference export (Task as a dataclass).
 RUNTIME_WITH_EXAMPLES = """
 from dataclasses import dataclass, field
 SEEN = []
@@ -67,7 +66,7 @@ class GlinerOnnx:
 EXAMPLES = (
     Example("Traduis ce texte.", "simple"),
     Example("Compare A et B.", "complexe"),
-    Example("Bonjour", "fallback"),  # pas un label : jamais transmis
+    Example("Bonjour", "fallback"),  # not a label: never passed on
 )
 SENT = [("Traduis ce texte.", "simple"), ("Compare A et B.", "complexe")]
 
@@ -94,7 +93,7 @@ def _point(router, examples=EXAMPLES):
 
 
 def _seen(export):
-    """Tâches reçues par le runtime chargé depuis ``export`` (nom de module propre)."""
+    """Tasks received by the runtime loaded from ``export`` (private module name)."""
     runtime = str((export / "gliner_onnx.py").resolve())
     module = next(
         m
@@ -137,7 +136,7 @@ def test_onnx_few_shot_passes_examples_to_the_runtime(tmp_path):
 
 
 def test_same_default_for_both_routers_examples_are_controls_only(tmp_path, monkeypatch):
-    """Par défaut, ni gliner ni gliner-onnx n'injectent les exemples de contrôle."""
+    """By default, neither gliner nor gliner-onnx injects the control examples."""
     export = make_export(tmp_path / "e", RUNTIME_WITH_EXAMPLES)
     onnx = build_router(_point({"type": "gliner-onnx", "export_dir": str(export)}), tmp_path)
     onnx.probabilities("x", LABELS, "")
@@ -146,7 +145,7 @@ def test_same_default_for_both_routers_examples_are_controls_only(tmp_path, monk
     _fake_torch_gliner(monkeypatch, seen)
     torch_router = build_router(_point({"type": "gliner"}), Path())
     torch_router.probabilities("x", LABELS, "")
-    assert seen["examples"] == ()  # 0.4.0 : les deux exemples étaient injectés
+    assert seen["examples"] == ()  # 0.4.0: both examples were injected
 
 
 def test_torch_few_shot_is_explicit(monkeypatch):
@@ -175,7 +174,7 @@ def test_runtime_without_examples_is_refused_when_few_shot_is_requested(tmp_path
 
 
 def test_runtime_without_examples_still_works_without_few_shot(tmp_path):
-    """Non-régression : un export ancien reste utilisable (exemples = contrôles seulement)."""
+    """Non-regression: an old export remains usable (examples = checks only)."""
     export = make_export(tmp_path / "e", RUNTIME_WITHOUT_EXAMPLES)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
@@ -241,4 +240,4 @@ def test_examples_support_detection():
             pass
 
     assert gliner._accepts_examples(WithKwargs) is True
-    assert gliner._accepts_examples(dict) is False  # signature illisible : non pris en charge
+    assert gliner._accepts_examples(dict) is False  # unreadable signature: not supported

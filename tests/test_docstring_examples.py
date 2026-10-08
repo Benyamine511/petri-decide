@@ -1,7 +1,7 @@
-"""Les exemples des docstrings (``>>>``) s'exécutent et affichent ce qui est écrit.
+"""The docstring examples (``>>>``) run and print what is written.
 
-Chaque module du paquet est importé et ses doctests sont joués : un exemple de
-docstring qui ne correspond plus au comportement fait échouer la suite.
+Each module of the package is imported and its doctests are played: a docstring example
+that no longer matches the behavior makes the suite fail.
 """
 
 from __future__ import annotations

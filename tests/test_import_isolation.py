@@ -1,8 +1,8 @@
-"""Phase 3, point 4 : le code d'une configuration ou d'un export ne pollue pas ``sys.path``.
+"""Phase 3, item 4: the code of a configuration or an export does not pollute ``sys.path``.
 
-En 0.3.0, le dossier de la configuration (``callable``, ``output_model``, hooks) et
-celui d'un export GLiNER ONNX restaient en tête de ``sys.path`` : tout module du même
-nom placé à côté masquait ensuite l'original pour le reste du processus (r11).
+In 0.3.0, the folder of the configuration (``callable``, ``output_model``, hooks) and the
+one of a GLiNER ONNX export stayed at the head of ``sys.path``: any module of the same
+name placed next to them then shadowed the original for the rest of the process (r11).
 """
 
 from __future__ import annotations
@@ -46,11 +46,11 @@ def test_import_callable_restores_sys_path(tmp_path, clean_modules):
     (tmp_path / "p3_outils.py").write_text("import p3_voisin\ndef f(t):\n    return p3_voisin.X\n")
     path_before = list(sys.path)
     f = import_callable("p3_outils:f", tmp_path)
-    assert f(None) == 1  # l'import voisin au chargement fonctionne
+    assert f(None) == 1  # the neighbor import at load time works
     assert sys.path == path_before
     assert importlib.util.find_spec("p3_autre_module") is None
     (tmp_path / "p3_autre_module.py").write_text("")
-    assert importlib.util.find_spec("p3_autre_module") is None  # dossier non masquant
+    assert importlib.util.find_spec("p3_autre_module") is None  # non-shadowing folder
 
 
 def test_config_loading_leaves_sys_path_untouched(tmp_path, clean_modules):
@@ -79,7 +79,7 @@ def test_gliner_onnx_runtime_is_loaded_from_its_own_file(tmp_path, clean_modules
         directory = tmp_path / name
         directory.mkdir()
         (directory / "gliner_onnx.py").write_text(FAKE_RUNTIME.format(value=value))
-        (directory / "model.onnx").write_bytes(b"")  # 0.4 : fichiers vérifiés
+        (directory / "model.onnx").write_bytes(b"")  # 0.4: files checked
         (directory / "tokenizer.json").write_text("{}")
         exports.append(directory)
     path_before = list(sys.path)

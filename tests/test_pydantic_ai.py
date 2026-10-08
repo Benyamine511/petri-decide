@@ -1,4 +1,4 @@
-"""Exécutant Pydantic AI : sortie BaseModel, retries à zéro, borne de requêtes."""
+"""Pydantic AI executor: BaseModel output, retries at zero, request bound."""
 
 import pytest
 

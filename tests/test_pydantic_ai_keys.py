@@ -1,9 +1,9 @@
-"""I6 : PydanticAIExecutor relit ``api_key_env`` à chaque appel, avec ou sans ``base_url``,
-et refuse clairement une variable absente (jamais de clé de remplacement silencieuse).
+"""I6: PydanticAIExecutor reads ``api_key_env`` again at each call, with or without
+``base_url``, and clearly refuses a missing variable (never a silent replacement key).
 
-En 0.3.0 : la clé était lue une seule fois à la construction (la rotation était
-ignorée), ``api_key_env`` était ignoré sans ``base_url``, et une variable absente
-envoyait la clé ``"none"``.
+In 0.3.0: the key was read only once at construction (rotation was ignored),
+``api_key_env`` was ignored without ``base_url``, and a missing variable sent the key
+``"none"``.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def test_key_rotation_is_seen_on_the_next_call(monkeypatch):
 
 def test_api_key_env_is_used_without_base_url(monkeypatch):
     with FakeOpenAI() as server:
-        # Point d'accès par défaut du SDK redirigé vers le faux serveur ; pas d'OPENAI_API_KEY.
+        # Default SDK endpoint redirected to the fake server; no OPENAI_API_KEY.
         monkeypatch.setenv("OPENAI_BASE_URL", server.base_url)
         monkeypatch.setenv("MY_KEY", OLD)
         for name in ("openai:gpt-x", "gpt-x"):
@@ -61,7 +61,7 @@ def test_missing_variable_fails_clearly_without_sending(monkeypatch, value):
         with pytest.raises(ExecutionError, match="MY_KEY absent or empty") as info:
             executor(view())
         assert "set it" in str(info.value)
-    assert server.requests == []  # aucune clé « none » envoyée
+    assert server.requests == []  # no "none" key sent
 
 
 def test_invalid_key_fails_then_valid_key_succeeds_without_leaking(monkeypatch):

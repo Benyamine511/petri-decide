@@ -1,9 +1,9 @@
-"""I2 : numéros de séquence d'audit uniques et croissants par run, même après une reprise.
+"""I2: audit sequence numbers unique and increasing per run, even after a resumption.
 
-En 0.3.0, l'événement était émis puis le checkpoint sauvegardé : si la sauvegarde
-échouait (ou si le processus s'arrêtait entre les deux), la reprise réutilisait des
-``seq`` déjà émis ; avec ``DbApiAuditSink`` (clé primaire ``(run_id, seq)``), la
-reprise levait ``IntegrityError`` et le run ne pouvait plus jamais être repris.
+In 0.3.0, the event was emitted then the checkpoint saved: if the save failed (or if the
+process stopped in between), the resumption reused ``seq`` values already emitted; with
+``DbApiAuditSink`` (primary key ``(run_id, seq)``), the resumption raised
+``IntegrityError`` and the run could never be resumed again.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ COMPLEX = "Compare les offres A et B et recommande la meilleure."
 
 
 class FlakyStore(MemoryCheckpointStore):
-    """La n-ième sauvegarde échoue (disque plein simulé)."""
+    """The n-th save fails (simulated full disk)."""
 
     def __init__(self, fail_at):
         super().__init__()
@@ -54,7 +54,7 @@ def _rows(database, run_id):
 
 @pytest.mark.parametrize("fail_at", range(1, 9))
 def test_resume_after_a_failed_checkpoint_save(tmp_path, fail_at):
-    """Scénario r04 (D), quelle que soit la sauvegarde qui échoue."""
+    """Scenario r04 (D), whichever save fails."""
     database = tmp_path / "audit.db"
     memory = MemoryAuditSink()
     sql = DbApiAuditSink(lambda: sqlite3.connect(database))
@@ -63,10 +63,10 @@ def test_resume_after_a_failed_checkpoint_save(tmp_path, fail_at):
     try:
         result = orch.run(COMPLEX, run_id="run-1")
     except OSError:
-        if store.load("run-1") is None:  # rien n'a pu être enregistré : on relance
+        if store.load("run-1") is None:  # nothing could be recorded: start again
             result = orch.run(COMPLEX, run_id="run-1")
         else:
-            result = orch.resume("run-1")  # ne doit plus lever IntegrityError
+            result = orch.resume("run-1")  # must no longer raise IntegrityError
     assert result.final_state == "deployed"
     seqs = _seqs(memory, "run-1")
     _assert_unique_increasing(seqs)
@@ -76,7 +76,7 @@ def test_resume_after_a_failed_checkpoint_save(tmp_path, fail_at):
 
 
 def test_crash_between_emission_and_save_then_two_resumes(tmp_path):
-    """Arrêt brutal après émission (relecteur en panne), deux fois de suite, puis succès."""
+    """Abrupt stop after emission (failing reviewer), twice in a row, then success."""
     database = tmp_path / "audit.db"
     memory = MemoryAuditSink()
     sql = DbApiAuditSink(lambda: sqlite3.connect(database))
@@ -101,8 +101,8 @@ def test_crash_between_emission_and_save_then_two_resumes(tmp_path):
 
 
 def test_nothing_is_emitted_before_the_first_checkpoint(tmp_path):
-    """Si la toute première sauvegarde échoue, aucun événement n'est émis : relancer le
-    même run_id ne crée pas de doublon."""
+    """If the very first save fails, no event is emitted: starting the same run_id
+    again creates no duplicate."""
     database = tmp_path / "audit.db"
     memory = MemoryAuditSink()
     sql = DbApiAuditSink(lambda: sqlite3.connect(database))
@@ -117,8 +117,8 @@ def test_nothing_is_emitted_before_the_first_checkpoint(tmp_path):
 
 
 def test_checkpoint_written_by_0_3_0_resumes_without_reusing_seq():
-    """Un checkpoint sans réservation (format 0.3.0) : la reprise saute au-delà de tout
-    ``seq`` qu'une ancienne version a pu émettre après la sauvegarde."""
+    """A checkpoint without reservation (0.3.0 format): the resumption jumps beyond any
+    ``seq`` that an old version may have emitted after the save."""
     memory = MemoryAuditSink()
     store = MemoryCheckpointStore()
 

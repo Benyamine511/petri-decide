@@ -1,15 +1,15 @@
-"""0.4.1, correctif 2 : détecteurs et routeurs maison déclarés dans la configuration.
+"""0.4.1, fix 2: custom detectors and routers declared in the configuration.
 
-En 0.4.0, seule l'API Python acceptait un détecteur maison
-(``Orchestrator(detectors={"pii_gliner": f})``) : la CLI (verify, try, run, calibrate,
-doctor) refusait un YAML qui y faisait référence (« détecteur(s) inconnu(s)
-['pii_gliner'] »), sans moyen de le déclarer.
+In 0.4.0, only the Python API accepted a custom detector
+(``Orchestrator(detectors={"pii_gliner": f})``): the CLI (verify, try, run, calibrate,
+doctor) refused a YAML that referred to it ("détecteur(s) inconnu(s) ['pii_gliner']"),
+with no way to declare it.
 
-Désormais, clé racine ``detectors`` (``{nom: {class: "module:Classe", options: {...}}}``
-ou ``{nom: {callable: "module:fonction"}}``) et routeur ``{type: python, class, options}``.
-Seul le code **déclaré** est importé, par le même import ciblé que les exécutants
-``python`` et les hooks (dossier de la configuration le temps de l'import seulement) ;
-un module de la bibliothèque standard (``os:system`` appliqué au texte reçu) est refusé.
+Now, root key ``detectors`` (``{name: {class: "module:Class", options: {...}}}`` or
+``{name: {callable: "module:function"}}``) and router ``{type: python, class, options}``.
+Only **declared** code is imported, by the same targeted import as the ``python``
+executors and hooks (folder of the configuration during the import only); a module of
+the standard library (``os:system`` applied to the received text) is refused.
 """
 
 from __future__ import annotations
@@ -65,7 +65,7 @@ PAS_APPELABLE = 42
 
 @pytest.fixture
 def project(tmp_path):
-    """Workflow de référence + module maison p41_maison.py à côté du YAML."""
+    """Reference workflow + custom module p41_maison.py next to the YAML."""
     import yaml
 
     (tmp_path / "p41_maison.py").write_text(PLUGIN, encoding="utf-8")

@@ -1,4 +1,4 @@
-"""Phase 4 (G) : la documentation tient ses promesses (hello world exact, liens valides)."""
+"""Phase 4 (G): the documentation keeps its promises (exact hello world, valid links)."""
 
 from __future__ import annotations
 

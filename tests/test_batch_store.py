@@ -1,8 +1,8 @@
-"""Phase 3, point 12 : ordre d'un lot et collision de ``store``.
+"""Phase 3, item 12: order of a batch and ``store`` collision.
 
-En 0.3.0, deux exécutants d'un même lot parallèle pouvaient écrire la même clé
-``store`` : la valeur gardée dépendait de l'ordre du lot (``priority``, alors que
-concepts.md annonçait l'ordre de déclaration), sans aucune erreur (r11 VV).
+In 0.3.0, two executors of the same parallel batch could write the same ``store`` key:
+the value kept depended on the batch order (``priority``, while concepts.md announced the
+declaration order), without any error (r11 VV).
 """
 
 from __future__ import annotations
@@ -22,9 +22,9 @@ def _shared_store(parallel=True):
 
 
 def test_same_store_in_a_parallel_batch_is_a_violation():
-    # Phase 4 (A11) : ce conflit est certain, il est donc refusé dès le chargement (avant :
-    # VerificationError à la construction de l'Orchestrator). verify_net le détecte toujours
-    # sur un Net construit directement, sans passer par le chargeur.
+    # Phase 4 (A11): this conflict is certain, so it is refused at load time (before:
+    # VerificationError when building the Orchestrator). verify_net still detects it
+    # on a Net built directly, without going through the loader.
     sequential = load_config(_shared_store(parallel=False)).net
     net = Net(
         places=sequential.places,
@@ -44,7 +44,7 @@ def test_same_store_in_a_parallel_batch_is_a_violation():
 
 
 def test_same_store_on_exclusive_branches_is_fine():
-    # sans parallélisme, les deux exécutants ne sont jamais dans le même lot
+    # without parallelism, the two executors are never in the same batch
     report = verify_net(load_config(_shared_store(parallel=False)).net)
     assert "store_conflict" not in [v.kind for v in report.violations]
 
@@ -54,4 +54,4 @@ def test_batch_results_are_applied_by_priority_then_declaration():
     config["net"]["transitions"]["run_b"]["priority"] = 5
     result = Orchestrator(config, executors={"ea": lambda t: "A", "eb": lambda t: "B"}).run("x")
     assert result.path[1:3] == ("run_b", "run_a")
-    assert result.output == "A"  # dernier appliqué
+    assert result.output == "A"  # last applied

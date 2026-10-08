@@ -1,4 +1,4 @@
-"""Prédiction conforme : quantile, garantie de couverture, intégration à la porte."""
+"""Conformal prediction: quantile, coverage guarantee, integration with the gate."""
 
 import json
 import math

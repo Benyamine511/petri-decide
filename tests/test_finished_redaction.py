@@ -1,7 +1,7 @@
-"""Phase 3, point 14 b : option pour ne pas conserver les données brutes d'un run terminé.
+"""Phase 3, item 14 b: option not to keep the raw data of a finished run.
 
-En 0.3.0, le checkpoint final gardait toujours le texte, les données, les sorties
-et les messages d'erreur en clair.
+In 0.3.0, the final checkpoint always kept the text, the data, the outputs and the error
+messages in clear text.
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ def test_finished_checkpoint_can_drop_raw_data(tmp_path):
     store = FileCheckpointStore(tmp_path)
     orch = Orchestrator(TEMPLATE, checkpoints=store, keep_finished_data=False)
     result = orch.run(TEXT, run_id="r1", data={"client": "Jean Dupont"})
-    assert result.ok and result.data["client"] == "Jean Dupont"  # le résultat reste complet
+    assert result.ok and result.data["client"] == "Jean Dupont"  # the result stays complete
     raw = (tmp_path / "r1.json").read_text(encoding="utf-8")
     assert "Jean" not in raw and "FR76" not in raw
     saved = json.loads(raw)

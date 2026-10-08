@@ -1,9 +1,9 @@
-"""Phase 3, point 18 : réglages de génération optionnels dans les deux exécutants.
+"""Phase 3, item 18: optional generation settings in both executors.
 
-En 0.3.0 : ``OpenAICompatible`` envoyait toujours ``temperature`` et ne permettait ni
-``max_tokens`` ni champs supplémentaires ; ``PydanticAIExecutor`` n'acceptait aucun
-réglage, alors que la documentation promettait ``settings={"timeout": ...}``. Les
-défauts restent inchangés (rien de nouveau n'est envoyé si rien n'est réglé).
+In 0.3.0: ``OpenAICompatible`` always sent ``temperature`` and allowed neither
+``max_tokens`` nor extra fields; ``PydanticAIExecutor`` accepted no setting, while the
+documentation promised ``settings={"timeout": ...}``. The defaults are unchanged (nothing
+new is sent if nothing is set).
 """
 
 from __future__ import annotations
@@ -84,9 +84,9 @@ def test_pydantic_ai_settings_are_passed_to_the_model():
         FunctionModel(model), temperature=0.2, max_tokens=64, timeout=30, settings={"seed": 3}
     )
     assert executor(view()) == "ok"
-    assert not seen[0]  # défaut : aucun réglage transmis
-    # 0.4 : timeout est l'échéance totale de l'appel (comme OpenAICompatible), plus un
-    # réglage par requête transmis au modèle (voir test_pydantic_ai_total_deadline).
+    assert not seen[0]  # default: no setting passed
+    # 0.4: timeout is the total deadline of the call (like OpenAICompatible), plus a
+    # per-request setting passed to the model (see test_pydantic_ai_total_deadline).
     assert seen[1] == {"temperature": 0.2, "max_tokens": 64, "seed": 3}
     assert executor.timeout == 30.0
 
@@ -114,7 +114,7 @@ def test_pydantic_ai_timeout_is_a_clear_execution_error():
         with pytest.raises(ExecutionError, match=r"deadline exceeded \(0\.3 s\)"):
             executor(task_view)
         assert time.monotonic() - start < 1.4
-    assert task_view.calls_used == 1  # la requête est partie : elle est comptée
+    assert task_view.calls_used == 1  # the request went out: it is counted
 
 
 @pytest.mark.parametrize(
@@ -157,9 +157,9 @@ def test_yaml_keys_for_both_executors():
         Path(),
     )
     assert agent.model_settings == {"seed": 1, "temperature": 0}
-    assert agent.timeout == 20.0  # échéance totale (0.4)
+    assert agent.timeout == 20.0  # total deadline (0.4)
     legacy = build_executor("llm", {"type": "openai", "model": "m", "timeout": "30"}, Path())
-    assert legacy.timeout == 30.0  # « "30" » reste accepté comme avant
+    assert legacy.timeout == 30.0  # "30" is still accepted as before
 
 
 @pytest.mark.parametrize(

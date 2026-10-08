@@ -1,4 +1,4 @@
-"""Preuve formelle : propriétés prouvées, violations et chemins témoins."""
+"""Formal proof: proven properties, violations and witness paths."""
 
 import pytest
 

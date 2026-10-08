@@ -1,9 +1,9 @@
-"""Phase 3, point 18 : OpenAICompatible et une variable de clé absente.
+"""Phase 3, item 18: OpenAICompatible and a missing key variable.
 
-En 0.3.0, ``OpenAICompatible(api_key_env="X")`` avec ``X`` absente ou vide envoyait
-la requête **sans** en-tête ``Authorization`` (et comptait l'appel) : le fournisseur
-répondait « HTTP 401 » sans dire quoi corriger. ``PydanticAIExecutor`` levait déjà une
-erreur claire (I6) ; les deux exécutants se comportent maintenant de la même façon.
+In 0.3.0, ``OpenAICompatible(api_key_env="X")`` with ``X`` missing or empty sent the
+request **without** an ``Authorization`` header (and counted the call): the provider
+answered "HTTP 401" without saying what to fix. ``PydanticAIExecutor`` already raised a
+clear error (I6); both executors now behave the same way.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ class Recorder:
 
     def __call__(self, request, timeout):
         self.calls += 1
-        raise AssertionError("aucune requête ne doit partir")
+        raise AssertionError("no request must go out")
 
 
 @pytest.mark.parametrize("value", [None, ""])
@@ -48,7 +48,7 @@ def test_missing_key_env_is_a_clear_error_without_request(monkeypatch, value):
     assert "PD_ABSENT_KEY" in message and "absent or empty" in message
     assert "no request sent" in message and "'mon-modele'" in message
     assert opener.calls == 0
-    assert task_view.calls_used == 0  # rien n'est parti : aucun appel compté
+    assert task_view.calls_used == 0  # nothing went out: no call counted
 
 
 def test_same_message_as_pydantic_ai():

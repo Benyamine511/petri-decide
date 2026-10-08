@@ -1,8 +1,8 @@
-"""Phase 3, point 9 : le début d'une exécution est tracé AVANT l'appel de l'exécutant.
+"""Phase 3, item 9: the start of an execution is recorded BEFORE the executor is called.
 
-En 0.3.0, l'exécutant tournait avant toute trace de son tir : si l'audit échouait
-sur ``fired``, l'effet de bord (un virement...) avait eu lieu sans aucune trace (r15),
-contrairement à « aucun traitement n'a lieu sans trace » (governance.md).
+In 0.3.0, the executor ran before any trace of its firing: if the audit failed on
+``fired``, the side effect (a transfer...) had happened without any trace (r15), contrary
+to "no processing takes place without a trace" (governance.md).
 """
 
 from __future__ import annotations

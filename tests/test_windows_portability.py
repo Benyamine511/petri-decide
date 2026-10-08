@@ -1,17 +1,18 @@
-"""Phase 4 (E) : portabilité Windows, testée par simulation sous Linux/macOS.
+"""Phase 4 (E): Windows portability, tested by simulation on Linux/macOS.
 
-Corrigé avant 0.4 :
-* ``ConformalCalibration.save/load`` et ``load_labeled`` utilisaient l'encodage par
-  défaut (cp1252 sous Windows) : accents corrompus en silence ;
-* ``release`` supprimait le ``.lock`` encore ouvert (refusé par Windows : fichiers
-  ``.lock`` laissés à chaque run) ; le verrou ``msvcrt`` portait sur l'octet 0, rendant
-  le détenteur illisible pour les autres processus ;
-* ``os.replace`` échoue sous Windows si la cible est ouverte ailleurs : aucune reprise ;
-* la CLI plantait (``UnicodeEncodeError``) sur ``✓``/``→`` en sortie redirigée cp1252 ;
-* fins de ligne : JSONL/JSON écrits en ``\\r\\n`` sous Windows ;
-* ``CON``, ``NUL``... acceptés comme ``run_id`` (fichiers impossibles sous Windows).
+Fixed before 0.4:
+* ``ConformalCalibration.save/load`` and ``load_labeled`` used the default encoding
+  (cp1252 on Windows): accents silently corrupted;
+* ``release`` deleted the ``.lock`` while still open (refused by Windows: ``.lock`` files
+  left at each run); the ``msvcrt`` lock was on byte 0, making the holder unreadable for
+  the other processes;
+* ``os.replace`` fails on Windows if the target is open elsewhere: no retry;
+* the CLI crashed (``UnicodeEncodeError``) on ``✓``/``→`` with an output redirected in
+  cp1252;
+* line endings: JSONL/JSON written with ``\\r\\n`` on Windows;
+* ``CON``, ``NUL``... accepted as ``run_id`` (impossible files on Windows).
 
-Non exécuté ici : un vrai Windows (voir la CI, matrice windows-latest).
+Not run here: a real Windows (see the CI, windows-latest matrix).
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ from petri_decide.persistence import store as store_module
 
 
 class FakeMsvcrt(types.ModuleType):
-    """``msvcrt.locking`` simulé : verrou d'octet exclusif, rendu à la fermeture."""
+    """Simulated ``msvcrt.locking``: exclusive byte lock, released on close."""
 
     LK_UNLCK, LK_LOCK, LK_NBLCK = 0, 1, 2
 
@@ -50,7 +51,7 @@ class FakeMsvcrt(types.ModuleType):
         key = (st.st_dev, st.st_ino, offset)
         holder = self.locks.get(key)
         if holder is not None and holder != fd and self._alive(holder, key):
-            raise PermissionError(errno.EACCES, "Permission denied")  # comme Windows
+            raise PermissionError(errno.EACCES, "Permission denied")  # like Windows
         self.locks[key] = fd
 
     @staticmethod
@@ -58,13 +59,13 @@ class FakeMsvcrt(types.ModuleType):
         try:
             st = os.fstat(fd)
         except OSError:
-            return False  # fermé : Windows rend le verrou
+            return False  # closed: Windows releases the lock
         return (st.st_dev, st.st_ino) == key[:2]
 
 
 @pytest.fixture
 def windows(monkeypatch):
-    """Simule Windows pour le stockage de checkpoints (drapeau + msvcrt + unlink)."""
+    """Simulates Windows for the checkpoint storage (flag + msvcrt + unlink)."""
     fake = FakeMsvcrt()
     monkeypatch.setitem(sys.modules, "msvcrt", fake)
     monkeypatch.setattr(store_module, "_WINDOWS", True)
@@ -77,10 +78,10 @@ def windows(monkeypatch):
         return stream
 
     def windows_unlink(self, missing_ok=False):
-        # Windows refuse de supprimer un fichier encore ouvert (sans FILE_SHARE_DELETE).
+        # Windows refuses to delete a file that is still open (without FILE_SHARE_DELETE).
         for stream in open_files:
             if not stream.closed and Path(stream.name) == self:
-                raise PermissionError(errno.EACCES, f"fichier ouvert : {self}")
+                raise PermissionError(errno.EACCES, f"file open: {self}")
         return real_unlink(self, missing_ok=missing_ok)
 
     monkeypatch.setattr(Path, "open", tracking_open)
@@ -92,10 +93,10 @@ def test_claim_release_removes_the_lock_file_on_windows(tmp_path, windows):
     store = FileCheckpointStore(tmp_path)
     store.claim("r1")
     assert (tmp_path / "r1.lock").exists()
-    assert windows.offsets == [store_module._LOCK_OFFSET]  # loin du contenu lisible
+    assert windows.offsets == [store_module._LOCK_OFFSET]  # far from the readable content
     store.release("r1")
-    assert not (tmp_path / "r1.lock").exists()  # avant : laissé (supprimé encore ouvert)
-    store.claim("r1")  # réservable de nouveau
+    assert not (tmp_path / "r1.lock").exists()  # before: left behind (deleted while still open)
+    store.claim("r1")  # can be reserved again
     store.release("r1")
 
 
@@ -112,7 +113,7 @@ def test_conflict_names_the_holder_on_windows(tmp_path, windows):
 def test_lock_of_a_dead_process_is_released_on_windows(tmp_path, windows):
     crashed = FileCheckpointStore(tmp_path)
     crashed.claim("r1")
-    crashed._held.pop("r1").close()  # le système ferme le fichier d'un processus mort
+    crashed._held.pop("r1").close()  # the system closes the file of a dead process
     assert (tmp_path / "r1.lock").exists()
     other = FileCheckpointStore(tmp_path)
     other.claim("r1")
@@ -146,11 +147,11 @@ def test_replace_is_retried_on_windows_only(tmp_path, monkeypatch):
     assert len(calls) == 3 and store.load("r1") == {"a": 1}
 
     calls.clear()
-    monkeypatch.setattr(store_module, "_WINDOWS", False)  # POSIX : erreur réelle, sans reprise
+    monkeypatch.setattr(store_module, "_WINDOWS", False)  # POSIX: real error, no retry
     with pytest.raises(PermissionError):
         store.save("r2", {"a": 1})
     assert len(calls) == 1
-    assert not list(tmp_path.glob(".tmp-*"))  # temporaire nettoyé
+    assert not list(tmp_path.glob(".tmp-*"))  # temporary file cleaned up
 
 
 @pytest.mark.parametrize("run_id", ["CON", "nul", "Com1", "lpt9.old", "AUX"])
@@ -173,7 +174,7 @@ def test_console_never_crashes_on_cp1252():
     assert raw.getvalue() == b"\\u2713 pr\xeat \\u2192 ok\n"
     utf8 = io.TextIOWrapper(io.BytesIO(), encoding="utf-8")
     _safe_console(utf8)
-    assert utf8.errors == "strict"  # console UTF-8 inchangée
+    assert utf8.errors == "strict"  # UTF-8 console unchanged
 
 
 def test_cli_doctor_with_a_cp1252_stdout(monkeypatch):
@@ -237,7 +238,7 @@ def test_text_files_are_written_with_lf_and_utf8(tmp_path, monkeypatch):
 
 
 def test_no_default_encoding_anywhere(tmp_path):
-    """Sous ``-X warn_default_encoding``, toute ouverture sans encodage devient une erreur."""
+    """Under ``-X warn_default_encoding``, any open without an encoding becomes an error."""
     script = textwrap.dedent(
         f"""
         import sys
@@ -281,7 +282,7 @@ def test_no_default_encoding_anywhere(tmp_path):
 
 
 def test_labeled_file_is_read_as_utf8_whatever_the_locale(tmp_path, monkeypatch):
-    """Avant : ``read_text()`` sans encodage (cp1252 sous Windows : « RÃ©sume »)."""
+    """Before: ``read_text()`` without encoding (cp1252 on Windows: "RÃ©sume")."""
     from petri_decide.routing.calibration import load_labeled
 
     path = tmp_path / "l.jsonl"
@@ -293,7 +294,7 @@ def test_labeled_file_is_read_as_utf8_whatever_the_locale(tmp_path, monkeypatch)
         lambda self, encoding=None, errors=None: real(
             self, encoding=encoding or "cp1252", errors=errors
         ),
-    )  # simule l'encodage par défaut de Windows
+    )  # simulates Windows' default encoding
     assert load_labeled(path)[0].text == "Résume ça → vite"
 
 

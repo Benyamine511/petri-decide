@@ -1,7 +1,7 @@
-"""Phase 4 : rétention automatique optionnelle des checkpoints de runs terminés.
+"""Phase 4: optional automatic retention of the checkpoints of finished runs.
 
-Avant 0.4 : il fallait lancer ``purge`` soi-même (cron) ; sans cela, les checkpoints des
-runs terminés (texte et données compris) s'accumulaient indéfiniment.
+Before 0.4: you had to run ``purge`` yourself (cron); otherwise, the checkpoints of
+finished runs (text and data included) piled up forever.
 """
 
 from __future__ import annotations
@@ -62,7 +62,7 @@ def test_old_finished_checkpoints_are_purged_after_a_run(tmp_path):
     store.save("interrompu", {"finished": False})
     _age(store, "vieux", 2 * 86400)
     _age(store, "interrompu", 3 * 86400)
-    orch._last_purge = float("-inf")  # lever la limite « une fois par minute »
+    orch._last_purge = float("-inf")  # lift the "once a minute" limit
     orch.run(COMPLEX, run_id="nouveau")
     assert store.list_runs() == ["interrompu", "nouveau", "recent"]
 
@@ -72,7 +72,7 @@ def test_purge_happens_at_most_once_per_minute(tmp_path):
     orch = Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=store, retention="1h")
     orch.run(COMPLEX, run_id="a")
     _age(store, "a", 7200)
-    orch.run(COMPLEX, run_id="b")  # moins d'une minute après la purge précédente
+    orch.run(COMPLEX, run_id="b")  # less than a minute after the previous purge
     assert "a" in store.list_runs()
 
 

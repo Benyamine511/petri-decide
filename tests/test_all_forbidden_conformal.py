@@ -1,10 +1,10 @@
-"""0.4.1, correctif 3 : « tout interdit » se distingue de « incertain » en mode conforme.
+"""0.4.1, fix 3: "all forbidden" is distinguished from "uncertain" in conformal mode.
 
-En 0.4.0, en mode tau, un message dont toutes les routes sont interdites par une
-contrainte active sortait avec la raison ``all_forbidden`` ; en mode conforme, il
-sortait avec ``conformal_empty`` (ensemble prédit vide), comme un message sur lequel le
-routeur hésite. L'audit et le résultat ne permettaient donc pas de distinguer un repli
-**imposé par une règle** (donnée personnelle…) d'un repli **par incertitude**.
+In 0.4.0, in tau mode, a message whose routes were all forbidden by an active constraint
+came out with the reason ``all_forbidden``; in conformal mode, it came out with
+``conformal_empty`` (empty predicted set), like a message the router hesitates on. The
+audit and the result therefore could not distinguish a fallback **imposed by a rule**
+(personal data…) from a fallback **due to uncertainty**.
 """
 
 from __future__ import annotations
@@ -41,20 +41,20 @@ def test_all_forbidden_reason_in_conformal_mode():
     d = make_gate(CONFIDENT, EVERYTHING, conformal=calibration()).decide("PII")
     assert (d.transition, d.label, d.reason) == ("fb", None, ALL_FORBIDDEN)
     assert d.flags == ("pii",)
-    assert d.prediction_set == ()  # mode conforme : ensemble (vide) toujours renseigné
+    assert d.prediction_set == ()  # conformal mode: (empty) set always filled in
 
 
 def test_all_forbidden_by_several_constraints():
     constraints = (Constraint("pii", ("a", "b")), Constraint("f2", ("h",)))
     d = make_gate(CONFIDENT, constraints, conformal=calibration()).decide("PII F2")
     assert (d.transition, d.reason) == ("fb", ALL_FORBIDDEN)
-    # Un seul drapeau : « h » reste autorisé ; le routeur n'y croit pas → incertain.
+    # A single flag: "h" stays allowed; the router does not believe in it → uncertain.
     partial = make_gate(CONFIDENT, constraints, conformal=calibration()).decide("PII")
     assert (partial.transition, partial.reason) == ("fb", CONFORMAL_EMPTY)
 
 
 def test_all_forbidden_takes_precedence_over_undercalibration():
-    """Même sans calibration utilisable, la cause du repli est la règle, pas le seuil."""
+    """Even without a usable calibration, the cause of the fallback is the rule, not the threshold."""
     undercalibrated = calibration(q=1.0, counts=2)
     assert undercalibrated.undercalibrated == frozenset(NAMES)
     d = make_gate(CONFIDENT, EVERYTHING, conformal=undercalibrated).decide("PII")
@@ -75,7 +75,7 @@ def test_tau_mode_is_unchanged():
 
 @pytest.mark.parametrize("conformal", [False, True])
 def test_audit_and_result_say_all_forbidden(tmp_path, conformal):
-    """Bout en bout, workflow de référence : texte avec e-mail, toutes les routes interdites."""
+    """End to end, reference workflow: text with an e-mail address, every route forbidden."""
     raw = load_yaml(TEMPLATE)
     raw["routing"]["constraints"] = [{"when": "pii", "forbid": ["simple", "complexe", "humain"]}]
     if conformal:

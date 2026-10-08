@@ -1,9 +1,9 @@
-"""Phase 3, point 18 : extras d'installation complets et erreurs claires.
+"""Phase 3, item 18: complete installation extras and clear errors.
 
-En 0.3.0, l'extra ``[gliner]`` installait ``gliner2`` sans son extra ``local`` (ni
-``transformers`` ni ``peft``) : ``GlinerRouter`` échouait sur un ``ModuleNotFoundError``
-brut. Une dépendance absente donne maintenant une ``ConfigError`` qui dit quoi
-installer, pour ``gliner`` comme pour ``gliner-onnx``.
+In 0.3.0, the ``[gliner]`` extra installed ``gliner2`` without its ``local`` extra (neither
+``transformers`` nor ``peft``): ``GlinerRouter`` failed with a raw
+``ModuleNotFoundError``. A missing dependency now gives a ``ConfigError`` that says what
+to install, for ``gliner`` as for ``gliner-onnx``.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def _imported_top_modules(folder: Path) -> set[str]:
 def test_dev_extra_matches_what_the_tests_use():
     dev = " ".join(EXTRAS["dev"])
     used = _imported_top_modules(ROOT / "tests")
-    # hypothesis n'est ajouté aux dépendances de dev que si un test l'utilise.
+    # hypothesis is only added to the dev dependencies if a test uses it.
     assert ("hypothesis" in used) == ("hypothesis" in dev)
 
 

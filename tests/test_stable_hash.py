@@ -1,8 +1,8 @@
-"""Phase 3, point 10 : empreintes déterministes (``stable_hash``, ``output_hash``).
+"""Phase 3, item 10: deterministic fingerprints (``stable_hash``, ``output_hash``).
 
-En 0.3.0, toute valeur non JSON était hachée via ``repr`` : l'ordre d'un ``set`` de
-textes change d'un processus à l'autre (``PYTHONHASHSEED``), un objet quelconque a une
-adresse mémoire dans son ``repr``, et un champ ``repr=False`` de dataclass était ignoré.
+In 0.3.0, any non-JSON value was hashed through ``repr``: the order of a ``set`` of texts
+changes from one process to another (``PYTHONHASHSEED``), an arbitrary object has a
+memory address in its ``repr``, and a ``repr=False`` dataclass field was ignored.
 """
 
 from __future__ import annotations
@@ -118,5 +118,5 @@ def test_config_with_a_non_json_value_is_a_clear_error():
     config["description"] = object()
     with pytest.raises(ConfigError, match="cannot be canonicalized"):
         load_config(config)
-    config["description"] = Path("chemin")  # un chemin reste accepté
+    config["description"] = Path("chemin")  # a path is still accepted
     assert load_config(config).fingerprint

@@ -1,8 +1,8 @@
-"""Phase 4 (A6) : descriptions de labels du workflow de référence adaptées à GLiNER.
+"""Phase 4 (A6): label descriptions of the reference workflow suited to GLiNER.
 
-Mesures locales (docs/calibration.md) : une courte liste de noms dans la langue des
-demandes l'emporte sur une phrase, des verbes ou l'anglais ; ce test garde ce style et la
-cohérence entre le modèle, le guide et le routeur par défaut.
+Local measurements (docs/calibration.md): a short list of nouns in the language of the
+requests beats a sentence, verbs or English; this test keeps that style and the
+consistency between the template, the guide and the default router.
 """
 
 from __future__ import annotations
@@ -18,8 +18,8 @@ def test_every_label_has_a_short_noun_list_description():
     for name, label in _labels().items():
         description = label["description"]
         assert description and len(description) <= 70, name
-        assert ":" not in description and "." not in description, name  # pas de phrase
-        assert "," in description or " ou " in description, name  # une liste
+        assert ":" not in description and "." not in description, name  # not a sentence
+        assert "," in description or " ou " in description, name  # a list
 
 
 def test_descriptions_are_the_measured_ones():

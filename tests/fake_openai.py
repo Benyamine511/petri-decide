@@ -1,4 +1,4 @@
-"""Faux serveur compatible OpenAI (local) : enregistre chaque requête reçue."""
+"""Fake OpenAI-compatible server (local): records every request received."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 class FakeOpenAI:
-    """``/v1/chat/completions`` : 401 si la clé n'est pas dans ``valid_keys`` (si fourni),
-    sinon ``status`` (200 par défaut) avec la réponse ``content``, après ``delay``
-    secondes."""
+    """``/v1/chat/completions``: 401 if the key is not in ``valid_keys`` (if given),
+    otherwise ``status`` (200 by default) with the ``content`` response, after ``delay``
+    seconds."""
 
     def __init__(self, *, valid_keys=None, status=200, content="ok", delay=0.0):
         self.delay = delay

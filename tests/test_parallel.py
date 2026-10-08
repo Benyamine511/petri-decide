@@ -1,4 +1,4 @@
-"""Fan-out : exécution réellement parallèle des exécutants indépendants."""
+"""Fan-out: truly parallel execution of independent executors."""
 
 import threading
 import time
@@ -10,7 +10,7 @@ from petri_decide import Orchestrator, RunError
 
 
 def test_independent_executors_run_concurrently():
-    barrier = threading.Barrier(2, timeout=5)  # bloquerait si l'exécution était séquentielle
+    barrier = threading.Barrier(2, timeout=5)  # would block if the execution were sequential
 
     def worker(name):
         def run(task):
@@ -23,7 +23,7 @@ def test_independent_executors_run_concurrently():
     assert result.final_state == "done"
     assert result.path == ("split", "run_a", "run_b", "join")
     assert dict(result.data) == {"a": "A", "b": "B"}
-    assert result.output == "B"  # dernière sortie dans l'ordre du lot : déterministe
+    assert result.output == "B"  # last output in batch order: deterministic
 
 
 def test_parallelism_can_be_disabled():

@@ -1,9 +1,9 @@
-"""I5 (c) : un routeur en panne ou un hook qui lève ne font plus planter le run, et
-``verify`` signale les points de décision sans transition ``error``.
+"""I5 (c): a failing router or a hook that raises no longer crash the run, and
+``verify`` reports the decision points without an ``error`` transition.
 
-En 0.3.0 : ``verify`` répondait ``ok`` sans avertissement alors qu'une entrée
-malformée arrêtait le run (``MalformedInput``) ; un routeur hors contrat
-(``ContractViolation``) ou un hook qui lève (``KeyError``) faisaient planter le run.
+In 0.3.0: ``verify`` answered ``ok`` without a warning while a malformed input stopped the
+run (``MalformedInput``); a router out of contract (``ContractViolation``) or a hook that
+raises (``KeyError``) crashed the run.
 """
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ class Broken:
     [
         (Broken(), "RuntimeError"),
         (FixedRouter({"simple": 0.7, "complexe": 0.7, "humain": 0.0}), "ContractViolation"),
-        (FixedRouter({"simple": 1.0}), "ContractViolation"),  # labels manquants
+        (FixedRouter({"simple": 1.0}), "ContractViolation"),  # missing labels
     ],
 )
 def test_router_failure_goes_to_fallback_and_is_traced(tmp_path, router, error_type):
@@ -56,7 +56,7 @@ def test_router_failure_goes_to_fallback_and_is_traced(tmp_path, router, error_t
         "Bonjour"
     )
     assert result.final_state == "deployed"
-    assert result.path[0] == "route_human"  # repli du point
+    assert result.path[0] == "route_human"  # fallback of the point
     decision = result.decisions[0]
     assert decision.reason == "router_error" and decision.label is None
     assert any(error_type in e for e in result.errors)

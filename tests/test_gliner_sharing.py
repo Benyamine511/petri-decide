@@ -1,9 +1,9 @@
-"""Phase 4 : routeurs GLiNER chargés à la demande et partagés entre orchestrateurs.
+"""Phase 4: GLiNER routers loaded on demand and shared between orchestrators.
 
-Avant 0.4 : chaque ``GlinerOnnxRouter`` / ``GlinerRouter`` chargeait son modèle à la
-construction (environ 24 s pour l'export ONNX multi), même pour ``verify --no-smoke``,
-et deux orchestrateurs sur la même configuration le chargeaient deux fois. Un export
-incomplet (``model.onnx`` absent) n'était détecté qu'au chargement.
+Before 0.4: each ``GlinerOnnxRouter`` / ``GlinerRouter`` loaded its model at construction
+(about 24 s for the multi ONNX export), even for ``verify --no-smoke``, and two
+orchestrators on the same configuration loaded it twice. An incomplete export
+(``model.onnx`` missing) was only detected at load time.
 """
 
 from __future__ import annotations
@@ -67,10 +67,10 @@ def test_onnx_model_is_shared_between_routers(tmp_path):
     export = make_export(tmp_path / "e", "model.onnx", "model_int8.onnx", "tokenizer.json")
     first, second = GlinerOnnxRouter(export), GlinerOnnxRouter(export)
     first.load()
-    assert second.loaded  # même export, même fichier : même instance
+    assert second.loaded  # same export, same file: same instance
     second.probabilities("x", LABELS, "")
     assert instances(export) == 1
-    GlinerOnnxRouter(export, model_file="model_int8.onnx").load()  # autre fichier
+    GlinerOnnxRouter(export, model_file="model_int8.onnx").load()  # another file
     GlinerOnnxRouter(export, shared=False).load()  # instance propre
     assert instances(export) == 3
 
@@ -102,7 +102,7 @@ def test_shared_between_two_orchestrators(tmp_path):
     config = load_yaml(TEMPLATE)
     config["routing"]["router"] = {"type": "gliner-onnx", "export_dir": str(export)}
     first, second = Orchestrator(config), Orchestrator(config)
-    assert instances(export) == 0  # rien de chargé à la construction
+    assert instances(export) == 0  # nothing loaded at construction
     first.run("Compare A et B.")
     second.run("Résume ce texte.")
     assert instances(export) == 1

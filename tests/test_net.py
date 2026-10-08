@@ -1,4 +1,4 @@
-"""Sémantique d'un pas : priorités, lots parallèles, décisions, fin propre."""
+"""Semantics of a step: priorities, parallel batches, decisions, clean end."""
 
 import pytest
 

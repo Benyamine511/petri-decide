@@ -1,7 +1,7 @@
-"""Phase 4 (A3) : ``petri-decide doctor``, diagnostic sans réseau ni requête LLM.
+"""Phase 4 (A3): ``petri-decide doctor``, diagnosis without network or LLM request.
 
-Avant 0.4 : aucune commande de diagnostic ; une variable de clé absente, un extra
-manquant ou un export GLiNER incomplet n'apparaissaient qu'au premier run.
+Before 0.4: no diagnosis command; a missing key variable, a missing extra or an incomplete
+GLiNER export only showed up at the first run.
 """
 
 from __future__ import annotations
@@ -151,7 +151,7 @@ def test_gliner_onnx_export(tmp_path):
 def test_hf_cache_detection(tmp_path, monkeypatch):
     pytest.importorskip("huggingface_hub")
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "vide"))
-    assert doctor._hf_cached(str(tmp_path)) is True  # chemin local
+    assert doctor._hf_cached(str(tmp_path)) is True  # local path
     assert doctor._hf_cached("org/modele-absent") is False
 
 

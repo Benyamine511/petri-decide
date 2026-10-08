@@ -1,9 +1,9 @@
-"""I5 (a) : les requêtes réellement envoyées au modèle sont comptées, même en cas d'échec,
-et le SDK OpenAI ne fait plus de nouvelles tentatives cachées.
+"""I5 (a): the requests really sent to the model are counted, even when they fail,
+and the OpenAI SDK no longer makes hidden retries.
 
-En 0.3.0 : ``PydanticAIExecutor`` ne comptait l'usage qu'en cas de succès
-(``result.calls == 0`` et ``execution_failed.calls == 0`` après de vraies requêtes), et
-le client OpenAI gardait ``max_retries=2`` (jusqu'à 3 requêtes HTTP par requête modèle).
+In 0.3.0: ``PydanticAIExecutor`` only counted the usage on success (``result.calls == 0``
+and ``execution_failed.calls == 0`` after real requests), and the OpenAI client kept
+``max_retries=2`` (up to 3 HTTP requests per model request).
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def test_failed_request_is_counted_and_not_retried_by_the_sdk(status):
         view, counter = _view(max_calls=3)
         with pytest.raises(ExecutionError):
             executor(view)
-    assert len(server.requests) == 1  # max_retries=0 : aucune tentative cachée
+    assert len(server.requests) == 1  # max_retries=0: no hidden retry
     assert counter.used == 1
 
 
@@ -59,8 +59,8 @@ def test_successful_call_counts_http_requests():
 
 
 def test_openai_model_by_name_uses_the_same_guarantees(monkeypatch):
-    """``openai:...`` sans option de clé : OPENAI_API_KEY relue à chaque appel, pas de
-    nouvelle tentative cachée, requêtes comptées."""
+    """``openai:...`` without a key option: OPENAI_API_KEY read again at each call, no
+    hidden retry, requests counted."""
     with FakeOpenAI(status=500) as server:
         monkeypatch.setenv("OPENAI_BASE_URL", server.base_url)
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-0002")
@@ -72,7 +72,7 @@ def test_openai_model_by_name_uses_the_same_guarantees(monkeypatch):
 
 
 def test_run_counts_the_requests_of_failed_attempts():
-    """Deux tentatives (relance par le réseau) contre un serveur en panne."""
+    """Two attempts (retry through the net) against a failing server."""
     audit = MemoryAuditSink()
     with FakeOpenAI(status=500) as server:
         executor = PydanticAIExecutor("m", base_url=server.base_url, api_key_env="MY_KEY")
@@ -83,7 +83,7 @@ def test_run_counts_the_requests_of_failed_attempts():
 
 
 def test_tool_loop_over_budget_is_counted():
-    """Scénario r12 : un agent qui boucle sur un outil dépasse max_calls."""
+    """Scenario r12: an agent looping on a tool exceeds max_calls."""
     requests = []
 
     def looping(messages, info):

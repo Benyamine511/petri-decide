@@ -1,9 +1,9 @@
-"""Phase 4 : ``run``/``resume`` en CLI refusent l'approbation automatique *implicite*.
+"""Phase 4: ``run``/``resume`` on the CLI refuse *implicit* automatic approval.
 
-Avant 0.4 : un relecteur sans politique dans ``humans`` approuvait toutes les revues en
-silence lors d'un ``petri-decide run`` (seul ``verify`` le signalait). Désormais : erreur
-(code 2) sauf ``--allow-approve-all`` ; un ``type: approve_all`` écrit dans la
-configuration reste accepté (choix explicite) avec un avertissement sur stderr.
+Before 0.4: a reviewer without a policy in ``humans`` silently approved every review
+during a ``petri-decide run`` (only ``verify`` reported it). Now: error (exit code 2)
+unless ``--allow-approve-all``; a ``type: approve_all`` written in the configuration is
+still accepted (explicit choice) with a warning on stderr.
 """
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from helpers import TEMPLATE, base_config
 from petri_decide import FileCheckpointStore, Orchestrator
 from test_cli import call
 
-TEXT = "plainte du client"  # routé vers la revue humaine
+TEXT = "plainte du client"  # routed to human review
 
 
 def _write(tmp_path, humans=None):
@@ -68,6 +68,6 @@ def test_resume_applies_the_same_rule(tmp_path):
 
 
 def test_python_api_is_unchanged(tmp_path):
-    """L'API Python ne change pas : seul verify() avertit, comme en 0.3."""
+    """The Python API does not change: only verify() warns, as in 0.3."""
     result = Orchestrator(_write(tmp_path)).run(TEXT)
     assert result.final_state == "done"

@@ -1,8 +1,8 @@
-"""Phase 4 (B) : API publique courte et stable.
+"""Phase 4 (B): short and stable public API.
 
-Avant 0.4 : il fallait connaître ``Orchestrator`` et fournir son propre workflow ; aucun
-hello world ne tournait sans écrire de fichier. Désormais ``petri_decide.load(...)`` et
-``petri_decide.example_config()`` ; ``__all__``, docstrings et ``py.typed`` sont vérifiés.
+Before 0.4: you had to know ``Orchestrator`` and provide your own workflow; no hello world
+ran without writing a file. Now ``petri_decide.load(...)`` and
+``petri_decide.example_config()``; ``__all__``, docstrings and ``py.typed`` are checked.
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def test_example_config_is_the_bundled_template():
 
 def test_all_is_unique_and_resolvable():
     names = petri_decide.__all__
-    assert len(names) == len(set(names))  # l'ordre est vérifié par ruff (RUF022)
+    assert len(names) == len(set(names))  # the order is checked by ruff (RUF022)
     for name in names:
         assert hasattr(petri_decide, name), name
     namespace: dict[str, object] = {}

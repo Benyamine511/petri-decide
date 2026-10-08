@@ -1,4 +1,4 @@
-"""Contrat des exécutants : vue immuable, budget d'appels, secrets, fabrique."""
+"""Executor contract: immutable view, call budget, secrets, factory."""
 
 from dataclasses import FrozenInstanceError
 

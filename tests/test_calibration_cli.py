@@ -1,9 +1,9 @@
-"""Phase 3, point 16 : messages de calibration sans ambiguïté.
+"""Phase 3, item 16: unambiguous calibration messages.
 
-En 0.3.0 : « couverture » désignait deux mesures différentes (part routée
-automatiquement dans le balayage de tau, label vrai dans l'ensemble prédit en conforme),
-le nombre affiché comptait les entrées malformées ignorées, et évaluer sur le jeu de
-calibration lui-même passait sans avertissement.
+In 0.3.0: "couverture" (coverage) meant two different measures (share routed
+automatically in the tau sweep, true label in the predicted set in conformal mode), the
+number shown counted the ignored malformed inputs, and evaluating on the calibration set
+itself passed without a warning.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from test_cli import call
 def test_sweep_says_auto_routing_and_counts_usable_examples(tmp_path):
     labeled = tmp_path / "l.jsonl"
     lines = (EXAMPLES / "labeled.jsonl").read_text(encoding="utf-8").splitlines()
-    extra = json.dumps({"text": "   ", "label": "simple"})  # malformée : ignorée
+    extra = json.dumps({"text": "   ", "label": "simple"})  # malformed: ignored
     labeled.write_text("\n".join([*lines, extra]) + "\n", encoding="utf-8")
     code, out, _ = call("calibrate", TEMPLATE, labeled)
     assert code == 0
@@ -38,7 +38,7 @@ def test_conformal_eval_labels_and_disjointness_warning(tmp_path):
         "--alpha",
         "0.2",
         "--eval",
-        EXAMPLES / "labeled.jsonl",  # même jeu : à signaler
+        EXAMPLES / "labeled.jsonl",  # same set: to be reported
     )
     assert code == 0
     assert "conformal coverage" in out and "true label in the predicted set" in out

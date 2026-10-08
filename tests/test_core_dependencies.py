@@ -1,7 +1,7 @@
-"""Phase 4 : PyYAML devient une dépendance du cœur.
+"""Phase 4: PyYAML becomes a core dependency.
 
-Avant 0.4 : ``pip install petri-decide`` puis ``petri-decide init`` / ``verify`` échouait
-sur le workflow YAML généré tant que l'extra ``[yaml]`` n'était pas installé.
+Before 0.4: ``pip install petri-decide`` then ``petri-decide init`` / ``verify`` failed on
+the generated YAML workflow as long as the ``[yaml]`` extra was not installed.
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def _project():
 def test_pyyaml_is_a_core_dependency_and_the_extra_still_exists():
     project = _project()
     assert any(dep.startswith("pyyaml") for dep in project["dependencies"])
-    assert project["optional-dependencies"]["yaml"] == ["pyyaml>=6"]  # compatibilité 0.3
+    assert project["optional-dependencies"]["yaml"] == ["pyyaml>=6"]  # 0.3 compatibility
 
 
 def test_missing_pyyaml_gives_a_clear_error(monkeypatch):

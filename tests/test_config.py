@@ -1,4 +1,4 @@
-"""Chargement et validation stricte de la configuration."""
+"""Loading and strict validation of the configuration."""
 
 import json
 

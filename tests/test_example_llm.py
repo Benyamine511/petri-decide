@@ -1,8 +1,8 @@
-"""Phase 4 (D) : exemple prêt à l'emploi avec un vrai LLM compatible OpenAI.
+"""Phase 4 (D): ready-to-use example with a real OpenAI-compatible LLM.
 
-Vérifié ici sans réseau : workflow identique à ``init --template openai``, prouvé, et
-script qui refuse de partir (code 1, variable nommée, aucune requête) sans clé. Le test
-réel est tests/test_real_llm.py.
+Checked here without network: workflow identical to ``init --template openai``, proven,
+and a script that refuses to start (exit code 1, variable named, no request) without a
+key. The real test is tests/test_real_llm.py.
 """
 
 from __future__ import annotations

@@ -1,24 +1,21 @@
-"""Les extraits de la documentation sont exécutés ou contrôlés par la suite.
+"""The documentation snippets are run or checked by the suite.
 
-Pour chaque bloc de code des pages Markdown (README, docs/, examples/, fichiers
-communautaires) :
+For each code block of the Markdown pages (README, docs/, examples/, community files):
 
-- ``python`` : exécuté tel quel dans un projet de départ (``petri-decide init
-  my-project``, ``workflow.yaml`` copié à la racine, ``audit.jsonl`` produit par un run).
-  Un bloc précédé de ``<!-- doc-test: fragment ... -->`` dépend de variables du contexte
-  (``cfg``, une politique maison…) : il est seulement compilé, ses imports de
-  ``petri_decide`` sont résolus, et tout nom de l'API publique qu'il utilise doit y être
-  importé ;
-- ``console`` : chaque commande ``$ petri-decide ...`` est exécutée (dans l'ordre de la
-  page, dans un dossier vide) et les lignes affichées par la documentation doivent
-  apparaître dans la sortie réelle, dans le même ordre (une ligne terminée par ``...``
-  est comparée sur son début) ; ``doctor`` dépend de la machine et n'est qu'analysé ;
-- ``bash`` : chaque ligne ``petri-decide ...`` est analysée par le parseur de la CLI ;
-- ``yaml`` : analysé par ``yaml.safe_load`` ;
-- liens relatifs : fichier existant et, pour ``#ancre``, titre existant (slug GitHub).
+- ``python``: run as is in a starter project (``petri-decide init my-project``,
+  ``workflow.yaml`` copied to the root, ``audit.jsonl`` produced by a run). A block
+  preceded by ``<!-- doc-test: fragment ... -->`` depends on context variables (``cfg``, a
+  custom policy…): it is only compiled, its ``petri_decide`` imports are resolved, and any
+  public API name it uses must be imported in it;
+- ``console``: each ``$ petri-decide ...`` command is run (in page order, in an empty
+  folder) and the lines shown by the documentation must appear in the real output, in the
+  same order (a line ending with ``...`` is compared on its beginning); ``doctor`` depends
+  on the machine and is only parsed;
+- ``bash``: each ``petri-decide ...`` line is parsed by the CLI parser;
+- ``yaml``: parsed by ``yaml.safe_load``;
+- relative links: existing file and, for ``#anchor``, existing heading (GitHub slug).
 
-Les options de chaque sous-commande doivent aussi figurer dans le tableau de
-``docs/cli.md``.
+The options of each subcommand must also appear in the table of ``docs/cli.md``.
 """
 
 from __future__ import annotations
@@ -57,13 +54,13 @@ _FENCE = re.compile(r"^```(\w*)\n(.*?)^```", re.S | re.M)
 _FRAGMENT = "<!-- doc-test: fragment"
 _LINK = re.compile(r"\]\(([^)\s]+)\)")
 _HEADING = re.compile(r"^#{1,6} (.+)$", re.M)
-# doctor décrit la machine (version de Python, extras, variables) : sortie non comparable.
+# doctor describes the machine (Python version, extras, variables): output not comparable.
 _MACHINE_DEPENDENT = {"doctor"}
 
 
 @dataclass(frozen=True)
 class Block:
-    """Un bloc de code d'une page."""
+    """A code block of a page."""
 
     page: Path
     line: int
@@ -107,7 +104,7 @@ YAML = _blocks("yaml")
 
 
 def _clean_env() -> dict[str, str]:
-    # Aucune clé ni jeton n'est transmis aux extraits (audit non signé, pas de LLM).
+    # No key or token is passed to the snippets (unsigned audit, no LLM).
     return {k: v for k, v in os.environ.items() if not k.endswith(("_KEY", "_TOKEN"))}
 
 
@@ -150,7 +147,7 @@ def test_python_snippet_runs(block: Block, starter_project: Path, tmp_path: Path
         timeout=120,
         check=False,
     )
-    assert proc.returncode == 0, f"{block.id} :\n{proc.stderr}"
+    assert proc.returncode == 0, f"{block.id}:\n{proc.stderr}"
 
 
 def _imported_names(tree: ast.Module) -> set[str]:
@@ -171,23 +168,23 @@ def test_python_fragment_compiles_and_imports_what_it_uses(block: Block):
         if isinstance(node, ast.ImportFrom) and (node.module or "").startswith("petri_decide"):
             module = importlib.import_module(str(node.module))
             for alias in node.names:
-                assert hasattr(module, alias.name), f"{block.id} : {node.module}.{alias.name}"
+                assert hasattr(module, alias.name), f"{block.id}: {node.module}.{alias.name}"
     used = {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
     public = set(petri_decide.__all__) - set(dir(builtins))
     missing = sorted((used & public) - _imported_names(tree))
-    assert not missing, f"{block.id} : noms de petri_decide utilisés sans import : {missing}"
+    assert not missing, f"{block.id}: petri_decide names used without import: {missing}"
 
 
 def _commands(block: Block) -> list[tuple[list[str], list[str]]]:
-    """Commandes ``$ petri-decide`` d'un bloc console, avec les lignes affichées."""
+    """``$ petri-decide`` commands of a console block, with the lines shown."""
     commands: list[tuple[list[str], list[str]]] = []
     for line in block.body.splitlines():
         if line.startswith("$ "):
             argv = shlex.split(line[2:])
-            assert argv[0] == "petri-decide", f"{block.id} : {line}"
+            assert argv[0] == "petri-decide", f"{block.id}: {line}"
             commands.append((argv[1:], []))
         elif line.strip():
-            assert commands, f"{block.id} : sortie sans commande"
+            assert commands, f"{block.id}: output without a command"
             commands[-1][1].append(line.rstrip())
     return commands
 
@@ -204,8 +201,8 @@ def _assert_shown_lines_in_output(expected: list[str], actual: str, where: str) 
                 break
         else:
             pytest.fail(
-                f"{where} : ligne documentée absente de la sortie réelle :\n{shown}\n"
-                f"--- sortie réelle ---\n{actual}"
+                f"{where}: documented line missing from the real output:\n{shown}\n"
+                f"--- real output ---\n{actual}"
             )
 
 
@@ -222,7 +219,7 @@ def test_console_sessions_print_what_is_documented(page: Path, tmp_path: Path, m
             out, err = io.StringIO(), io.StringIO()
             code = cli.main(argv, out=out, err=err)
             output = out.getvalue() + err.getvalue()
-            assert code == 0, f"{block.id} : petri-decide {shlex.join(argv)}\n{output}"
+            assert code == 0, f"{block.id}: petri-decide {shlex.join(argv)}\n{output}"
             _assert_shown_lines_in_output(shown, output, f"{block.id} ({argv[0]})")
 
 
@@ -245,7 +242,7 @@ def test_bash_cli_lines_parse(block: Block):
             with contextlib.redirect_stderr(err):
                 parser.parse_args(argv)
         except SystemExit:
-            pytest.fail(f"{block.id} : {line}\n{err.getvalue()}")
+            pytest.fail(f"{block.id}: {line}\n{err.getvalue()}")
 
 
 @pytest.mark.parametrize("block", YAML, ids=_id)
@@ -298,12 +295,12 @@ def test_every_cli_option_is_in_the_cli_table():
     missing = []
     for name, sub in subparsers.choices.items():
         rows = [row for row in table if row.startswith(f"| `petri-decide {name} ")]
-        assert rows, f"docs/cli.md : sous-commande {name} absente du tableau"
+        assert rows, f"docs/cli.md: subcommand {name} missing from the table"
         for action in sub._actions:
             options = [o for o in action.option_strings if o.startswith("--") and o != "--help"]
             if options and not any(o in row for o in options for row in rows):
                 missing.append(f"{name} {options[0]}")
-    assert not missing, f"options absentes du tableau de docs/cli.md : {missing}"
+    assert not missing, f"options missing from the table of docs/cli.md: {missing}"
 
 
 def test_every_configuration_key_is_in_the_reference():
@@ -325,7 +322,7 @@ def test_every_configuration_key_is_in_the_reference():
         | set().union(*executors._ALLOWED.values())
     )
     missing = sorted(key for key in keys if f"`{key}`" not in text)
-    assert not missing, f"clés de configuration absentes de docs/configuration.md : {missing}"
+    assert not missing, f"configuration keys missing from docs/configuration.md: {missing}"
 
 
 def test_api_reference_is_up_to_date_and_complete():

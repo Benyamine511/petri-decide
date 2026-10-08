@@ -1,8 +1,8 @@
-"""Phase 3, point 7 : écritures durables (fsync) de l'audit JSONL et des checkpoints.
+"""Phase 3, item 7: durable writes (fsync) of the JSONL audit and the checkpoints.
 
-En 0.3.0, ``JsonlAuditSink`` annonçait « force l'écriture sur disque » mais ne faisait
-que ``flush`` ; ``FileCheckpointStore`` ne synchronisait pas le dossier après
-``os.replace`` (le renommage pouvait être perdu à une coupure de courant).
+In 0.3.0, ``JsonlAuditSink`` claimed to "force the write to disk" but only did a
+``flush``; ``FileCheckpointStore`` did not sync the folder after ``os.replace`` (the
+rename could be lost in a power cut).
 """
 
 from __future__ import annotations
@@ -36,15 +36,15 @@ def _event(seq: int) -> AuditEvent:
     )
 
 
-# Windows ne sait pas synchroniser un dossier (fsync_directory y est sans effet, documenté).
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="fsync de dossier : POSIX")
+# Windows cannot sync a folder (fsync_directory has no effect there, documented).
+posix_only = pytest.mark.skipif(sys.platform == "win32", reason="folder fsync: POSIX")
 
 
 @posix_only
 def test_jsonl_sink_is_durable_by_default(tmp_path, fsyncs):
     sink = JsonlAuditSink(tmp_path / "audit.jsonl")
     sink.emit(_event(1))
-    assert fsyncs == ["fichier", "dossier"]  # création : le dossier aussi
+    assert fsyncs == ["fichier", "dossier"]  # creation: the folder too
     sink.emit(_event(2))
     assert fsyncs == ["fichier", "dossier", "fichier"]
     assert len((tmp_path / "audit.jsonl").read_text().splitlines()) == 2

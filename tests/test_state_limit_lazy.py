@@ -1,7 +1,7 @@
-"""Phase 3, point 6 : ``state_limit`` est contrôlé pendant l'énumération des issues.
+"""Phase 3, item 6: ``state_limit`` is checked while enumerating the outcomes.
 
-En 0.3.0, un lot de k exécutants avec ``on_failure`` produisait ses 2^k successeurs
-(liste complète en mémoire) avant le contrôle de ``state_limit`` (r10).
+In 0.3.0, a batch of k executors with ``on_failure`` produced its 2^k successors (complete
+list in memory) before ``state_limit`` was checked (r10).
 """
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ def fan_net(k: int):
 
 
 def test_state_limit_stops_the_enumeration_of_a_large_batch():
-    net = fan_net(18)  # 2^18 = 262 144 combinaisons dans un seul lot
+    net = fan_net(18)  # 2^18 = 262,144 combinations in a single batch
     start = time.perf_counter()
     report = verify_net(net, state_limit=100)
     elapsed = time.perf_counter() - start

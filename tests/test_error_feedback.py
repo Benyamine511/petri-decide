@@ -1,8 +1,8 @@
-"""Phase 3, point 14 c : le prompt de la tentative suivante ne contient pas l'erreur brute.
+"""Phase 3, item 14 c: the prompt of the next attempt does not contain the raw error.
 
-En 0.3.0, ``task.errors`` était recopié tel quel dans le prompt : corps de la réponse
-HTTP d'une erreur de serveur (PydanticAI), URL du serveur, caractères de contrôle,
-longueur illimitée, tous les échecs depuis le début du run.
+In 0.3.0, ``task.errors`` was copied as is into the prompt: HTTP response body of a server
+error (PydanticAI), server URL, control characters, unlimited length, every failure since
+the start of the run.
 """
 
 from __future__ import annotations

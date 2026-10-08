@@ -1,8 +1,8 @@
-"""I4 : un même ``run_id`` ne s'exécute qu'une fois à la fois, sans verrou orphelin.
+"""I4: the same ``run_id`` only runs once at a time, without an orphan lock.
 
-En 0.3.0, ``run`` vérifiait l'absence de checkpoint puis démarrait (TOCTOU) : avec
-``FileCheckpointStore``, 5 lancements simultanés sur 8 exécutaient l'exécutant pour le
-même run. Désormais le run est réservé avant tout traitement (``RunLockedError``).
+In 0.3.0, ``run`` checked that there was no checkpoint then started (TOCTOU): with
+``FileCheckpointStore``, 5 simultaneous starts out of 8 ran the executor for the same run.
+Now the run is reserved before any processing (``RunLockedError``).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _locked():
 
 
 class SlowSave(MemoryCheckpointStore):
-    """Stockage distant simulé (latence de 10 ms par sauvegarde)."""
+    """Simulated remote storage (10 ms latency per save)."""
 
     def save(self, run_id, state):
         time.sleep(0.01)
@@ -40,7 +40,7 @@ class SlowSave(MemoryCheckpointStore):
 
 
 class PlainStore:
-    """Stockage maison sans ``claim`` / ``release`` (repli : exclusivité dans le processus)."""
+    """Custom storage without ``claim`` / ``release`` (fallback: exclusivity within the process)."""
 
     def __init__(self):
         self._inner = SlowSave()
@@ -60,15 +60,15 @@ class PlainStore:
 
 def _stores(tmp_path):
     return {
-        "fichier": FileCheckpointStore(tmp_path / "ck"),
-        "mémoire-lente": SlowSave(),
-        "maison-sans-claim": PlainStore(),
+        "file": FileCheckpointStore(tmp_path / "ck"),
+        "slow-memory": SlowSave(),
+        "custom-without-claim": PlainStore(),
     }
 
 
-@pytest.mark.parametrize("kind", ["fichier", "mémoire-lente", "maison-sans-claim"])
+@pytest.mark.parametrize("kind", ["file", "slow-memory", "custom-without-claim"])
 def test_concurrent_duplicates_execute_once(tmp_path, kind):
-    """Scénarios r07 (O) et r08 : 8 lancements simultanés du même run_id."""
+    """Scenarios r07 (O) and r08: 8 simultaneous starts of the same run_id."""
     store = _stores(tmp_path)[kind]
     ran = []
 
@@ -85,7 +85,7 @@ def test_concurrent_duplicates_execute_once(tmp_path, kind):
     done = [r for r in results if isinstance(r, petri_decide.Result)]
     refused = [r for r in results if isinstance(r, Exception)]
     assert len(done) == 1 and len(refused) == 7
-    # Refus propres : déjà en cours, ou déjà enregistré (lancement arrivé après la fin).
+    # Clean refusals: already running, or already recorded (start arrived after the end).
     assert all(isinstance(r, CheckpointError) for r in refused)
     assert any(isinstance(r, _locked()) for r in refused)
     assert all("resume" in str(r) for r in refused)
@@ -121,7 +121,7 @@ def test_second_launch_fails_cleanly_without_calling_the_executor(tmp_path, with
         release.set()
         worker.join(5)
     assert ran == ["r"]
-    # Le verrou est rendu à la fin : un nouveau run_id passe, et le même est « enregistré ».
+    # The lock is released at the end: a new run_id goes through, and the same one is "recorded".
     if with_store:
         with pytest.raises(CheckpointError, match="already saved"):
             orch.run(SIMPLE, run_id="r")
@@ -132,7 +132,7 @@ def test_lock_is_released_when_the_run_fails(tmp_path):
     store = FileCheckpointStore(tmp_path / "ck")
 
     def broken(task):
-        raise KeyboardInterrupt  # arrêt brutal au milieu du run
+        raise KeyboardInterrupt  # abrupt stop in the middle of the run
 
     with pytest.raises(KeyboardInterrupt):
         Orchestrator(TEMPLATE, executors={"agent": broken}, checkpoints=store).run(
@@ -163,7 +163,7 @@ def _start_holder(directory):
 
 
 def test_another_process_holds_the_run_then_crashes(tmp_path):
-    """Exclusivité entre processus, puis verrou orphelin après un arrêt brutal (SIGKILL)."""
+    """Exclusivity between processes, then orphan lock after an abrupt stop (SIGKILL)."""
     directory = tmp_path / "ck"
     store = FileCheckpointStore(directory)
     ran = []
@@ -179,13 +179,13 @@ def test_another_process_holds_the_run_then_crashes(tmp_path):
     finally:
         holder.kill()  # SIGKILL sous POSIX, TerminateProcess sous Windows
         holder.wait(5)
-    assert (directory / "r.lock").exists()  # fichier orphelin laissé par le crash
+    assert (directory / "r.lock").exists()  # orphan file left by the crash
     assert orch.run(SIMPLE, run_id="r").final_state is not None
     assert ran == [1]
 
 
 def test_resume_after_a_hard_crash_of_another_process(tmp_path):
-    """Un processus meurt en plein run (os._exit) : la reprise fonctionne ailleurs."""
+    """A process dies in the middle of a run (os._exit): resumption works elsewhere."""
     directory = tmp_path / "ck"
     code = textwrap.dedent(
         f"""
@@ -202,7 +202,7 @@ def test_resume_after_a_hard_crash_of_another_process(tmp_path):
     assert subprocess.run([sys.executable, "-c", code], check=False).returncode == 9
     assert (directory / "r.lock").exists() and (directory / "r.json").exists()
     store = FileCheckpointStore(directory)
-    assert store.list_runs() == ["r"]  # le .lock n'est pas un run
+    assert store.list_runs() == ["r"]  # the .lock is not a run
     result = Orchestrator(TEMPLATE, checkpoints=store).resume("r")
     assert result.final_state is not None
 
@@ -215,12 +215,12 @@ def test_memory_store_claims():
     store.release("r")
     store.claim("r")
     store.release("r")
-    store.release("absent")  # sans erreur
+    store.release("absent")  # without error
 
 
 def test_file_store_claims_in_one_process(tmp_path):
     store = FileCheckpointStore(tmp_path)
-    other = FileCheckpointStore(tmp_path)  # autre instance, même dossier
+    other = FileCheckpointStore(tmp_path)  # other instance, same folder
     store.claim("r")
     for contender in (store, other):
         with pytest.raises(_locked()):
@@ -228,6 +228,6 @@ def test_file_store_claims_in_one_process(tmp_path):
     store.release("r")
     other.claim("r")
     other.release("r")
-    store.release("r")  # non détenu : sans erreur
+    store.release("r")  # not held: without error
     assert not (tmp_path / "r.lock").exists()
     assert list(tmp_path.iterdir()) == []

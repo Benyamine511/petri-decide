@@ -1,9 +1,9 @@
-"""C1 : un label interdit par une contrainte active ne peut jamais être la route choisie.
+"""C1: a label forbidden by an active constraint can never be the chosen route.
 
-En 0.3.0, les contraintes étaient appliquées l'une après l'autre : une contrainte
-pouvait rediriger de la masse vers un label qu'une contrainte précédente venait
-d'interdire (par exemple ``complexe → humain`` puis ``simple → complexe`` sur le
-drapeau ``pii`` : un texte avec une adresse e-mail partait au LLM).
+In 0.3.0, constraints were applied one after the other: a constraint could redirect mass
+to a label that a previous constraint had just forbidden (for example
+``complexe → humain`` then ``simple → complexe`` on the ``pii`` flag: a text with an
+e-mail address went to the LLM).
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from petri_decide.routing import Constraint, DecisionGate, DecisionPoint, LabelS
 
 LABELS = (LabelSpec("a", "ta"), LabelSpec("b", "tb"), LabelSpec("h", "th"))
 NAMES = ("a", "b", "h")
-# Détecteurs de test : le drapeau est levé si le mot-clé apparaît dans le texte.
+# Test detectors: the flag is raised if the keyword appears in the text.
 DETECTORS = {"pii": lambda text: "PII" in text, "f2": lambda text: "F2" in text}
 TEXTS = {(): "rien", ("pii",): "PII", ("f2",): "F2", ("pii", "f2"): "PII F2"}
 
@@ -43,11 +43,11 @@ def forbidden_by(constraints, flags):
     return {label for c in constraints if c.when in flags for label in c.forbid}
 
 
-# -- cas du rapport d'analyse (r01) ------------------------------------------------
+# -- cases from the analysis report (r01) ----------------------------------------------
 
 
 def test_chained_redirect_cannot_resurrect_a_forbidden_label():
-    """complexe→humain puis simple→complexe : complexe reste interdit (cas r01, variante 3)."""
+    """complexe→humain then simple→complexe: complexe stays forbidden (case r01, variant 3)."""
     constraints = (Constraint("pii", ("b",), "h"), Constraint("pii", ("a",), "b"))
     d = make_gate({"a": 0.7, "b": 0.2, "h": 0.1}, constraints).decide("PII")
     assert d.label != "b" and d.transition != "tb"
@@ -55,18 +55,18 @@ def test_chained_redirect_cannot_resurrect_a_forbidden_label():
 
 
 def test_redirect_to_a_label_forbidden_by_an_earlier_constraint():
-    """humain→simple puis complexe→humain : humain reste interdit (cas r01, variante 1)."""
+    """humain→simple then complexe→humain: humain stays forbidden (case r01, variant 1)."""
     constraints = (Constraint("pii", ("h",), "a"), Constraint("pii", ("b",), "h"))
     d = make_gate({"a": 0.05, "b": 0.9, "h": 0.05}, constraints).decide("PII")
     assert d.label != "h" and d.transition != "th"
     assert d.probabilities["h"] == 0.0 and d.probabilities["b"] == 0.0
-    # La masse de « b » ne peut aller que vers un label autorisé : elle est retirée.
+    # The mass of "b" can only go to an allowed label: it is removed.
     assert d.probabilities["a"] == pytest.approx(0.1)
     assert d.transition == "fb"
 
 
 def test_tau_zero_with_null_probabilities_never_selects_a_forbidden_label():
-    """tau = 0 et probabilités toutes nulles : le premier label (interdit) ne sort pas."""
+    """tau = 0 and all probabilities zero: the first (forbidden) label does not come out."""
     d = make_gate({"a": 0.0, "b": 0.0, "h": 0.0}, [Constraint("pii", ("a",))], tau=0.0).decide(
         "PII"
     )
@@ -77,10 +77,10 @@ def test_tau_zero_with_null_probabilities_never_selects_a_forbidden_label():
     "labels", [LABELS, (LabelSpec("a", "ta", tau=0.0), LabelSpec("b", "tb"), LabelSpec("h", "th"))]
 )
 def test_null_probability_never_routes_automatically(labels):
-    """tau = 0 (global ou du label) et probabilités nulles : repli, pas un label arbitraire.
+    """tau = 0 (global or per label) and zero probabilities: fallback, not an arbitrary label.
 
-    Variante r01 : avec « simple » interdit, la version corrigée des seules contraintes
-    choisissait le premier label autorisé (« complexe », donc le LLM) avec p = 0.
+    Variant r01: with "simple" forbidden, the version that only fixed the constraints chose
+    the first allowed label ("complexe", hence the LLM) with p = 0.
     """
     zero = {"a": 0.0, "b": 0.0, "h": 0.0}
     tau = 0.0 if labels is LABELS else 0.6
@@ -105,7 +105,7 @@ def test_all_labels_forbidden_goes_to_fallback():
 
 
 def test_mass_of_a_label_forbidden_twice_is_moved_once():
-    """Un label interdit par deux contraintes : sa masse n'est transférée qu'une fois."""
+    """A label forbidden by two constraints: its mass is transferred only once."""
     constraints = (Constraint("pii", ("a",), "b"), Constraint("f2", ("a",), "h"))
     d = make_gate({"a": 0.6, "b": 0.2, "h": 0.2}, constraints).decide("PII F2")
     assert d.probabilities == pytest.approx({"a": 0.0, "b": 0.8, "h": 0.2})
@@ -113,7 +113,7 @@ def test_mass_of_a_label_forbidden_twice_is_moved_once():
 
 
 def test_end_to_end_email_never_reaches_the_llm_even_if_the_loader_is_bypassed():
-    """Scénario r01 (variante 3) de bout en bout, configuration injectée sans validation."""
+    """Scenario r01 (variant 3) end to end, configuration injected without validation."""
     config = load_config(TEMPLATE)
     point = dataclasses.replace(
         config.points[0],
@@ -133,7 +133,7 @@ def test_end_to_end_email_never_reaches_the_llm_even_if_the_loader_is_bypassed()
 
 
 def test_final_guard_sends_a_forbidden_label_to_fallback():
-    """Garde-fou final : même si la sélection produisait un label interdit, il est refusé."""
+    """Final safeguard: even if the selection produced a forbidden label, it is refused."""
     from petri_decide.routing.gate import FORBIDDEN_LABEL, Decision, _enforce_forbidden
 
     leaked = Decision("p", "ta", "a", 0.9, "confident", {"a": 0.9}, ("pii",), None, "sha256:x")
@@ -143,7 +143,7 @@ def test_final_guard_sends_a_forbidden_label_to_fallback():
     assert _enforce_forbidden(leaked, frozenset({"b"}), "fb") is leaked
 
 
-# -- propriété : grille exhaustive ---------------------------------------------------
+# -- property: exhaustive grid -------------------------------------------------------
 
 _GRID = [
     {"a": i / 2, "b": j / 2, "h": k / 2}
@@ -188,12 +188,12 @@ def _check_never_forbidden(tau, conformal=None, labels=LABELS):
 
 @pytest.mark.parametrize("tau", [0.0, 0.3, 0.6])
 def test_property_forbidden_label_is_never_the_route_with_tau(tau):
-    """Pour toute combinaison (1 ou 2 contraintes, drapeaux, probabilités), aucun label
-    interdit par une contrainte active n'est choisi, ni sa transition."""
+    """For every combination (1 or 2 constraints, flags, probabilities), no label
+    forbidden by an active constraint is chosen, nor its transition."""
     _check_never_forbidden(tau)
 
 
-# -- validation au chargement --------------------------------------------------------
+# -- validation at load time -----------------------------------------------------------
 
 
 def _template_with(constraints, detectors=("pii",)):
@@ -206,7 +206,7 @@ def _template_with(constraints, detectors=("pii",)):
 @pytest.mark.parametrize(
     ("constraints", "detectors"),
     [
-        # Même drapeau, ordre r01 variante 3.
+        # Same flag, order r01 variant 3.
         (
             [
                 {"when": "pii", "forbid": ["complexe"], "redirect": "humain"},
@@ -214,7 +214,7 @@ def _template_with(constraints, detectors=("pii",)):
             ],
             ("pii",),
         ),
-        # Même drapeau, ordre r01 variante 1 (redirect vers un label interdit plus haut).
+        # Same flag, order r01 variant 1 (redirect to a label forbidden higher up).
         (
             [
                 {"when": "pii", "forbid": ["humain"], "redirect": "simple"},
@@ -222,7 +222,7 @@ def _template_with(constraints, detectors=("pii",)):
             ],
             ("pii",),
         ),
-        # Drapeaux différents : deux détecteurs peuvent se lever sur le même texte.
+        # Different flags: two detectors can be raised on the same text.
         (
             [
                 {"when": "pii", "forbid": ["complexe"], "redirect": "humain"},
@@ -230,7 +230,7 @@ def _template_with(constraints, detectors=("pii",)):
             ],
             ("pii", "secret"),
         ),
-        # Redirect vers un label interdit par la contrainte elle-même.
+        # Redirect to a label forbidden by the constraint itself.
         ([{"when": "pii", "forbid": ["complexe"], "redirect": "complexe"}], ("pii",)),
     ],
 )

@@ -1,11 +1,11 @@
-"""I1 : audit chaîné par run, HMAC-SHA256 avec une clé, vérification ``audit-verify``.
+"""I1: audit chained per run, HMAC-SHA256 with a key, ``audit-verify`` verification.
 
-En 0.3.0, les événements n'étaient pas chaînés : on pouvait supprimer, modifier ou
-réordonner des lignes du fichier d'audit sans que rien ne le signale, et les empreintes
-SHA-256 nues d'une demande courte se retrouvaient par dictionnaire.
+In 0.3.0, events were not chained: lines of the audit file could be deleted, modified or
+reordered without anything reporting it, and the bare SHA-256 fingerprints of a short
+request could be found with a dictionary.
 
-Les nouvelles API sont lues dans les tests (``_api()``) pour que chaque test échoue
-individuellement sur une version qui ne les a pas.
+The new APIs are looked up inside the tests (``_api()``) so that each test fails
+individually on a version that does not have them.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ def _lines_of(lines, run_id):
     return [i for i, line in enumerate(lines) if json.loads(line)["run_id"] == run_id]
 
 
-# -- chaînage ------------------------------------------------------------------------
+# -- chaining ------------------------------------------------------------------------
 
 
 def test_events_are_chained_by_default():
@@ -82,7 +82,7 @@ def test_healthy_file_passes_cli(tmp_path):
     _write_audit(path)
     code, text = _cli("audit-verify", path)
     assert code == 0, text
-    assert "INTACT" in text and "without key" in text  # avertissement documenté
+    assert "INTACT" in text and "without key" in text  # documented warning
 
 
 def _delete_middle(lines):
@@ -111,7 +111,7 @@ def _swap(lines):
 
 def _truncate_run(lines):
     idx = _lines_of(lines, "b")
-    return lines[: idx[-1]]  # run_finished du run b supprimé
+    return lines[: idx[-1]]  # run_finished of run b deleted
 
 
 def _delete_first(lines):
@@ -127,7 +127,7 @@ def _cut_line(lines):
 
 
 def _reorder_seq(lines):
-    """Échange des seq (et rien d'autre) : l'empreinte trahit la retouche."""
+    """Swap of the seq values (and nothing else): the fingerprint gives the edit away."""
     idx = _lines_of(lines, "a")
     lines = list(lines)
     one, two = json.loads(lines[idx[1]]), json.loads(lines[idx[2]])
@@ -138,16 +138,16 @@ def _reorder_seq(lines):
 
 
 TAMPERING = {
-    "suppression": _delete_middle,
-    "modification-transition": _modify("transition", "deploy"),
-    "modification-score": _modify("score", 0.99),
-    "modification-hash-contenu": _modify("input_hash", sha256_text("autre")),
-    "réordonnancement": _swap,
-    "réordonnancement-seq": _reorder_seq,
-    "troncature-run": _truncate_run,
-    "suppression-début": _delete_first,
+    "deletion": _delete_middle,
+    "modify-transition": _modify("transition", "deploy"),
+    "modify-score": _modify("score", 0.99),
+    "modify-content-hash": _modify("input_hash", sha256_text("autre")),
+    "reordering": _swap,
+    "reordering-seq": _reorder_seq,
+    "truncated-run": _truncate_run,
+    "delete-first": _delete_first,
     "duplication": _duplicate,
-    "ligne-coupée": _cut_line,
+    "cut-line": _cut_line,
 }
 
 
@@ -200,7 +200,7 @@ def test_interleaved_parallel_runs_verify(tmp_path):
     assert len(report.runs) == 6
 
 
-# -- clé d'audit (HMAC) --------------------------------------------------------------
+# -- audit key (HMAC) ----------------------------------------------------------------
 
 
 def test_key_from_environment_signs_chain_and_content_hashes(tmp_path, monkeypatch):
@@ -210,7 +210,7 @@ def test_key_from_environment_signs_chain_and_content_hashes(tmp_path, monkeypat
     result = orch.run("Bonjour", run_id="r")
     events = memory.events
     assert all(e.hash.startswith("hmac-sha256:") for e in events)
-    # Plus d'attaque par dictionnaire sur une demande courte.
+    # No more dictionary attack on a short request.
     assert {e.input_hash for e in events} != {sha256_text("Bonjour")}
     assert all(e.input_hash.startswith("hmac-sha256:") for e in events)
     hashes = [e.content_hash for e in events if e.content_hash]
@@ -228,7 +228,7 @@ def test_error_hash_is_keyed():
         raise RuntimeError("panne (message à ne pas exposer)")
 
     orch = Orchestrator(TEMPLATE, audit=memory, executors={"llm": failing}, audit_key=KEY)
-    orch.run(COMPLEX, run_id="r")  # run_llm a une transition d'échec
+    orch.run(COMPLEX, run_id="r")  # run_llm has a failure transition
     hashes = [e.error_hash for e in memory.events if e.error_hash]
     assert hashes and all(h.startswith("hmac-sha256:") for h in hashes)
 
@@ -247,7 +247,7 @@ def test_keyed_file_needs_the_right_key(tmp_path, monkeypatch):
 
 
 def test_rewriting_the_whole_file_is_caught_only_with_a_key(tmp_path):
-    """Un attaquant recalcule toute la chaîne en SHA-256 après une retouche."""
+    """An attacker recomputes the whole chain with SHA-256 after an edit."""
     from petri_decide.audit import AuditHasher
 
     path = tmp_path / "audit.jsonl"
@@ -267,7 +267,7 @@ def test_rewriting_the_whole_file_is_caught_only_with_a_key(tmp_path):
     path.write_text("\n".join(forged) + "\n", encoding="utf-8")
     with_key = _api()(path, key=KEY)
     assert not with_key.ok and "downgrade" in with_key.errors[0]
-    without_key = _api()(path)  # limite documentée : non détectable sans clé
+    without_key = _api()(path)  # documented limit: not detectable without a key
     assert without_key.ok
     assert any("complete rewrite" in w for w in without_key.warnings)
 
@@ -294,12 +294,12 @@ def test_short_key_is_refused_without_revealing_it(monkeypatch):
     with pytest.raises(ConfigError) as info:
         Orchestrator(TEMPLATE)
     assert "court-123" not in str(info.value) and "PETRI_AUDIT_KEY" in str(info.value)
-    # Désactivable explicitement.
+    # Can be disabled explicitly.
     Orchestrator(TEMPLATE, audit_key_env=None)
-    _api()  # l'API de vérification existe
+    _api()  # the verification API exists
 
 
-# -- reprise -------------------------------------------------------------------------
+# -- resumption ----------------------------------------------------------------------
 
 
 class Crash(BaseException):
@@ -307,8 +307,8 @@ class Crash(BaseException):
 
 
 class CrashAfter:
-    """Destination qui arrête brutalement le processus après le n-ième événement
-    (l'événement est déjà écrit par la destination précédente)."""
+    """Destination that abruptly stops the process after the n-th event
+    (the event is already written by the previous destination)."""
 
     def __init__(self, n):
         self.n = n
@@ -334,7 +334,7 @@ def test_resume_extends_the_chain_and_the_file_verifies(tmp_path):
     report = _api()(path, key=KEY)
     assert report.ok, report.errors
     assert report.runs == {"r": "terminé"}
-    assert report.interrupted.get("r", 0) >= 1  # pas interrompu signalé
+    assert report.interrupted.get("r", 0) >= 1  # interrupted step reported
     assert any("interrupted" in w for w in report.warnings)
 
 
