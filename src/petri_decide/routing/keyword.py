@@ -1,10 +1,9 @@
-"""Routeur par mots-clés : sans dépendance, déterministe, pour prototyper et tester.
+"""Keyword router: no dependency, deterministic, for prototyping and testing.
 
-``logit(label) = prior(label) + weight × (occurrences des mots-clés du label)``,
-puis softmax. Les mots-clés sont des **préfixes** de mots, insensibles à la casse :
-``compar`` reconnaît « compare », « comparer », « comparaison ». La présence d'un
-mot d'``ambiguity`` divise les logits (température), ce qui abaisse la confiance et
-fait plus souvent tomber la décision sous ``tau``.
+``logit(label) = prior(label) + weight × (occurrences of the label's keywords)``, then
+softmax. Keywords are word **prefixes**, case-insensitive: ``compar`` matches "compare",
+"comparer", "comparaison". A word from ``ambiguity`` divides the logits (temperature),
+which lowers the confidence and makes the decision fall below ``tau`` more often.
 """
 
 from __future__ import annotations
@@ -20,19 +19,19 @@ from .labels import LabelSpec
 
 @lru_cache(maxsize=4096)
 def _prefix_pattern(keyword: str) -> re.Pattern[str]:
-    # (?<!\w) : le mot-clé doit commencer un mot (« analyse » ne matche pas « psychanalyse »).
+    # (?<!\w): the keyword must start a word ("analyse" does not match "psychanalyse").
     return re.compile(r"(?<!\w)" + re.escape(keyword.casefold()))
 
 
 class KeywordRouter:
-    """Routeur à mots-clés (voir le module pour la formule).
+    """Keyword router (see the module for the formula).
 
     Args:
-        prior: logit de départ par label (défaut 0).
-        weight: poids d'une occurrence de mot-clé dans le logit (défaut 3.0).
-        ambiguity: mots (préfixes) dont la présence divise les logits, ce qui abaisse la
-            confiance.
-        ambiguity_temperature: diviseur appliqué aux logits en cas d'ambiguïté (défaut 2.0).
+        prior: starting logit per label (default 0).
+        weight: weight of one keyword occurrence in the logit (default 3.0).
+        ambiguity: words (prefixes) whose presence divides the logits, which lowers the
+            confidence.
+        ambiguity_temperature: divisor applied to the logits on ambiguity (default 2.0).
 
     Example:
         >>> from petri_decide import KeywordRouter, LabelSpec
@@ -54,7 +53,7 @@ class KeywordRouter:
         ambiguity_temperature: float = 2.0,
     ) -> None:
         if weight <= 0 or ambiguity_temperature <= 0:
-            raise ValueError("weight et ambiguity_temperature doivent être > 0")
+            raise ValueError("weight and ambiguity_temperature must be > 0")
         self.prior = dict(prior or {})
         self.weight = weight
         self.ambiguity = tuple(ambiguity)
@@ -64,9 +63,9 @@ class KeywordRouter:
         self,
         text: str,
         labels: Sequence[LabelSpec],
-        instruction: str,  # noqa: ARG002 (protocole Router : ignorée par ce routeur)
+        instruction: str,  # noqa: ARG002 (Router protocol: ignored by this router)
     ) -> Mapping[str, float]:
-        """Softmax des logits ; ``instruction`` est ignorée par ce routeur."""
+        """Softmax of the logits; ``instruction`` is ignored by this router."""
         folded = text.casefold()
         logits = [
             self.prior.get(label.name, 0.0)
@@ -81,5 +80,5 @@ class KeywordRouter:
         return {label.name: e / total for label, e in zip(labels, exps, strict=True)}
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance."""
+        """Description for the provenance."""
         return {"type": "keyword", "weight": self.weight}

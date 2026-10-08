@@ -1,33 +1,31 @@
-"""Exécutant basé sur le framework Python **Pydantic AI** (extra ``[pydantic-ai]``).
+"""Executor based on the **Pydantic AI** Python framework (``[pydantic-ai]`` extra).
 
-Garanties appliquées :
+Guarantees applied:
 
-* ``retries=0`` est imposé à l'agent : aucune nouvelle tentative cachée, toutes les
-  reprises passent par le réseau (et donc par la preuve formelle) ;
-* pour un modèle OpenAI ou compatible donné par son nom (``base_url``, préfixe
-  ``openai:``), le client est construit par l'exécutant avec ``max_retries=0`` (pas de
-  nouvelle tentative cachée du SDK) et **chaque requête HTTP envoyée est comptée**, même
-  si elle échoue ;
-* ``max_calls`` de la transition devient ``UsageLimits(request_limit=...)`` : un agent
-  avec outils ne peut pas faire plus de requêtes au modèle que la borne prouvée ;
-* une sortie non conforme à ``output_type`` lève :class:`ExecutionError`.
+* ``retries=0`` is imposed on the agent: no hidden retry, every retry goes through the
+  net (hence through the formal proof);
+* for an OpenAI or compatible model given by its name (``base_url``, ``openai:``
+  prefix), the client is built by the executor with ``max_retries=0`` (no hidden SDK
+  retry) and **every HTTP request sent is counted**, even if it fails;
+* the transition's ``max_calls`` becomes ``UsageLimits(request_limit=...)``: an agent
+  with tools cannot make more model requests than the proven bound;
+* an output that does not match ``output_type`` raises :class:`ExecutionError`.
 
-Avec un objet modèle (ou un autre fournisseur), l'exécutant ne contrôle pas le client :
-il compte les requêtes rapportées par Pydantic AI (requêtes abouties, y compris quand
-le run échoue ensuite) ; les nouvelles tentatives internes du SDK de ce fournisseur ne
-sont ni désactivées ni comptées.
+With a model object (or another provider), the executor does not control the client:
+it counts the requests reported by Pydantic AI (completed requests, including when the
+run fails afterwards); the internal retries of that provider's SDK are neither disabled
+nor counted.
 
-``timeout`` (60 s par défaut, ``None`` = aucune) est une **échéance totale** pour tout
-l'appel (toutes les requêtes au modèle et les outils), comme pour ``OpenAICompatible`` ;
-dépassée, elle lève :class:`ExecutionError` (« délai total dépassé »).
+``timeout`` (60 s by default, ``None`` = none) is a **total deadline** for the whole
+call (all model requests and tools), as for ``OpenAICompatible``; when exceeded, it
+raises :class:`ExecutionError` ("total deadline exceeded").
 
-Réglages optionnels, absents par défaut : ``temperature``, ``max_tokens`` et
-``settings`` (tout autre réglage ``ModelSettings`` de Pydantic AI : ``top_p``, ``seed``,
-``extra_body``, ou ``timeout`` par requête HTTP). Un serveur injoignable lève aussi
-:class:`ExecutionError`.
+Optional settings, absent by default: ``temperature``, ``max_tokens`` and ``settings``
+(any other Pydantic AI ``ModelSettings`` setting: ``top_p``, ``seed``, ``extra_body``, or
+``timeout`` per HTTP request). An unreachable server also raises :class:`ExecutionError`.
 
-Le modèle peut tourner en local : passez ``base_url`` (Ollama, vLLM...) et le nom du
-modèle, ou directement un objet modèle Pydantic AI.
+The model can run locally: pass ``base_url`` (Ollama, vLLM...) and the model name, or a
+Pydantic AI model object directly.
 """
 
 from __future__ import annotations
@@ -49,7 +47,7 @@ _OPENAI_PREFIXES = ("openai:", "openai-chat:")
 
 
 def _openai_model_name(model: str) -> str | None:
-    """Nom du modèle OpenAI (sans préfixe), ou ``None`` pour un autre fournisseur."""
+    """Name of the OpenAI model (without prefix), or ``None`` for another provider."""
     for prefix in _OPENAI_PREFIXES:
         if model.startswith(prefix):
             return model[len(prefix) :]
@@ -61,46 +59,48 @@ def _model_settings(
     max_tokens: int | None,
     settings: Mapping[str, Any] | None,
 ) -> dict[str, Any] | None:
-    """Fusionne les réglages dédiés et ``settings`` ; ``None`` si rien n'est réglé."""
+    """Merge the dedicated settings and ``settings``; ``None`` if nothing is set."""
     check_generation_settings(temperature, max_tokens)
     if settings is not None and not isinstance(settings, Mapping):
-        raise TypeError("settings doit être un dictionnaire de réglages Pydantic AI")
+        raise TypeError("settings must be a dictionary of Pydantic AI settings")
     merged = dict(settings or {})
     dedicated = {"temperature": temperature, "max_tokens": max_tokens}
     for name, value in dedicated.items():
         if value is None:
             continue
         if name in merged:
-            raise ValueError(f"{name} est donné deux fois (paramètre et settings)")
+            raise ValueError(f"{name} is given twice (parameter and settings)")
         merged[name] = value
     return merged or None
 
 
 class PydanticAIExecutor:
-    """Exécute un ``pydantic_ai.Agent`` avec les garanties décrites dans le module.
+    """Run a ``pydantic_ai.Agent`` with the guarantees described in the module.
 
-    Clé d'API (modèle donné par son nom) : ``api_key``, ou ``api_key_env`` **relue à chaque
-    appel** (rotation sans redémarrage), avec ou sans ``base_url``. Si la variable est
-    absente ou vide au moment d'un appel, l'appel échoue (``ExecutionError``, message sans
-    valeur) au lieu d'envoyer une clé de remplacement. Sans ``api_key`` ni
-    ``api_key_env`` : avec ``base_url``, serveur local sans clé ; sans ``base_url``, la
-    variable standard du fournisseur (``OPENAI_API_KEY``...), lue par Pydantic AI.
+    API key (model given by its name): ``api_key``, or ``api_key_env`` **read again at
+    each call** (rotation without restart), with or without ``base_url``. If the variable
+    is absent or empty at the time of a call, the call fails (``ExecutionError``, message
+    without value) instead of sending a replacement key. Without ``api_key`` or
+    ``api_key_env``: with ``base_url``, local server without key; without ``base_url``,
+    the provider's standard variable (``OPENAI_API_KEY``...), read by Pydantic AI.
 
     Args:
-        model: nom du modèle (``"qwen2.5:7b"``, ``"openai:gpt-4o"``…) ou objet modèle Pydantic AI.
-        base_url: serveur compatible OpenAI (le modèle est alors construit avec la clé du moment).
-        api_key: clé fixe (``str`` ou :class:`Secret`).
-        api_key_env: variable d'environnement de la clé, relue à chaque appel.
-        output_type: type de sortie de l'agent (classe Pydantic…) ; défaut ``str``.
-        instructions: instructions (prompt système) de l'agent.
-        tools: outils de l'agent (fonctions ou ``Tool`` de Pydantic AI).
-        temperature: température (non envoyée si ``None``).
-        max_tokens: limite de jetons générés (envoyée comme ``max_completion_tokens``).
-        timeout: échéance **totale** de l'exécution en secondes (défaut 60 ; ``None`` : aucune).
-        settings: autres réglages ``ModelSettings`` de Pydantic AI (``top_p``, ``seed``…) ; un
-            réglage donné aussi en paramètre lève ``ValueError``.
-        system: ancien nom de ``instructions`` (alias).
-        output_model: ancien nom de ``output_type`` (alias).
+        model: model name (``"qwen2.5:7b"``, ``"openai:gpt-4o"``…) or Pydantic AI model
+            object.
+        base_url: OpenAI-compatible server (the model is then built with the current key).
+        api_key: fixed key (``str`` or :class:`Secret`).
+        api_key_env: environment variable of the key, read again at each call.
+        output_type: output type of the agent (Pydantic class…); default ``str``.
+        instructions: instructions (system prompt) of the agent.
+        tools: tools of the agent (functions or Pydantic AI ``Tool``).
+        temperature: temperature (not sent if ``None``).
+        max_tokens: limit of generated tokens (sent as ``max_completion_tokens``).
+        timeout: **total** deadline of the execution in seconds (default 60; ``None``:
+            none).
+        settings: other Pydantic AI ``ModelSettings`` (``top_p``, ``seed``…); a setting
+            also given as a parameter raises ``ValueError``.
+        system: former name of ``instructions`` (alias).
+        output_model: former name of ``output_type`` (alias).
     """
 
     def __init__(
@@ -142,7 +142,7 @@ class PydanticAIExecutor:
         self._api_key_env = api_key_env or None
         has_key = self._api_key is not None or self._api_key_env is not None
 
-        # Modèle construit par nous (à chaque appel, avec la clé du moment) ?
+        # Model built by us (at each call, with the current key)?
         self._openai_name: str | None = None
         if isinstance(model, str) and base_url:
             self._openai_name = model
@@ -150,25 +150,25 @@ class PydanticAIExecutor:
             self._openai_name = _openai_model_name(model)
             if self._openai_name is None:
                 raise ConfigError(
-                    f"modèle {model!r} : api_key / api_key_env ne s'appliquent qu'aux modèles "
-                    "OpenAI ou compatibles (préfixe 'openai:' ou base_url) ; pour un autre "
-                    "fournisseur, définissez la variable d'environnement qu'il attend"
+                    f"model {model!r}: api_key / api_key_env only apply to OpenAI or "
+                    "compatible models ('openai:' prefix or base_url); for another "
+                    "provider, set the environment variable it expects"
                 )
         elif isinstance(model, str) and model.startswith(_OPENAI_PREFIXES):
-            # Modèle OpenAI sans option de clé : variable standard, relue à chaque appel.
+            # OpenAI model without key option: standard variable, read again at each call.
             self._openai_name = _openai_model_name(model)
             self._api_key_env = "OPENAI_API_KEY"
         elif has_key:
             raise ConfigError(
-                "api_key / api_key_env ne s'appliquent qu'à un modèle donné par son nom ; "
-                "un objet modèle Pydantic AI porte déjà sa propre configuration"
+                "api_key / api_key_env only apply to a model given by its name; a "
+                "Pydantic AI model object already carries its own configuration"
             )
         if self._openai_name is not None:
             self._openai: Any = importlib.import_module("openai")
             self._openai_models: Any = importlib.import_module("pydantic_ai.models.openai")
             self._providers: Any = importlib.import_module("pydantic_ai.providers.openai")
-            # Modèle de référence de l'agent ; chaque appel le remplace par un modèle
-            # construit avec la clé lue à ce moment-là (voir _call).
+            # Reference model of the agent; each call replaces it with a model built with
+            # the key read at that moment (see _call).
             model = self._build_model(self._openai.AsyncOpenAI(base_url=base_url, api_key="-"))
         self.output_type = output_type
         self._agent = pydantic_ai.Agent(
@@ -183,13 +183,13 @@ class PydanticAIExecutor:
         return f"PydanticAIExecutor(model={self.model_name!r})"
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance (sans secret)."""
+        """Description for the provenance (without secret)."""
         return {"type": "pydantic-ai", "model": self.model_name, "base_url": self.base_url}
 
-    # -- clé et modèle ---------------------------------------------------------------
+    # -- key and model ---------------------------------------------------------------
 
     def _current_key(self) -> str:
-        """Clé à utiliser pour cet appel (variable relue maintenant)."""
+        """Key to use for this call (variable read now)."""
         if self._api_key is not None:
             return self._api_key.reveal()
         if self._api_key_env is not None:
@@ -197,23 +197,23 @@ class PydanticAIExecutor:
             if not value:
                 raise missing_key_error(self._api_key_env, self.model_name)
             return value
-        return "none"  # serveur local (base_url) sans authentification
+        return "none"  # local server (base_url) without authentication
 
     def _build_model(self, client: Any) -> Any:
         provider = self._providers.OpenAIProvider(openai_client=client)
         return self._openai_models.OpenAIChatModel(self._openai_name, provider=provider)
 
-    # -- exécution -------------------------------------------------------------------
+    # -- execution -------------------------------------------------------------------
 
     def __call__(self, task: TaskView) -> Any:
-        """Lance l'agent dans la limite de ``max_calls`` requêtes au modèle."""
+        """Run the agent within the limit of ``max_calls`` model requests."""
         if task.max_calls < 1:
-            raise BudgetExceeded("max_calls = 0 : aucun appel au modèle autorisé")
+            raise BudgetExceeded("max_calls = 0: no model call allowed")
         prompt = task.text
         if task.errors:
-            # Les échecs précédents aident le modèle à se corriger ; résumé borné et
-            # nettoyé (jamais le corps brut d'une erreur de serveur).
-            prompt += "\n\nTentatives précédentes en échec :\n" + summarize_errors(task.errors)
+            # Previous failures help the model correct itself; bounded, cleaned summary
+            # (never the raw body of a server error).
+            prompt += "\n\nPrevious failed attempts:\n" + summarize_errors(task.errors)
         limits = self._usage_limits(request_limit=task.max_calls)
         usage = self._run_usage()
         sent = _Sent()
@@ -222,12 +222,12 @@ class PydanticAIExecutor:
         except TimeoutError:
             self._record(task, usage, sent, failing=True)
             raise ExecutionError(
-                f"délai total dépassé ({self.timeout:g} s) en attendant le modèle "
+                f"total deadline exceeded ({self.timeout:g} s) waiting for the model "
                 f"{self.model_name!r}"
             ) from None
         except self._limit_error as exc:
             self._record(task, usage, sent, failing=True)
-            raise BudgetExceeded(f"limite de requêtes atteinte : {exc}") from None
+            raise BudgetExceeded(f"request limit reached: {exc}") from None
         except self._agent_errors as exc:
             self._record(task, usage, sent, failing=True)
             status = getattr(exc, "status_code", None)
@@ -246,7 +246,7 @@ class PydanticAIExecutor:
         return result.output
 
     def _record(self, task: TaskView, usage: Any, sent: _Sent, *, failing: bool) -> None:
-        """Compte les requêtes réellement envoyées (HTTP) ou, à défaut, rapportées."""
+        """Count the requests actually sent (HTTP) or, failing that, reported."""
         n = sent.count if self._openai_name is not None else int(usage.requests)
         try:
             task.record(n)
@@ -255,7 +255,7 @@ class PydanticAIExecutor:
                 raise
 
     async def _within_deadline(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
-        """Appel complet (toutes requêtes et outils compris) dans l'échéance ``timeout``."""
+        """Full call (all requests and tools included) within the ``timeout`` deadline."""
         if self.timeout is None:
             return await self._call(prompt, limits, usage, sent)
         return await asyncio.wait_for(self._call(prompt, limits, usage, sent), self.timeout)
@@ -267,11 +267,11 @@ class PydanticAIExecutor:
             )
         key = self._current_key()
 
-        async def count(request: Any) -> None:  # noqa: ARG001 (signature du hook httpx)
+        async def count(request: Any) -> None:  # noqa: ARG001 (httpx hook signature)
             sent.count += 1
 
-        # Client neuf à chaque appel (clé du moment), sans nouvelle tentative cachée du
-        # SDK, avec un compteur de requêtes HTTP ; fermé à la fin de l'appel.
+        # Fresh client at each call (current key), without hidden SDK retry, with an
+        # HTTP request counter; closed at the end of the call.
         http_client = self._openai.DefaultAsyncHttpxClient(event_hooks={"request": [count]})
         async with self._openai.AsyncOpenAI(
             base_url=self.base_url, api_key=key, max_retries=0, http_client=http_client
@@ -291,10 +291,9 @@ class PydanticAIExecutor:
                 raise network from None
 
     def _network_error(self, exc: BaseException) -> ExecutionError | None:
-        """Traduit un délai dépassé ou un serveur injoignable en message clair.
+        """Turn an exceeded deadline or an unreachable server into a clear message.
 
-        L'erreur du SDK peut être enveloppée par Pydantic AI ; ``None`` pour toute autre
-        erreur.
+        The SDK error can be wrapped by Pydantic AI; ``None`` for any other error.
         """
         seen: BaseException | None = exc
         for _ in range(4):
@@ -303,15 +302,15 @@ class PydanticAIExecutor:
             if isinstance(seen, self._openai.APITimeoutError):
                 limit = (self.model_settings or {}).get("timeout")
                 detail = f" ({limit:g} s)" if isinstance(limit, int | float) else ""
-                return ExecutionError(f"délai dépassé{detail} en attendant le modèle")
+                return ExecutionError(f"deadline exceeded{detail} waiting for the model")
             if isinstance(seen, self._openai.APIConnectionError):
-                return ExecutionError(f"serveur injoignable ({self.base_url or 'API OpenAI'})")
+                return ExecutionError(f"unreachable server ({self.base_url or 'OpenAI API'})")
             seen = seen.__cause__
         return None
 
 
 class _Sent:
-    """Compteur de requêtes HTTP envoyées pendant un appel."""
+    """Counter of HTTP requests sent during a call."""
 
     __slots__ = ("count",)
 

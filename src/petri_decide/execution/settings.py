@@ -1,10 +1,10 @@
-"""Réglages communs des exécutants LLM : validation et noms harmonisés.
+"""Common settings of the LLM executors: validation and harmonized names.
 
-Les deux exécutants fournis acceptent les **mêmes noms** : ``model``, ``base_url``,
+Both provided executors accept the **same names**: ``model``, ``base_url``,
 ``api_key`` / ``api_key_env``, ``instructions``, ``output_type``, ``temperature``,
-``max_tokens``, ``timeout`` (échéance totale, 60 s par défaut) et ``settings``
-(réglages supplémentaires). Les anciens noms restent acceptés comme alias :
-``system`` (= ``instructions``), ``output_model`` (= ``output_type``) et, pour
+``max_tokens``, ``timeout`` (total deadline, 60 s by default) and ``settings``
+(additional settings). The old names are still accepted as aliases: ``system``
+(= ``instructions``), ``output_model`` (= ``output_type``) and, for
 ``OpenAICompatible``, ``extra_body`` (= ``settings``).
 """
 
@@ -15,9 +15,9 @@ from typing import Any
 
 
 def check_generation_settings(temperature: object, max_tokens: object) -> None:
-    """``ValueError`` claire si ``temperature`` ou ``max_tokens`` est invalide.
+    """Clear ``ValueError`` if ``temperature`` or ``max_tokens`` is invalid.
 
-    ``None`` signifie « ne pas envoyer » (réglage du serveur) et est toujours accepté.
+    ``None`` means "do not send" (server setting) and is always accepted.
     """
     if temperature is not None and (
         isinstance(temperature, bool)
@@ -25,33 +25,33 @@ def check_generation_settings(temperature: object, max_tokens: object) -> None:
         or not math.isfinite(temperature)
         or temperature < 0
     ):
-        raise ValueError(f"temperature doit être un nombre >= 0 (reçu {temperature!r})")
+        raise ValueError(f"temperature must be a number >= 0 (got {temperature!r})")
     if max_tokens is not None and (
         isinstance(max_tokens, bool) or not isinstance(max_tokens, int) or max_tokens < 1
     ):
-        raise ValueError(f"max_tokens doit être un entier >= 1 (reçu {max_tokens!r})")
+        raise ValueError(f"max_tokens must be an integer >= 1 (got {max_tokens!r})")
 
 
 DEFAULT_TIMEOUT = 60.0
-"""Échéance totale par défaut d'un appel d'exécutant LLM, en secondes."""
+"""Default total deadline of an LLM executor call, in seconds."""
 
 
 def check_timeout(timeout: object) -> float | None:
-    """``timeout`` validé : nombre de secondes > 0, ou ``None`` (aucune échéance)."""
+    """Validated ``timeout``: a number of seconds > 0, or ``None`` (no deadline)."""
     if timeout is None:
         return None
     if isinstance(timeout, bool) or not isinstance(timeout, int | float) or not timeout > 0:
-        raise ValueError(f"timeout doit être un nombre de secondes > 0, ou None (reçu {timeout!r})")
+        raise ValueError(f"timeout must be a number of seconds > 0, or None (got {timeout!r})")
     return float(timeout)
 
 
 def alias(name: str, value: Any, old_name: str, old_value: Any) -> Any:
-    """Valeur d'un réglage donné sous son nom actuel ou sous son ancien nom (alias).
+    """Value of a setting given under its current name or its old name (alias).
 
-    Les deux à la fois : ``ValueError`` (ambigu).
+    Both at once: ``ValueError`` (ambiguous).
     """
     if old_value is None:
         return value
     if value is not None:
-        raise ValueError(f"{name} et {old_name} désignent le même réglage : n'en donnez qu'un")
+        raise ValueError(f"{name} and {old_name} designate the same setting: give only one")
     return old_value

@@ -1,12 +1,11 @@
-"""Événements d'audit.
+"""Audit events.
 
-Un événement ne contient **jamais** de texte de demande ni de sortie de modèle :
-seulement des noms (transitions, labels), des scores, des raisons et des
-empreintes (SHA-256, ou HMAC-SHA256 avec une clé d'audit). Les événements d'un run
-sont chaînés (``prev_hash``, ``hash``) : voir :mod:`petri_decide.audit.chain`.
-Le ``input_hash`` de la demande d'origine est répété dans chaque événement : on
-relie ainsi toute la trace à la demande, même après un fan-in qui fait router un
-autre contenu (``content_hash``).
+An event **never** contains a request text or a model output: only names (transitions,
+labels), scores, reasons and fingerprints (SHA-256, or HMAC-SHA256 with an audit key).
+The events of a run are chained (``prev_hash``, ``hash``): see
+:mod:`petri_decide.audit.chain`. The ``input_hash`` of the original request is repeated
+in every event: the whole trace is thus tied to the request, even after a fan-in that
+routes another content (``content_hash``).
 """
 
 from __future__ import annotations
@@ -27,7 +26,7 @@ HOOK_FAILED = "hook_failed"
 
 @dataclass(frozen=True)
 class AuditEvent:
-    """Un événement de la trace d'un run."""
+    """An event of a run's trace."""
 
     run_id: str
     seq: int
@@ -50,12 +49,12 @@ class AuditEvent:
     final_state: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
     prev_hash: str | None = None
-    """Empreinte (``hash``) de l'événement précédent du même run ; absente pour le premier."""
+    """Fingerprint (``hash``) of the previous event of the same run; absent for the first."""
     hash: str | None = None
-    """Empreinte de chaînage de cet événement (voir ``petri_decide.audit.chain``)."""
+    """Chaining fingerprint of this event (see ``petri_decide.audit.chain``)."""
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON, sans les champs vides."""
+        """JSON representation, without the empty fields."""
         data = asdict(self)
         data["flags"] = list(self.flags)
         return {k: v for k, v in data.items() if v not in (None, [], {})}
@@ -63,8 +62,8 @@ class AuditEvent:
 
 @runtime_checkable
 class AuditSink(Protocol):
-    """Destination des événements d'audit (fichier, base, OpenTelemetry...)."""
+    """Destination of the audit events (file, database, OpenTelemetry...)."""
 
     def emit(self, event: AuditEvent) -> None:
-        """Enregistre un événement. Une exception interrompt le run (audit *fail-closed*)."""
+        """Record an event. An exception interrupts the run (*fail-closed* audit)."""
         ...

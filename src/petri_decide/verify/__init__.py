@@ -1,4 +1,4 @@
-"""Vérification formelle : exploration exhaustive et rapport de preuve."""
+"""Formal verification: exhaustive exploration and proof report."""
 
 from .explorer import DEFAULT_STATE_LIMIT, verify_net
 from .report import (

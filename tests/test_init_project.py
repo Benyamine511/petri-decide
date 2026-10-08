@@ -96,9 +96,9 @@ def test_calibration_examples_are_valid_and_disjoint():
 
 
 def test_unknown_template_or_provider():
-    with pytest.raises(ConfigError, match="modèle 'rag' inconnu"):
+    with pytest.raises(ConfigError, match="unknown template 'rag'"):
         render_workflow("rag")
-    with pytest.raises(ConfigError, match="fournisseur 'x' inconnu"):
+    with pytest.raises(ConfigError, match="unknown provider 'x'"):
         render_workflow("openai", "x")
 
 
@@ -106,7 +106,7 @@ def test_write_project_refuses_to_overwrite(tmp_path):
     written = write_project(tmp_path / "p", "openai")
     assert {p.name for p in written} == FILES
     assert b"\r\n" not in (tmp_path / "p" / "workflow.yaml").read_bytes()
-    with pytest.raises(ConfigError, match="contient déjà"):
+    with pytest.raises(ConfigError, match="already contains"):
         write_project(tmp_path / "p")
     assert write_project(tmp_path / "p", force=True)
 
@@ -115,7 +115,7 @@ def test_cli_project_then_run_and_doctor(tmp_path, monkeypatch):
     monkeypatch.delenv("PETRI_AUDIT_KEY", raising=False)
     project = tmp_path / "demo"
     code, out, _ = call("init", project)
-    assert code == 0 and "Projet sans-llm créé" in out and "petri-decide doctor" in out
+    assert code == 0 and "Project no-llm created" in out and "petri-decide doctor" in out
     code, out, _ = call("verify", project / "workflow.yaml")
     assert code == 0
     code, out, _ = call("run", project / "workflow.yaml", project / "requests.jsonl")
@@ -128,9 +128,9 @@ def test_cli_openai_project_doctor_names_the_missing_variable(tmp_path, monkeypa
     monkeypatch.delenv("MISTRAL_API_KEY", raising=False)
     project = tmp_path / "llm"
     code, out, _ = call("init", project, "--template", "openai", "--provider", "mistral")
-    assert code == 0 and "renseignez MISTRAL_API_KEY" in out
+    assert code == 0 and "fill in MISTRAL_API_KEY" in out
     code, out, _ = call("doctor", project / "workflow.yaml")
-    assert code == 1 and "variable MISTRAL_API_KEY absente" in out
+    assert code == 1 and "variable MISTRAL_API_KEY absent" in out
     monkeypatch.setenv("MISTRAL_API_KEY", "valeur-factice-0123456789")
     code, out, _ = call("doctor", project / "workflow.yaml")
     assert code == 0 and "valeur-factice" not in out

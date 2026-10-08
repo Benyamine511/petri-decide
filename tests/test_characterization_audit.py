@@ -48,20 +48,20 @@ def _check(events, **kwargs):
 
 def test_empty_source():
     report = _check([])
-    assert report.errors == ("aucun événement",)
+    assert report.errors == ("no event",)
     assert report.warnings == (LIMITS,)
     assert report.file_mode == "inconnu" and not report.ok and report.events == 0
 
 
 def test_invalid_fields():
     report = _check([{"run_id": 1, "seq": 1, "kind": "run_started"}])
-    assert report.errors == ("événement 1 : champs run_id, seq ou kind absents ou invalides",)
+    assert report.errors == ("event 1: fields run_id, seq or kind missing or invalid",)
     assert report.runs == {} and report.events == 1
 
 
 def test_unchained_event():
     report = _check([{"run_id": "r", "seq": 1, "kind": "run_started"}])
-    assert report.errors[0].startswith("événement 1 (run 'r', seq 1) : événement non chaîné")
+    assert report.errors[0].startswith("event 1 (run 'r', seq 1): unchained event")
     assert report.runs == {"r": "incomplet"}
 
 
@@ -69,9 +69,9 @@ def test_unknown_hash_format():
     event = _event(PLAIN, "r", 1, "run_started", None)
     event["hash"] = "md5:abc"
     report = _check([event], allow_incomplete=True)
-    assert report.errors == ("événement 1 (run 'r', seq 1) : format d'empreinte inconnu",)
+    assert report.errors == ("event 1 (run 'r', seq 1): unknown fingerprint format",)
     assert report.warnings == (
-        "run 'r' incomplet (dernier événement : run_started)",
+        "run 'r' incomplete (last event: run_started)",
         LIMITS,
     )
 
@@ -81,7 +81,7 @@ def test_run_started_with_wrong_seq():
     events += _chain(PLAIN, "r", ["run_finished"], start=3, prev=events[0]["hash"])
     report = _check(events)
     assert report.errors == (
-        "événement 1 (run 'r', seq 2) : run_started doit ouvrir la chaîne (seq 1, sans prev)",
+        "event 1 (run 'r', seq 2): run_started must open the chain (seq 1, without prev)",
     )
 
 
@@ -96,7 +96,7 @@ def test_missing_start():
     events = _chain(PLAIN, "r", ["decision", "run_finished"])
     report = _check(events)
     assert report.errors == (
-        "événement 1 (run 'r', seq 1) : début du run manquant (run_started supprimé ?)",
+        "event 1 (run 'r', seq 1): start of the run missing (run_started deleted?)",
     )
 
 
@@ -105,9 +105,7 @@ def test_resumed_attached_to_unknown_event():
     events.append(_event(PLAIN, "r", 3, "run_resumed", "sha256:unknown"))
     events += _chain(PLAIN, "r", ["run_finished"], start=4, prev=events[-1]["hash"])
     report = _check(events)
-    assert report.errors == (
-        "événement 3 (run 'r', seq 3) : run_resumed rattaché à un événement inconnu",
-    )
+    assert report.errors == ("event 3 (run 'r', seq 3): run_resumed attached to an unknown event",)
 
 
 def test_resumed_on_last_event_is_not_an_interruption():
@@ -125,8 +123,8 @@ def test_resumed_from_earlier_checkpoint_counts_interrupted_events():
     assert report.ok, report.errors
     assert report.interrupted == {"r": 2}
     assert report.warnings[0] == (
-        "run 'r' : 2 événement(s) d'un pas interrompu puis rejoué à la reprise "
-        "(leur fin éventuelle n'est pas vérifiable)"
+        "run 'r': 2 event(s) of a step interrupted then replayed at resumption "
+        "(their possible end cannot be verified)"
     )
 
 
@@ -146,13 +144,12 @@ def test_order_gap_link_duplicate_and_input_hash():
     events.append(gap)
     report = _check(events)
     assert report.errors == (
-        "événement 3 (run 'r', seq 2) : événement dupliqué",
-        "événement 3 (run 'r', seq 2) : ordre invalide (seq précédent 2)",
-        "événement 4 (run 'r', seq 5) : seq attendu 3 (événement(s) supprimé(s) ?)",
-        "événement 4 (run 'r', seq 5) : prev_hash ne correspond pas à l'événement précédent",
-        "événement 4 (run 'r', seq 5) : input_hash différent du reste du run",
-        "run 'r' incomplet (dernier événement : fired) : fichier tronqué ou run en "
-        "cours/interrompu",
+        "event 3 (run 'r', seq 2): duplicate event",
+        "event 3 (run 'r', seq 2): invalid order (previous seq 2)",
+        "event 4 (run 'r', seq 5): expected seq 3 (deleted event(s)?)",
+        "event 4 (run 'r', seq 5): prev_hash does not match the previous event",
+        "event 4 (run 'r', seq 5): input_hash differs from the rest of the run",
+        "run 'r' incomplete (last event: fired): truncated file or run running/interrupted",
     )
 
 
@@ -160,14 +157,12 @@ def test_tampered_plain_and_keyed_events():
     plain = _chain(PLAIN, "p", ["run_started", "run_finished"])
     plain[1]["extra"] = 1
     report = _check(plain)
-    assert report.errors == (
-        "événement 2 (run 'p', seq 2) : empreinte invalide (événement modifié)",
-    )
+    assert report.errors == ("event 2 (run 'p', seq 2): invalid fingerprint (modified event)",)
     keyed = _chain(KEYED, "k", ["run_started", "run_finished"])
     keyed[1]["extra"] = 1
     report = _check(keyed, key=KEY)
     assert report.errors == (
-        "événement 2 (run 'k', seq 2) : signature invalide (événement modifié ou autre clé)",
+        "event 2 (run 'k', seq 2): invalid signature (modified event or other key)",
     )
     assert report.file_mode == "hmac-sha256" and report.keyed
 
@@ -176,8 +171,7 @@ def test_signed_file_without_key_reports_once():
     keyed = _chain(KEYED, "k", ["run_started", "run_finished"])
     report = _check(keyed, key_env="SOME_ENV")
     assert report.errors == (
-        "audit signé HMAC mais aucune clé fournie : définissez SOME_ENV (ou --key-env) pour "
-        "l'authentifier",
+        "audit signed with HMAC but no key given: set SOME_ENV (or --key-env) to authenticate it",
     )
     assert report.key_missing and report.warnings == (LIMITS,)
     report = _check(keyed)
@@ -190,10 +184,8 @@ def test_plain_event_with_key_is_downgrade_and_mixed_mode():
     report = _check(keyed + plain, key=KEY)
     assert report.file_mode == "mixte"
     assert report.errors == (
-        "événement 3 (run 'p', seq 1) : événement non signé alors qu'une clé est fournie "
-        "(rétrogradation ?)",
-        "événement 4 (run 'p', seq 2) : événement non signé alors qu'une clé est fournie "
-        "(rétrogradation ?)",
+        "event 3 (run 'p', seq 1): unsigned event although a key is given (downgrade?)",
+        "event 4 (run 'p', seq 2): unsigned event although a key is given (downgrade?)",
     )
     assert report.runs == {"k": "terminé", "p": "terminé"}
 
@@ -201,5 +193,7 @@ def test_plain_event_with_key_is_downgrade_and_mixed_mode():
 def test_unkeyed_warning_only_for_plain_files():
     plain = _chain(PLAIN, "p", ["run_started", "run_finished"])
     report = _check(plain)
-    assert len(report.warnings) == 2 and report.warnings[0].startswith("chaînage SHA-256")
+    assert len(report.warnings) == 2 and report.warnings[0].startswith(
+        "SHA-256 chaining without key"
+    )
     assert report.to_dict()["file_mode"] == "sha256"

@@ -1,24 +1,24 @@
-"""Porte de décision : transforme les probabilités d'un routeur en une décision sûre.
+"""Decision gate: turns a router's probabilities into a safe decision.
 
-Pipeline appliqué à **tout** routeur, dans cet ordre :
+Pipeline applied to **every** router, in this order:
 
-1. **validation** de l'entrée → transition ``error`` si elle est malformée ;
-2. **détecteurs** → drapeaux (par exemple ``pii``) ;
-3. **contrat** du routeur : chaque label présent, probabilités dans [0, 1], somme ≤ 1 ;
-4. **contraintes** : on calcule l'**union** des labels interdits par toutes les
-   contraintes actives (drapeau levé), on met leur probabilité à zéro et on ne la
-   transfère sur ``redirect`` que si ce label n'est lui-même pas interdit (sinon elle
-   est retirée) ; l'ordre des contraintes ne peut donc pas réintroduire un label interdit ;
-5. **sélection** parmi les labels non interdits : s'ils sont **tous** interdits →
-   ``fallback`` (raison ``all_forbidden``, en mode tau comme en mode conforme) ; sinon
-   prédiction conforme si une calibration est chargée (labels interdits retirés de
-   l'ensemble prédit ; ensemble vide, ambigu ou contenant un label sous-calibré →
-   ``fallback``), sinon seuil ``tau`` (celui du label s'il en a un) ; en dessous, ou
-   probabilité nulle, → ``fallback`` ;
-6. **garde-fou final** : si la décision désigne malgré tout un label interdit, elle
-   part au ``fallback`` (raison ``forbidden_label``).
+1. **validation** of the input → ``error`` transition if it is malformed;
+2. **detectors** → flags (for example ``pii``);
+3. router **contract**: every label present, probabilities in [0, 1], sum ≤ 1;
+4. **constraints**: the **union** of the labels forbidden by all the active constraints
+   (raised flag) is computed, their probability is set to zero and moved to
+   ``redirect`` only if that label is not itself forbidden (otherwise it is removed);
+   the order of the constraints therefore cannot reintroduce a forbidden label;
+5. **selection** among the labels that are not forbidden: if they are **all** forbidden
+   → ``fallback`` (reason ``all_forbidden``, in tau mode as in conformal mode);
+   otherwise conformal prediction if a calibration is loaded (forbidden labels removed
+   from the predicted set; empty set, ambiguous set or set containing an undercalibrated
+   label → ``fallback``), otherwise the ``tau`` threshold (the label's own if it has
+   one); below it, or zero probability, → ``fallback``;
+6. **final guard**: if the decision still designates a forbidden label, it goes to the
+   ``fallback`` (reason ``forbidden_label``).
 
-Le routeur ne voit jamais le réseau et ne peut donc pas contourner ces règles.
+The router never sees the net and therefore cannot bypass these rules.
 """
 
 from __future__ import annotations
@@ -38,24 +38,24 @@ from .detectors import Detector
 from .labels import Router
 from .point import DecisionPoint, routes_automatically
 
-# Raisons de décision, tracées dans l'audit.
+# Decision reasons, traced in the audit.
 CONFIDENT = "confident"
 BELOW_TAU = "below_tau"
 CONFORMAL_SINGLETON = "conformal_singleton"
 CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
 CONFORMAL_EMPTY = "conformal_empty"
 CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
-"""L'ensemble prédit contient un label sans garantie (trop peu d'exemples, seuil nul)."""
+"""The predicted set contains a label without guarantee (too few examples, zero threshold)."""
 MALFORMED = "malformed"
 NOT_ENABLED = "not_enabled"
 ALL_FORBIDDEN = "all_forbidden"
-"""Tous les labels sont interdits par les contraintes actives : repli imposé par une règle
-(mode tau ou conforme), à distinguer d'un repli par incertitude (``below_tau``,
+"""All labels are forbidden by the active constraints: fallback imposed by a rule (tau or
+conformal mode), as opposed to a fallback through uncertainty (``below_tau``,
 ``conformal_empty``, ``conformal_ambiguous``, ``conformal_undercalibrated``)."""
 FORBIDDEN_LABEL = "forbidden_label"
-"""Garde-fou final : la sélection a désigné un label interdit, la décision part au repli."""
+"""Final guard: the selection designated a forbidden label, the decision goes to fallback."""
 ROUTER_ERROR = "router_error"
-"""Le routeur a levé une exception ou violé son contrat pendant un run : repli."""
+"""The router raised an exception or broke its contract during a run: fallback."""
 
 _SUM_TOLERANCE = 1e-6
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
@@ -64,7 +64,7 @@ _RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
 
 @dataclass(frozen=True)
 class Decision:
-    """Résultat d'une décision, sans le texte (seulement son empreinte)."""
+    """Result of a decision, without the text (only its fingerprint)."""
 
     point: str
     transition: str
@@ -77,11 +77,11 @@ class Decision:
     content_hash: str
 
     def redirected(self, transition: str, reason: str) -> Decision:
-        """Copie redirigée (par exemple vers ``fallback`` si la route n'est pas franchissable)."""
+        """Redirected copy (for example to ``fallback`` if the route is not enabled)."""
         return replace(self, transition=transition, reason=f"{self.reason}+{reason}")
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON."""
+        """JSON representation."""
         data = asdict(self)
         data["probabilities"] = dict(self.probabilities)
         data["flags"] = list(self.flags)
@@ -91,13 +91,13 @@ class Decision:
 
 
 class DecisionGate:
-    """Applique le pipeline de décision d'un :class:`DecisionPoint` avec un routeur.
+    """Apply the decision pipeline of a :class:`DecisionPoint` with a router.
 
     Args:
-        point: point de décision (labels, seuils, contraintes, détecteurs).
-        router: routeur qui fournit les probabilités.
-        detectors: détecteurs disponibles ``{nom: texte -> bool}`` ; ceux du point doivent y
-            figurer (sinon ``ConfigError``).
+        point: decision point (labels, thresholds, constraints, detectors).
+        router: router that provides the probabilities.
+        detectors: available detectors ``{name: text -> bool}``; those of the point must
+            be among them (otherwise ``ConfigError``).
     """
 
     def __init__(
@@ -106,10 +106,10 @@ class DecisionGate:
         missing = [name for name in point.detectors if name not in detectors]
         if missing:
             raise ConfigError(
-                f"routing.{point.name}.detectors : détecteur(s) inconnu(s) {missing} ; "
-                "intégré : pii. Détecteur maison : déclarez-le dans la clé racine detectors "
-                f"({missing[0]}: {{class: 'module:Classe', options: {{...}}}} ou "
-                "{callable: 'module:fonction'}), ou passez Orchestrator(detectors=...)"
+                f"routing.{point.name}.detectors: unknown detector(s) {missing}; "
+                "built-in: pii. Custom detector: declare it in the root key detectors "
+                f"({missing[0]}: {{class: 'module:Class', options: {{...}}}} or "
+                "{callable: 'module:function'}), or pass Orchestrator(detectors=...)"
             )
         try:
             check_temperature(point.temperature, f"routing.{point.name}.temperature")
@@ -120,7 +120,7 @@ class DecisionGate:
         self.point = point
         self.router = router
         self._detectors = {name: detectors[name] for name in point.detectors}
-        # Certains modèles ne sont pas sûrs en multi-thread : un verrou par point suffit.
+        # Some models are not thread-safe: one lock per point is enough.
         self._lock = threading.Lock()
 
     @property
@@ -128,34 +128,31 @@ class DecisionGate:
         """Detectors run by this point, by name (read-only view)."""
         return MappingProxyType(self._detectors)
 
-    # -- étapes du pipeline ---------------------------------------------------
+    # -- pipeline steps -------------------------------------------------------
 
     def problem(self, text: object) -> str | None:
-        """Raison pour laquelle l'entrée est malformée, ou ``None`` si elle est valide."""
+        """Reason why the input is malformed, or ``None`` if it is valid."""
         if not isinstance(text, str):
-            return "entrée non textuelle"
+            return "non-text input"
         if not text.strip():
-            return "entrée vide"
+            return "empty input"
         if len(text) > self.point.max_chars:
-            return f"entrée trop longue (> {self.point.max_chars} caractères)"
+            return f"input too long (> {self.point.max_chars} characters)"
         if _CONTROL_CHARS.search(text):
-            return "caractères de contrôle"
+            return "control characters"
         if self.point.whitespace_is_corruption and _RUN_OF_SPACES.search(text):
-            return "espaces multiples (entrée corrompue)"
+            return "multiple spaces (corrupted input)"
         return None
 
     def _checked(self, raw: Mapping[str, float]) -> dict[str, float]:
         names = self.point.label_names
         if not isinstance(raw, Mapping):
-            raise ContractViolation(
-                f"routeur du point {self.point.name!r} : un mapping est attendu"
-            )
+            raise ContractViolation(f"router of point {self.point.name!r}: a mapping is expected")
         missing = sorted(set(names) - set(raw))
         extra = sorted(set(raw) - set(names))
         if missing or extra:
             raise ContractViolation(
-                f"routeur du point {self.point.name!r} : "
-                f"labels manquants {missing}, inconnus {extra}"
+                f"router of point {self.point.name!r}: missing labels {missing}, unknown {extra}"
             )
         checked: dict[str, float] = {}
         for name in names:
@@ -163,15 +160,15 @@ class DecisionGate:
             is_number = isinstance(value, int | float) and not isinstance(value, bool)
             if not is_number or not math.isfinite(value) or not 0.0 <= value <= 1.0:
                 raise ContractViolation(
-                    f"routeur du point {self.point.name!r} : probabilité invalide pour {name!r}"
+                    f"router of point {self.point.name!r}: invalid probability for {name!r}"
                 )
             checked[name] = float(value)
         if sum(checked.values()) > 1.0 + _SUM_TOLERANCE:
-            raise ContractViolation(f"routeur du point {self.point.name!r} : somme > 1")
+            raise ContractViolation(f"router of point {self.point.name!r}: sum > 1")
         return checked
 
     def forbidden(self, flags: Sequence[str]) -> frozenset[str]:
-        """Union des labels interdits par les contraintes actives (dont le drapeau est levé)."""
+        """Union of the labels forbidden by the active constraints (whose flag is raised)."""
         return frozenset(
             label
             for constraint in self.point.constraints
@@ -189,17 +186,17 @@ class DecisionGate:
         return self._checked(raw)
 
     def raw_probabilities(self, text: str) -> dict[str, float]:
-        """Probabilités du **routeur seul**, contrat vérifié, sans détecteur ni contrainte.
+        """Probabilities of the **router alone**, contract checked, no detector or constraint.
 
         The optional ``bias`` and ``temperature`` of the point (0.5.0, see
         :mod:`petri_decide.routing.adjust`) are applied; without them the router output
         is returned unchanged.
 
-        C'est ce que la calibration mesure (:mod:`petri_decide.routing.calibration`) : la
-        garantie conforme porte sur le routeur (« le label vrai est dans l'ensemble
-        prédit ») ; les contraintes sont une règle déterministe appliquée ensuite, en
-        production, par :meth:`decide`. Calibrer après contraintes donnait une probabilité
-        nulle au label vrai des exemples signalés, donc un seuil faussé (0.4.0).
+        This is what calibration measures (:mod:`petri_decide.routing.calibration`): the
+        conformal guarantee is about the router ("the true label is in the predicted
+        set"); constraints are a deterministic rule applied afterwards, in production, by
+        :meth:`decide`. Calibrating after constraints gave a zero probability to the true
+        label of flagged examples, hence a skewed threshold (0.4.0).
         """
         checked = self.router_probabilities(text)
         point = self.point
@@ -208,21 +205,21 @@ class DecisionGate:
         return adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
 
     def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
-        """Probabilités après contrat **et contraintes**, et drapeaux levés (production).
+        """Probabilities after contract **and constraints**, and raised flags (production).
 
-        Ce n'est pas ce que la calibration utilise : voir :meth:`raw_probabilities`.
+        This is not what calibration uses: see :meth:`raw_probabilities`.
         """
         flags = tuple(name for name, detector in self._detectors.items() if detector(text))
         return self._constrained(self.raw_probabilities(text), flags), flags
 
     def _constrained(self, checked: Mapping[str, float], flags: Sequence[str]) -> dict[str, float]:
-        """Applique toutes les contraintes actives **ensemble** (indépendamment de leur ordre).
+        """Apply all the active constraints **together** (independently of their order).
 
-        1. union des labels interdits par les contraintes actives → probabilité 0 ;
-        2. la masse **d'origine** de chaque label interdit est transférée une seule fois,
-           sur le ``redirect`` de la première contrainte active qui l'interdit, et
-           seulement si ce ``redirect`` n'est pas lui-même interdit ; sinon elle est
-           retirée (ce qui pousse vers le repli). La somme ne peut donc pas augmenter.
+        1. union of the labels forbidden by the active constraints → probability 0;
+        2. the **original** mass of each forbidden label is moved only once, to the
+           ``redirect`` of the first active constraint that forbids it, and only if that
+           ``redirect`` is not itself forbidden; otherwise it is removed (which pushes
+           toward the fallback). The sum therefore cannot increase.
         """
         forbidden = self.forbidden(flags)
         probabilities = dict(checked)
@@ -243,16 +240,16 @@ class DecisionGate:
                     probabilities[target] += checked[label]
         return probabilities
 
-    # -- décision ----------------------------------------------------------------
+    # -- decision ----------------------------------------------------------------
 
     def decide(self, text: object) -> Decision:
-        """Décision complète pour ``text`` (voir le pipeline du module)."""
+        """Full decision for ``text`` (see the module's pipeline)."""
         point = self.point
         content_hash = sha256_text(text if isinstance(text, str) else repr(text))
         problem = self.problem(text)
         if problem is not None:
             if point.error is None:
-                raise MalformedInput(f"point {point.name!r} : {problem}")
+                raise MalformedInput(f"point {point.name!r}: {problem}")
             return Decision(
                 point.name, point.error, None, None, MALFORMED, {}, (), None, content_hash
             )
@@ -271,13 +268,13 @@ class DecisionGate:
         forbidden: frozenset[str],
         content_hash: str,
     ) -> Decision:
-        """Choix de la route parmi les labels **non interdits**."""
+        """Choice of the route among the labels that are **not forbidden**."""
         point = self.point
         allowed = tuple(name for name in point.label_names if name not in forbidden)
 
         if not allowed:
-            # Repli imposé par une règle, pas par l'incertitude : même raison en mode
-            # tau et en mode conforme (en 0.4.0, le mode conforme disait conformal_empty).
+            # Fallback imposed by a rule, not by uncertainty: same reason in tau mode and
+            # in conformal mode (in 0.4.0, conformal mode said conformal_empty).
             return Decision(
                 point.name,
                 point.fallback,
@@ -293,11 +290,11 @@ class DecisionGate:
         if point.conformal is not None:
             raw_set = point.conformal.prediction_set(probabilities)
             undercalibrated = point.conformal.undercalibrated
-            # Un label interdit ne peut pas être une route : il sort de l'ensemble prédit.
+            # A forbidden label cannot be a route: it leaves the predicted set.
             predicted = tuple(name for name in raw_set if name not in forbidden)
             if any(name in undercalibrated for name in raw_set):
-                # Vérifié AVANT le retrait des labels interdits : un label sous-calibré
-                # (seuil nul, toujours inclus) envoie au repli, comme documenté.
+                # Checked BEFORE removing the forbidden labels: an undercalibrated label
+                # (zero threshold, always included) sends to the fallback, as documented.
                 reason = CONFORMAL_UNDERCALIBRATED
             elif not predicted:
                 reason = CONFORMAL_EMPTY
@@ -329,7 +326,7 @@ class DecisionGate:
                 content_hash,
             )
 
-        # max() garde le premier en cas d'égalité : l'ordre de déclaration départage.
+        # max() keeps the first one on a tie: declaration order breaks it.
         best = max(allowed, key=lambda n: probabilities[n])
         label = point.label(best)
         if not routes_automatically(probabilities[best], point.threshold(best)):
@@ -358,7 +355,7 @@ class DecisionGate:
 
 
 def _enforce_forbidden(decision: Decision, forbidden: frozenset[str], fallback: str) -> Decision:
-    """Garde-fou final : une décision ne peut jamais désigner un label interdit."""
+    """Final guard: a decision can never designate a forbidden label."""
     if decision.label is None or decision.label not in forbidden:
         return decision
     return replace(

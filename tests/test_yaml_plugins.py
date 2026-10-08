@@ -99,7 +99,7 @@ def test_cli_try_raises_the_custom_flag(project):
     raw, write = project
     code, out, err = call("try", write(raw), "Compare ces deux offres confidentielles en détail")
     assert code == 0, err
-    assert "drapeaux    : pii_gliner" in out
+    assert "flags       : pii_gliner" in out
     assert "label       : complexe" not in out
 
 
@@ -124,7 +124,7 @@ def test_cli_run_and_calibrate_and_doctor(project, tmp_path):
     assert call("calibrate", path, labeled)[0] == 0
     code, out, err = call("doctor", path)
     assert "détecteur(s) inconnu(s)" not in out
-    assert "détecteur pii_gliner" in out and "p41_maison:MotCle" in out
+    assert "detector pii_gliner" in out and "p41_maison:MotCle" in out
 
 
 def test_callable_form_and_python_api(project):
@@ -146,24 +146,24 @@ def test_python_api_detector_takes_precedence_without_importing(project, tmp_pat
 def test_undeclared_detector_error_says_how_to_declare_it(project):
     raw, write = project
     del raw["detectors"]
-    with pytest.raises(ConfigError, match=r"inconnu.*\bdetectors\b.*class"):
+    with pytest.raises(ConfigError, match=r"unknown.*\bdetectors\b.*class"):
         Orchestrator(write(raw))
 
 
 @pytest.mark.parametrize(
     ("spec", "message"),
     [
-        ({"class": "p41_maison:MotCle", "callable": "p41_maison:contient_iban"}, "un seul"),
-        ({}, "class ou callable"),
+        ({"class": "p41_maison:MotCle", "callable": "p41_maison:contient_iban"}, "only one of"),
+        ({}, "class, callable or type"),
         ({"callable": "p41_maison:contient_iban", "options": {}}, "options"),
-        ({"class": "p41_maison:MotCle", "options": ["x"]}, "objet attendu"),
+        ({"class": "p41_maison:MotCle", "options": ["x"]}, "object expected"),
         ({"class": "p41_maison.MotCle"}, "module:"),
         ({"class": 3}, "module:"),
-        ({"class": "p41_maison:MotCle", "args": 1}, "inconnue"),
-        ({"callable": "os:system"}, "bibliothèque standard"),
-        ({"callable": "subprocess:getoutput"}, "bibliothèque standard"),
-        ({"class": "builtins:eval"}, "bibliothèque standard"),
-        ("p41_maison:MotCle", "objet attendu"),
+        ({"class": "p41_maison:MotCle", "args": 1}, "unknown"),
+        ({"callable": "os:system"}, "standard library"),
+        ({"callable": "subprocess:getoutput"}, "standard library"),
+        ({"class": "builtins:eval"}, "standard library"),
+        ("p41_maison:MotCle", "object expected"),
     ],
 )
 def test_invalid_declarations_are_refused_at_load(project, spec, message):
@@ -177,18 +177,18 @@ def test_invalid_declarations_are_refused_at_load(project, spec, message):
 def test_unused_declared_detector_is_refused(project):
     raw, write = project
     raw["detectors"]["oubli"] = {"callable": "p41_maison:contient_iban"}
-    with pytest.raises(ConfigError, match=r"detectors\.oubli.*aucun point"):
+    with pytest.raises(ConfigError, match=r"detectors\.oubli.*no point"):
         load_config(write(raw))
 
 
 @pytest.mark.parametrize(
     ("spec", "message"),
     [
-        ({"class": "p41_maison:MotCle", "options": {"inconnue": 1}}, "construction impossible"),
-        ({"callable": "p41_maison:PAS_APPELABLE"}, "appelable"),
-        ({"class": "p41_maison:SansProbabilites"}, "n'est pas appelable"),
-        ({"class": "p41_maison:Absente"}, "introuvable"),
-        ({"class": "p41_absent:Classe"}, "introuvable"),
+        ({"class": "p41_maison:MotCle", "options": {"inconnue": 1}}, "cannot build"),
+        ({"callable": "p41_maison:PAS_APPELABLE"}, "callable"),
+        ({"class": "p41_maison:SansProbabilites"}, "is not callable"),
+        ({"class": "p41_maison:Absente"}, "not found"),
+        ({"class": "p41_absent:Classe"}, "not found"),
     ],
 )
 def test_build_errors_are_config_errors(project, spec, message):
@@ -226,11 +226,11 @@ def test_python_router(project):
     [
         ({"type": "python"}, "class"),
         ({"type": "python", "class": "p41_maison:SansProbabilites"}, "probabilities"),
-        ({"type": "python", "class": "os:getcwd"}, "bibliothèque standard"),
-        ({"type": "python", "class": "p41_maison:Routeur", "options": 3}, "objet attendu"),
+        ({"type": "python", "class": "os:getcwd"}, "standard library"),
+        ({"type": "python", "class": "p41_maison:Routeur", "options": 3}, "object expected"),
         (
             {"type": "python", "class": "p41_maison:Routeur", "model": "x"},
-            r"router : clé\(s\) inconnue\(s\) \['model'\]",
+            r"router: unknown key\(s\) \['model'\]",
         ),
     ],
 )
@@ -247,6 +247,6 @@ def test_doctor_reports_declared_code(project):
     raw["routing"].pop("examples", None)
     report = diagnose(write(raw))
     plugins = [c for c in report.checks if "maison" in c.message]
-    assert {c.name for c in plugins} == {"détecteur pii_gliner", "routeur tri"}
+    assert {c.name for c in plugins} == {"detector pii_gliner", "router tri"}
     assert all(c.status == "info" for c in plugins)
     assert report.ok

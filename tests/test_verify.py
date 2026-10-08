@@ -78,8 +78,8 @@ def test_warnings_for_dead_transitions_and_unreachable_terminals():
     raw["net"]["transitions"]["ghost"] = {"pre": {"never": 1}, "post": {"archived": 1}}
     report = verify_net(load_config(raw).net)
     assert report.ok
-    assert "transition jamais tirable : ghost" in report.warnings
-    assert "place terminale jamais atteinte : archived" in report.warnings
+    assert "transition never fireable: ghost" in report.warnings
+    assert "terminal place never reached: archived" in report.warnings
 
 
 def test_smoke_examples_are_part_of_the_report():
@@ -93,4 +93,4 @@ def test_smoke_examples_are_part_of_the_report():
     raw["routing"]["examples"] = [{"text": "Bonjour", "expect": "simple"}]
     failing = Orchestrator(raw).verify()
     assert failing.ok and not failing.smoke_ok
-    assert "✗ [tri] attendu simple, obtenu fallback" in failing.summary()
+    assert "✗ [tri] expected simple, got fallback" in failing.summary()

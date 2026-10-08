@@ -54,10 +54,10 @@ def test_python_executor(tmp_path):
     assert PythonExecutor("mod_exec:upper", tmp_path)(view) == "ABC"
     assert PythonExecutor("mod_exec:upper", tmp_path).describe()["callable"] == "mod_exec:upper"
     for path, message in (
-        ("sansdeuxpoints", "invalide"),
-        ("module_absent_xyz:f", "introuvable"),
-        ("mod_exec:absent", "introuvable"),
-        ("mod_exec:CONST", "appelable"),
+        ("sansdeuxpoints", "invalid"),
+        ("module_absent_xyz:f", "not found"),
+        ("mod_exec:absent", "not found"),
+        ("mod_exec:CONST", "callable"),
     ):
         with pytest.raises(ConfigError, match=message):
             PythonExecutor(path, tmp_path)
@@ -77,11 +77,11 @@ def test_build_executor(tmp_path):
     )
     assert pai.describe()["model"] == "qwen"
     for spec, message in (
-        ({"type": "magic"}, "inconnu"),
-        ({"type": "echo", "x": 1}, "inconnue"),
+        ({"type": "magic"}, "unknown"),
+        ({"type": "echo", "x": 1}, "unknown"),
         ({"type": "python"}, "callable"),
         ({"type": "openai"}, "model"),
-        ({"type": "openai", "model": "m", "output_model": 3}, "Classe"),
+        ({"type": "openai", "model": "m", "output_model": 3}, "Class"),
     ):
         with pytest.raises(ConfigError, match=message):
             build_executor("e", spec, tmp_path)

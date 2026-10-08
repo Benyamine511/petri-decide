@@ -39,7 +39,7 @@ def test_script_stops_cleanly_without_key():
         check=False,
     )
     assert proc.returncode == 1 and proc.stdout == ""
-    assert "SCW_SECRET_KEY absente" in proc.stderr
+    assert "SCW_SECRET_KEY absent" in proc.stderr
 
 
 def test_script_runs_against_a_local_fake_server(tmp_path, monkeypatch):

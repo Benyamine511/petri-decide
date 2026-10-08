@@ -102,7 +102,7 @@ def test_claim_release_removes_the_lock_file_on_windows(tmp_path, windows):
 def test_conflict_names_the_holder_on_windows(tmp_path, windows):
     first, second = FileCheckpointStore(tmp_path), FileCheckpointStore(tmp_path)
     first.claim("r1")
-    with pytest.raises(RunLockedError, match=f"processus {os.getpid()}"):
+    with pytest.raises(RunLockedError, match=f"process {os.getpid()}"):
         second.claim("r1")
     first.release("r1")
     second.claim("r1")
@@ -155,7 +155,7 @@ def test_replace_is_retried_on_windows_only(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("run_id", ["CON", "nul", "Com1", "lpt9.old", "AUX"])
 def test_windows_reserved_names_are_rejected_everywhere(run_id):
-    with pytest.raises(CheckpointError, match="nom réservé par Windows"):
+    with pytest.raises(CheckpointError, match="name reserved by Windows"):
         store_module.check_run_id(run_id)
 
 

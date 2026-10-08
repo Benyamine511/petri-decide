@@ -31,14 +31,14 @@ def _cfg(router_type="gliner", **point):
 @pytest.mark.parametrize("router_type", ["gliner", "gliner-onnx"])
 @pytest.mark.parametrize("marker", RESERVED_MARKERS)
 def test_instruction_with_a_reserved_marker_is_refused(router_type, marker):
-    with pytest.raises(ConfigError, match=r"routing\.tri\.instruction : .* reserved"):
+    with pytest.raises(ConfigError, match=r"routing\.tri\.instruction: .* reserved"):
         load_config(_cfg(router_type, instruction=f"Which one {marker} here?"))
 
 
 def test_description_with_a_bracket_marker_is_refused():
     cfg = _cfg()
     cfg["routing"]["labels"]["auto"]["description"] = "see [EXAMPLE] below"
-    with pytest.raises(ConfigError, match=r"labels\.auto\.description : '\[EXAMPLE\]'"):
+    with pytest.raises(ConfigError, match=r"labels\.auto\.description: '\[EXAMPLE\]'"):
         load_config(cfg)
 
 

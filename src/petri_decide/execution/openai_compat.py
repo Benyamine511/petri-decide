@@ -1,22 +1,21 @@
-"""Exécutant pour tout serveur exposant ``/chat/completions`` au format OpenAI.
+"""Executor for any server exposing ``/chat/completions`` in the OpenAI format.
 
-Aucune dépendance (``urllib``). Fonctionne en local (Ollama, vLLM, TGI, LM Studio)
-comme avec un fournisseur distant (OpenAI, Mistral, Groq...). Avec ``output_type``
-(un ``BaseModel`` Pydantic, extra ``[pydantic]``), la réponse est validée et un
-échec de validation lève :class:`~petri_decide.errors.ExecutionError` : le réseau
-décide alors de la suite (``on_failure``, nouvelle tentative dans le budget...).
+No dependency (``urllib``). Works locally (Ollama, vLLM, TGI, LM Studio) as well as with
+a remote provider (OpenAI, Mistral, Groq...). With ``output_type`` (a Pydantic
+``BaseModel``, ``[pydantic]`` extra), the response is validated and a validation failure
+raises :class:`~petri_decide.errors.ExecutionError`: the net then decides what comes
+next (``on_failure``, new attempt within the budget...).
 
-Une exécution = **un** appel au modèle, compté dans ``max_calls``. Il n'y a aucune
-nouvelle tentative cachée : toutes les reprises passent par le réseau, donc par la preuve.
+One execution = **one** model call, counted in ``max_calls``. There is no hidden retry:
+every retry goes through the net, hence through the proof.
 
-Réglages optionnels (défauts inchangés) : ``temperature`` (0.0 ; ``None`` = ne pas
-l'envoyer, pour les modèles qui la refusent), ``max_tokens`` (``None`` = pas de limite
-envoyée) et ``settings`` (champs ajoutés tels quels à la requête : ``top_p``,
-``seed``...).
+Optional settings (defaults unchanged): ``temperature`` (0.0; ``None`` = do not send it,
+for models that refuse it), ``max_tokens`` (``None`` = no limit sent) and ``settings``
+(fields added as is to the request: ``top_p``, ``seed``...).
 
-``timeout`` est une **échéance totale** (connexion, envoi, attente et lecture de la
-réponse) : un serveur qui envoie sa réponse au goutte-à-goutte ne retient pas
-l'exécution au-delà. La réponse est aussi bornée en taille (``max_response_bytes``).
+``timeout`` is a **total deadline** (connection, sending, waiting and reading the
+response): a server that trickles its response does not hold the execution beyond it.
+The response is also bounded in size (``max_response_bytes``).
 """
 
 from __future__ import annotations
@@ -57,44 +56,46 @@ class _Cancelled(Exception):
 
 
 def extract_json(content: str) -> str:
-    """Isole l'objet JSON d'une réponse (retire les balises ``` et le texte autour).
+    """Isolate the JSON object of a response (removes the ``` fences and surrounding text).
 
     Args:
-        content: texte de la réponse du modèle.
+        content: text of the model's response.
     """
     fenced = _FENCE.match(content)
     if fenced:
         content = fenced.group(1)
     start, end = content.find("{"), content.rfind("}")
     if start == -1 or end < start:
-        raise ExecutionError("la réponse ne contient pas d'objet JSON")
+        raise ExecutionError("the response contains no JSON object")
     return content[start : end + 1]
 
 
 class OpenAICompatible:
-    """Appelle un modèle via l'API ``chat/completions`` compatible OpenAI.
+    """Call a model through the OpenAI-compatible ``chat/completions`` API.
 
     Args:
-        model: nom du modèle chez le fournisseur (``"mistral-small-latest"``…).
-        base_url: adresse du serveur compatible OpenAI, avec ``/v1`` (défaut : Ollama local).
-        api_key: clé fixe (``str`` ou :class:`Secret`) ; préférez ``api_key_env``.
-        api_key_env: variable d'environnement de la clé, relue à chaque appel ; absente ou
-            vide : ``ExecutionError`` sans rien envoyer. Sans clé : serveur sans authentification.
-        instructions: prompt système.
-        output_type: classe ``pydantic.BaseModel`` ; la réponse JSON est validée contre elle.
-        temperature: température envoyée (défaut ``0.0`` ; ``None`` : non envoyée).
-        max_tokens: limite de jetons générés (non envoyée si ``None``).
-        settings: champs ajoutés tels quels à la requête (``top_p``, ``seed``…) ; ne peuvent
-            pas redéfinir ``model``, ``messages``, ``temperature``, ``max_tokens``,
-            ``response_format`` ni ``stream``.
-        timeout: échéance **totale** de l'appel en secondes (défaut 60 ; ``None`` : aucune).
-        json_mode: envoie ``response_format: {"type": "json_object"}``.
-        headers: en-têtes HTTP supplémentaires.
-        opener: remplaçant de ``urllib.request.urlopen`` (tests, proxy maison).
-        max_response_bytes: taille maximale de la réponse (défaut 10 Mio).
-        system: ancien nom de ``instructions`` (alias).
-        output_model: ancien nom de ``output_type`` (alias).
-        extra_body: ancien nom de ``settings`` (alias). Donner un nom et son alias lève
+        model: name of the model at the provider (``"mistral-small-latest"``…).
+        base_url: address of the OpenAI-compatible server, with ``/v1`` (default: local
+            Ollama).
+        api_key: fixed key (``str`` or :class:`Secret`); prefer ``api_key_env``.
+        api_key_env: environment variable of the key, read again at each call; absent or
+            empty: ``ExecutionError`` without sending anything. Without a key: server
+            without authentication.
+        instructions: system prompt.
+        output_type: ``pydantic.BaseModel`` class; the JSON response is validated against it.
+        temperature: temperature sent (default ``0.0``; ``None``: not sent).
+        max_tokens: limit of generated tokens (not sent if ``None``).
+        settings: fields added as is to the request (``top_p``, ``seed``…); cannot
+            redefine ``model``, ``messages``, ``temperature``, ``max_tokens``,
+            ``response_format`` or ``stream``.
+        timeout: **total** deadline of the call in seconds (default 60; ``None``: none).
+        json_mode: sends ``response_format: {"type": "json_object"}``.
+        headers: additional HTTP headers.
+        opener: replacement for ``urllib.request.urlopen`` (tests, custom proxy).
+        max_response_bytes: maximal size of the response (default 10 MiB).
+        system: former name of ``instructions`` (alias).
+        output_model: former name of ``output_type`` (alias).
+        extra_body: former name of ``settings`` (alias). Giving a name and its alias raises
             ``ValueError``.
     """
 
@@ -123,18 +124,17 @@ class OpenAICompatible:
         output_type = alias("output_type", output_type, "output_model", output_model)
         extra_body = alias("settings", settings, "extra_body", extra_body)
         if output_type is not None and not hasattr(output_type, "model_validate_json"):
-            raise TypeError("output_type doit être une classe pydantic.BaseModel")
+            raise TypeError("output_type must be a pydantic.BaseModel class")
         timeout = check_timeout(timeout)
         if extra_body is not None and not isinstance(extra_body, Mapping):
-            raise TypeError("settings doit être un dictionnaire de champs de requête")
+            raise TypeError("settings must be a dictionary of request fields")
         if max_response_bytes < 1:
-            raise ValueError("max_response_bytes doit être >= 1")
+            raise ValueError("max_response_bytes must be >= 1")
         check_generation_settings(temperature, max_tokens)
         reserved = sorted(set(extra_body or {}) & _RESERVED_BODY)
         if reserved:
             raise ValueError(
-                f"settings (extra_body) ne peut pas redéfinir {reserved} : utilisez les "
-                "paramètres dédiés"
+                f"settings (extra_body) cannot redefine {reserved}: use the dedicated parameters"
             )
         self.model = model
         self.base_url = base_url.rstrip("/")
@@ -151,20 +151,20 @@ class OpenAICompatible:
         self._opener: Opener = opener or urllib.request.urlopen
         self.max_response_bytes = max_response_bytes
 
-    # Anciens noms (alias en lecture) : system, output_model, extra_body.
+    # Former names (read aliases): system, output_model, extra_body.
     @property
     def system(self) -> str | None:
-        """Alias de :attr:`instructions` (nom antérieur à 0.4)."""
+        """Alias of :attr:`instructions` (name before 0.4)."""
         return self.instructions
 
     @property
     def output_model(self) -> type[Any] | None:
-        """Alias de :attr:`output_type` (nom antérieur à 0.4)."""
+        """Alias of :attr:`output_type` (name before 0.4)."""
         return self.output_type
 
     @property
     def extra_body(self) -> dict[str, Any]:
-        """Alias de :attr:`settings` (ancien nom, conservé)."""
+        """Alias of :attr:`settings` (former name, kept)."""
         return self.settings
 
     def _key_env_name(self) -> str | None:
@@ -176,22 +176,22 @@ class OpenAICompatible:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance (sans secret)."""
+        """Description for the provenance (without secret)."""
         return {"type": "openai", "model": self.model, "base_url": self.base_url}
 
     def _messages(self, task: TaskView) -> list[dict[str, str]]:
         system = self.instructions or ""
         if self.output_type is not None:
             schema = json.dumps(self.output_type.model_json_schema(), ensure_ascii=False)
-            instruction = "Réponds uniquement par un objet JSON valide conforme à ce schéma :\n"
-            # Paragraphe séparé du prompt système de l'utilisateur (en 0.3.0, le
-            # lstrip() collait les deux : « …bref.Réponds uniquement… »).
+            instruction = "Answer only with a valid JSON object that follows this schema:\n"
+            # Separate paragraph from the user's system prompt (in 0.3.0, lstrip() glued
+            # both together: "…short.Answer only…").
             system = "\n\n".join(part for part in (system.rstrip(), instruction + schema) if part)
         user = task.text
         if task.errors:
-            # Les échecs précédents aident le modèle à se corriger ; résumé borné et
-            # nettoyé (jamais le corps brut d'une erreur de serveur).
-            user += "\n\nTentatives précédentes en échec :\n" + summarize_errors(task.errors)
+            # Previous failures help the model correct itself; bounded, cleaned summary
+            # (never the raw body of a server error).
+            user += "\n\nPrevious failed attempts:\n" + summarize_errors(task.errors)
         messages = [{"role": "system", "content": system}] if system else []
         messages.append({"role": "user", "content": user})
         return messages
@@ -216,7 +216,7 @@ class OpenAICompatible:
             chunks.append(chunk)
 
     def _send(self, request: urllib.request.Request, key: Secret | None) -> bytes:
-        """Envoie la requête et lit la réponse dans l'échéance totale ``timeout``."""
+        """Send the request and read the response within the total ``timeout`` deadline."""
         outcome: dict[str, Any] = {}
         cancelled = threading.Event()
         opened: list[Any] = []
@@ -226,7 +226,7 @@ class OpenAICompatible:
                 with self._opener(request, timeout=self.timeout) as response:
                     opened.append(response)
                     outcome["body"] = self._read(response, cancelled)
-            except BaseException as exc:  # noqa: BLE001 (relevée dans le thread appelant)
+            except BaseException as exc:  # noqa: BLE001 (re-raised in the calling thread)
                 outcome["error"] = exc
 
         worker = threading.Thread(target=work, name="petri-openai-call", daemon=True)
@@ -237,19 +237,19 @@ class OpenAICompatible:
             worker.join(self.timeout)
         if worker.is_alive():
             cancelled.set()
-            for response in opened:  # interrompt une lecture en cours si possible
+            for response in opened:  # interrupts an ongoing read if possible
                 with contextlib.suppress(Exception):
                     response.close()
             raise ExecutionError(
-                f"délai total dépassé ({self.timeout:g} s) en attendant {self.base_url}"
+                f"total deadline exceeded ({self.timeout:g} s) waiting for {self.base_url}"
             )
         error = outcome.get("error")
         if error is None:
             return bytes(outcome["body"])
         if isinstance(error, _TooLarge):
             raise ExecutionError(
-                f"réponse trop volumineuse (plus de {self.max_response_bytes} octets) "
-                f"depuis {self.base_url}"
+                f"response too large (more than {self.max_response_bytes} bytes) "
+                f"from {self.base_url}"
             )
         if isinstance(error, urllib.error.HTTPError):
             raise ExecutionError(
@@ -260,17 +260,17 @@ class OpenAICompatible:
         if _is_timeout(error):
             # The socket timeout can fire just as join() returns: same message as above.
             raise ExecutionError(
-                f"délai total dépassé ({self.timeout:g} s) en attendant {self.base_url}"
+                f"total deadline exceeded ({self.timeout:g} s) waiting for {self.base_url}"
             )
         if isinstance(error, urllib.error.URLError | TimeoutError | OSError):
             reason = redact(str(getattr(error, "reason", error)), key)
-            raise ExecutionError(f"serveur injoignable ({type(error).__name__}: {reason})")
+            raise ExecutionError(f"unreachable server ({type(error).__name__}: {reason})")
         raise error
 
     def __call__(self, task: TaskView) -> Any:
-        """Un appel au modèle ; renvoie le texte ou l'objet ``output_type`` validé."""
-        # Clé lue avant de compter l'appel : une variable déclarée mais absente lève une
-        # erreur claire sans rien envoyer (ni requête anonyme, ni appel compté).
+        """One model call; returns the text or the validated ``output_type`` object."""
+        # Key read before counting the call: a declared but absent variable raises a clear
+        # error without sending anything (no anonymous request, no call counted).
         key = require_secret(self._api_key, self._api_key_env, self.model)
         task.charge(1)
         payload: dict[str, Any] = {**self.settings, "model": self.model}
@@ -294,14 +294,14 @@ class OpenAICompatible:
         try:
             body = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
-            raise ExecutionError("réponse du serveur non JSON") from None
+            raise ExecutionError("server response is not JSON") from None
 
         try:
             content = body["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError):
-            raise ExecutionError("réponse sans choices[0].message.content") from None
+            raise ExecutionError("response without choices[0].message.content") from None
         if not isinstance(content, str):
-            raise ExecutionError("contenu de réponse non textuel")
+            raise ExecutionError("non-text response content")
         if self.output_type is None:
             return content
 
@@ -316,7 +316,7 @@ class OpenAICompatible:
                 for e in (errors() if callable(errors) else [])
             )
             raise ExecutionError(
-                f"sortie non conforme à {self.output_type.__name__} : {detail}"
+                f"output does not match {self.output_type.__name__}: {detail}"
             ) from None
 
 

@@ -1,13 +1,14 @@
-"""Projet de départ (``petri-decide init DOSSIER``).
+"""Starter project (``petri-decide init DIRECTORY``).
 
-Trois variantes, toutes prouvées par ``verify`` dès la génération :
+Three variants, all proven by ``verify`` as soon as they are generated:
 
-* ``sans-llm`` : routeur par mots-clés et exécutants ``echo``, aucune dépendance ;
-* ``openai`` : l'exécutant ``llm`` appelle un serveur compatible OpenAI (Scaleway,
-  OpenAI, Mistral, Ollama : seuls ``base_url``, ``model`` et ``api_key_env`` changent) ;
-* ``gliner`` : routage par GLiNER2 local (``tau`` de départ mesuré), avec ou sans LLM.
+* ``no-llm``: keyword router and ``echo`` executors, no dependency (``sans-llm``, the
+  0.4 name, is still accepted);
+* ``openai``: the ``llm`` executor calls an OpenAI-compatible server (Scaleway, OpenAI,
+  Mistral, Ollama: only ``base_url``, ``model`` and ``api_key_env`` change);
+* ``gliner``: routing by a local GLiNER2 (measured starting ``tau``), with or without LLM.
 
-Aucune clé n'est jamais écrite : ``.env.example`` ne contient que des noms de variables.
+No key is ever written: ``.env.example`` only contains variable names.
 """
 
 from __future__ import annotations
@@ -19,12 +20,14 @@ from pathlib import Path
 
 from .errors import ConfigError
 
-TEMPLATES = ("sans-llm", "openai", "gliner")
+TEMPLATES = ("no-llm", "openai", "gliner")
+TEMPLATE_ALIASES: Mapping[str, str] = {"sans-llm": "no-llm"}
+"""Former template names, still accepted (``sans-llm`` was the 0.4 name of ``no-llm``)."""
 
 
 @dataclass(frozen=True)
 class Provider:
-    """Serveur compatible OpenAI : seuls ces trois réglages diffèrent."""
+    """OpenAI-compatible server: only these three settings differ."""
 
     name: str
     base_url: str
@@ -41,7 +44,7 @@ PROVIDERS: Mapping[str, Provider] = {
             "https://api.scaleway.ai/v1",
             "mistral-small-3.2-24b-instruct-2506",
             "SCW_SECRET_KEY",
-            "clé IAM Scaleway (console Scaleway > IAM > Clés API)",
+            "Scaleway IAM key (Scaleway console > IAM > API keys)",
         ),
         Provider(
             "openai",
@@ -62,21 +65,31 @@ PROVIDERS: Mapping[str, Provider] = {
             "http://localhost:11434/v1",
             "qwen2.5:7b",
             None,
-            "aucune clé : serveur local (ollama pull qwen2.5:7b)",
+            "no key: local server (ollama pull qwen2.5:7b)",
         ),
     )
 }
 
-_ROUTER_BLOCK = """  # Prototype sans dépendance ; en production :
+_ROUTER_BLOCK = """  # Prototype without dependency; in production:
   #   router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
-  # Avec GLiNER, la probabilité du meilleur label dépasse rarement 0.6 : recalibrez tau
+  # With GLiNER, the best label's probability rarely exceeds 0.6: recalibrate tau
   #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
   router: {type: keyword, weight: 3.0, ambiguity: [soit, "ou bien"]}
 """
-_LLM_BLOCK = """  # En production, par exemple :
+_LLM_BLOCK = """  # In production, for example:
   #   llm: {type: openai, model: "qwen2.5:7b", base_url: "http://localhost:11434/v1"}
   llm: {type: echo}
 """
+_HEADER = "# petri-decide reference workflow.\n"
+_CHECK_LINE = "# Check it with:  petri-decide verify workflow.yaml"
+
+
+def template_name(template: str) -> str:
+    """Canonical template name (``sans-llm`` → ``no-llm``); raises ``ConfigError`` if unknown."""
+    name = TEMPLATE_ALIASES.get(template, template)
+    if name not in TEMPLATES:
+        raise ConfigError(f"unknown template {template!r} (expected: {', '.join(TEMPLATES)})")
+    return name
 
 
 def _template(name: str) -> str:
@@ -84,68 +97,63 @@ def _template(name: str) -> str:
 
 
 def _replace(text: str, old: str, new: str) -> str:
-    if old not in text:  # garde-fou : le modèle de référence a changé
-        raise RuntimeError(f"modèle de workflow inattendu : {old.strip()[:60]!r} introuvable")
+    if old not in text:  # guard: the reference template has changed
+        raise RuntimeError(f"unexpected workflow template: {old.strip()[:60]!r} not found")
     return text.replace(old, new, 1)
 
 
 def _llm_block(provider: Provider) -> str:
     key = (
-        f"    api_key_env: {provider.api_key_env}     # nom de la variable, jamais la clé\n"
+        f"    api_key_env: {provider.api_key_env}     # name of the variable, never the key\n"
         if provider.api_key_env
-        else "    # pas de clé : serveur local\n"
+        else "    # no key: local server\n"
     )
     return (
-        f"  # LLM compatible OpenAI ({provider.name}) : seuls base_url, model et api_key_env\n"
-        "  # changent d'un fournisseur à l'autre (voir docs/executors.md).\n"
+        f"  # OpenAI-compatible LLM ({provider.name}): only base_url, model and api_key_env\n"
+        "  # change from one provider to another (see docs/executors.md).\n"
         "  llm:\n"
         "    type: openai\n"
         f"    base_url: {provider.base_url}\n"
         f"    model: {provider.model}\n"
         f"{key}"
-        '    instructions: "Réponds en français, de façon concise et argumentée."\n'
-        "    timeout: 60                      # secondes, délai total par appel\n"
+        '    instructions: "Answer in the language of the request, concisely, with reasons."\n'
+        "    timeout: 60                      # seconds, total deadline per call\n"
     )
 
 
-def render_workflow(template: str = "sans-llm", provider: str | None = None) -> str:
-    """Texte du ``workflow.yaml`` de la variante demandée."""
-    if template not in TEMPLATES:
-        raise ConfigError(f"modèle {template!r} inconnu (attendu : {', '.join(TEMPLATES)})")
+def render_workflow(template: str = "no-llm", provider: str | None = None) -> str:
+    """Text of the ``workflow.yaml`` of the requested variant."""
+    template = template_name(template)
     if provider is not None and provider not in PROVIDERS:
-        raise ConfigError(f"fournisseur {provider!r} inconnu (attendu : {', '.join(PROVIDERS)})")
+        raise ConfigError(f"unknown provider {provider!r} (expected: {', '.join(PROVIDERS)})")
     if template == "openai" and provider is None:
         provider = "scaleway"
     text = _template("workflow.yaml")
-    if (template, provider) != ("sans-llm", None):
+    if (template, provider) != ("no-llm", None):
         variant = template + (f", {provider}" if provider else "")
-        text = _replace(
-            text,
-            "# Workflow de référence petri-decide.\n",
-            f"# Workflow petri-decide (projet de départ : {variant}).\n",
-        )
+        text = _replace(text, _HEADER, f"# petri-decide workflow (starter project: {variant}).\n")
     if provider is not None:
         text = _replace(text, _LLM_BLOCK, _llm_block(PROVIDERS[provider]))
         text = _replace(
             text,
-            "# ou rejetée. Vérifiez-le avec :  petri-decide verify workflow.yaml",
-            "# ou rejetée. L'exécutant llm appelle un vrai modèle : définissez la clé (voir\n"
-            "# .env.example), puis :  petri-decide doctor workflow.yaml",
+            _CHECK_LINE,
+            "# The llm executor calls a real model: set the key (see .env.example), then:\n"
+            "#   petri-decide doctor workflow.yaml",
         )
     if template == "gliner":
         text = _replace(
             text,
             _ROUTER_BLOCK,
-            '  # GLiNER2 local (pip install "petri-decide[gliner]") ; modèle téléchargé une fois,\n'
-            "  # préchargez-le avec : petri-decide doctor workflow.yaml --load-models\n"
+            '  # Local GLiNER2 (pip install "petri-decide[gliner]"); model downloaded once,\n'
+            "  # preload it with: petri-decide doctor workflow.yaml --load-models\n"
             "  router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide}\n"
-            '  # Sans PyTorch : export ONNX (pip install "petri-decide[onnx]") :\n'
-            "  #   router: {type: gliner-onnx, export_dir: chemin/vers/export}\n",
+            '  # Without PyTorch: ONNX export (pip install "petri-decide[onnx]"):\n'
+            "  #   router: {type: gliner-onnx, export_dir: path/to/export}\n",
         )
         text = _replace(
             text,
             "  tau: 0.6\n",
-            "  # Point de départ mesuré avec GLiNER (docs/calibration.md) ; recalibrez :\n"
+            "  # Starting point measured with GLiNER (docs/calibration.md); recalibrate:\n"
             "  #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9\n"
             "  tau: 0.4\n",
         )
@@ -154,8 +162,8 @@ def render_workflow(template: str = "sans-llm", provider: str | None = None) -> 
 
 def _env_example(provider: Provider | None) -> str:
     lines = [
-        "# Copiez ce fichier en .env et complétez-le ; ne commitez jamais .env.",
-        "# petri-decide lit les variables d'environnement, pas le fichier lui-même :",
+        "# Copy this file to .env and fill it in; never commit .env.",
+        "# petri-decide reads environment variables, not the file itself:",
         "#   bash/zsh   : set -a; . ./.env; set +a",
         "#   PowerShell : Get-Content .env | ForEach-Object { if ($_ -match '^([^#=]+)=(.*)$')"
         ' { Set-Item "env:$($Matches[1])" $Matches[2] } }',
@@ -163,13 +171,13 @@ def _env_example(provider: Provider | None) -> str:
     ]
     if provider is not None and provider.api_key_env:
         lines += [
-            f"# Clé du modèle {provider.model} : {provider.signup}",
+            f"# Key of the model {provider.model}: {provider.signup}",
             f"{provider.api_key_env}=",
             "",
         ]
     lines += [
-        "# Clé d'audit (production) : signe la chaîne d'audit (HMAC). 16 caractères au moins,",
-        '# par exemple : python -c "import secrets; print(secrets.token_urlsafe(32))"',
+        "# Audit key (production): signs the audit chain (HMAC). At least 16 characters,",
+        '# for example: python -c "import secrets; print(secrets.token_urlsafe(32))"',
         "PETRI_AUDIT_KEY=",
     ]
     return "\n".join(lines) + "\n"
@@ -196,33 +204,35 @@ def _readme(template: str, provider: Provider | None) -> str:
     key_step = ""
     if provider is not None and provider.api_key_env:
         key_step = (
-            f"cp .env.example .env              # puis renseignez {provider.api_key_env}\n"
-            "set -a; . ./.env; set +a           # charge les variables (bash/zsh)\n"
+            f"cp .env.example .env              # then fill in {provider.api_key_env}\n"
+            "set -a; . ./.env; set +a           # load the variables (bash/zsh)\n"
         )
     llm = (
-        f"L'exécutant `llm` appelle `{provider.model}` ({provider.name}, `{provider.base_url}`)."
+        f"The `llm` executor calls `{provider.model}` ({provider.name}, `{provider.base_url}`)."
         if provider is not None
-        else "Les exécutants sont des `echo` : remplacez-les par vos fonctions ou un LLM."
+        else "The executors are `echo`: replace them with your functions or an LLM."
     )
     router = (
-        "Le routage utilise GLiNER2 en local (`tau: 0.4` de départ, à recalibrer)."
+        "Routing uses a local GLiNER2 (starting `tau: 0.4`, to recalibrate)."
         if template == "gliner"
-        else "Le routage utilise des mots-clés (prototype sans dépendance)."
+        else "Routing uses keywords (prototype without dependency)."
     )
-    return f"""# Projet petri-decide ({template})
+    return f"""# petri-decide project ({template})
 
 {router} {llm}
+The example requests and labeled sets are in French, like the reference workflow: replace
+them with requests in your own language before calibrating.
 
 ```bash
 pip install "{install}"
-{key_step}petri-decide doctor workflow.yaml     # diagnostic : extras, clés, preuve du workflow
-petri-decide verify workflow.yaml     # preuve formelle + exemples de contrôle
+{key_step}petri-decide doctor workflow.yaml     # diagnosis: extras, keys, workflow proof
+petri-decide verify workflow.yaml     # formal proof + check examples
 petri-decide try workflow.yaml "Compare les offres A et B"
 petri-decide run workflow.yaml requests.jsonl --out results.jsonl
 petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
 ```
 
-En Python :
+In Python:
 
 ```python
 import petri_decide
@@ -231,20 +241,21 @@ workflow = petri_decide.load("workflow.yaml")
 print(workflow.run("Compare les offres A et B et recommande la meilleure.").final_state)
 ```
 
-| Fichier | Rôle |
+| File | Role |
 |---|---|
-| `workflow.yaml` | réseau, routage, exécutants, relecteurs (commenté) |
-| `requests.jsonl` | demandes d'exemple pour `run` |
-| `labeled.jsonl`, `labeled_eval.jsonl` | jeux étiquetés disjoints pour `calibrate` |
-| `.env.example` | noms des variables à définir (aucune valeur) |
+| `workflow.yaml` | net, routing, executors, reviewers (commented) |
+| `requests.jsonl` | example requests for `run` |
+| `labeled.jsonl`, `labeled_eval.jsonl` | disjoint labeled sets for `calibrate` |
+| `.env.example` | names of the variables to set (no value) |
 
-Avant la production : remplacez `approve_all` (humans) par une vraie politique de revue,
-définissez `PETRI_AUDIT_KEY`, et calibrez `tau` sur vos propres demandes.
+Before production: replace `approve_all` (humans) with a real review policy, set
+`PETRI_AUDIT_KEY`, and calibrate `tau` on your own requests.
 """
 
 
-def render_project(template: str = "sans-llm", provider: str | None = None) -> dict[str, str]:
-    """Fichiers du projet de départ : nom relatif → contenu."""
+def render_project(template: str = "no-llm", provider: str | None = None) -> dict[str, str]:
+    """Files of the starter project: relative name → content."""
+    template = template_name(template)
     workflow = render_workflow(template, provider)
     if template == "openai" and provider is None:
         provider = "scaleway"
@@ -262,18 +273,18 @@ def render_project(template: str = "sans-llm", provider: str | None = None) -> d
 
 def write_project(
     directory: str | Path,
-    template: str = "sans-llm",
+    template: str = "no-llm",
     provider: str | None = None,
     *,
     force: bool = False,
 ) -> list[Path]:
-    """Écrit le projet dans ``directory`` ; refuse d'écraser un fichier sans ``force``."""
+    """Write the project to ``directory``; refuses to overwrite a file without ``force``."""
     files = render_project(template, provider)
     root = Path(directory)
     existing = [name for name in files if (root / name).exists()]
     if existing and not force:
         raise ConfigError(
-            f"{root} contient déjà {', '.join(existing)} (--force pour écraser ces fichiers)"
+            f"{root} already contains {', '.join(existing)} (--force to overwrite these files)"
         )
     root.mkdir(parents=True, exist_ok=True)
     written = []

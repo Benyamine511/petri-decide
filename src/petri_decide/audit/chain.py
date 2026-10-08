@@ -1,21 +1,26 @@
-"""Chaînage des événements d'audit et vérification d'un fichier d'audit.
+"""Chaining of audit events and verification of an audit file.
 
-Chaque événement porte ``prev_hash`` (empreinte de l'événement précédent du même run,
-absent pour le premier) et ``hash`` (empreinte de l'événement lui-même, calculée sur sa
-représentation JSON canonique sans le champ ``hash``). Supprimer, modifier, réordonner ou
-tronquer les événements d'un run casse la chaîne : :func:`verify_audit` le détecte.
+Each event carries ``prev_hash`` (fingerprint of the previous event of the same run,
+absent for the first one) and ``hash`` (fingerprint of the event itself, computed on its
+canonical JSON representation without the ``hash`` field). Deleting, modifying,
+reordering or truncating the events of a run breaks the chain: :func:`verify_audit`
+detects it.
 
-* **Avec une clé d'audit** (variable ``PETRI_AUDIT_KEY`` par défaut, ou ``audit_key=``),
-  les empreintes sont des HMAC-SHA256 (préfixe ``hmac-sha256:``) : sans la clé, personne
-  ne peut recalculer une chaîne valide. Les empreintes de contenu (``input_hash``,
-  ``content_hash``, ``output_hash``, ``error_hash``) sont elles aussi des HMAC : on ne
-  peut plus retrouver une demande courte en essayant un dictionnaire de textes.
-* **Sans clé** (défaut), le chaînage utilise SHA-256 (préfixe ``sha256:``) : il détecte
-  les accidents et les retouches naïves, mais **pas** une personne capable de réécrire
-  tout le fichier, qui peut recalculer toute la chaîne.
+* **With an audit key** (``PETRI_AUDIT_KEY`` variable by default, or ``audit_key=``),
+  the fingerprints are HMAC-SHA256 (``hmac-sha256:`` prefix): without the key, nobody can
+  recompute a valid chain. The content fingerprints (``input_hash``, ``content_hash``,
+  ``output_hash``, ``error_hash``) are HMACs too: a short request can no longer be
+  recovered by trying a dictionary of texts.
+* **Without a key** (default), chaining uses SHA-256 (``sha256:`` prefix): it detects
+  accidents and naive edits, but **not** someone able to rewrite the whole file, who can
+  recompute the whole chain.
 
-La clé n'apparaît jamais dans un événement, un message d'erreur, un ``repr`` ou la
-provenance ; seules des sous-clés dérivées (HMAC de la clé) servent aux calculs.
+The key never appears in an event, an error message, a ``repr`` or the provenance; only
+derived subkeys (HMAC of the key) are used in the computations.
+
+The run statuses (``"terminé"``, ``"incomplet"``) and file modes (``"mixte"``,
+``"inconnu"``) of :class:`AuditVerification` are machine-readable values of the JSON
+output, kept unchanged since 0.4.
 """
 
 from __future__ import annotations
@@ -35,7 +40,7 @@ from .events import RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditEvent
 from .hashing import canonical_payload
 
 DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
-"""Variable d'environnement lue par défaut pour la clé d'audit."""
+"""Environment variable read by default for the audit key."""
 
 MIN_KEY_LENGTH = 16
 _PLAIN = "sha256:"
@@ -43,7 +48,7 @@ _KEYED = "hmac-sha256:"
 
 
 def canonical_json(value: Any) -> str:
-    """JSON canonique (clés triées, sans espaces) : base de toutes les empreintes."""
+    """Canonical JSON (sorted keys, no spaces): basis of every fingerprint."""
     return json.dumps(
         value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=_default
     )
@@ -59,13 +64,13 @@ def _default(value: Any) -> Any:
 def resolve_audit_key(
     key: str | Secret | None, key_env: str | None = DEFAULT_AUDIT_KEY_ENV
 ) -> Secret | None:
-    """Clé fournie, sinon variable d'environnement ``key_env`` si elle est définie, sinon ``None``.
+    """Given key, otherwise the ``key_env`` environment variable if set, otherwise ``None``.
 
-    Une clé trop courte est refusée avec un message qui ne contient pas sa valeur.
+    A key that is too short is refused with a message that does not contain its value.
 
     Args:
-        key: clé fournie (prioritaire).
-        key_env: variable d'environnement lue sinon (``None`` : aucune).
+        key: given key (takes precedence).
+        key_env: environment variable read otherwise (``None``: none).
     """
     if isinstance(key, Secret):
         secret: Secret | None = key
@@ -79,18 +84,18 @@ def resolve_audit_key(
     assert secret is not None
     if len(secret.reveal()) < MIN_KEY_LENGTH:
         raise ConfigError(
-            f"clé d'audit trop courte ({origin}) : utilisez au moins {MIN_KEY_LENGTH} caractères "
-            'aléatoires, par exemple la sortie de `python -c "import secrets; '
+            f"audit key too short ({origin}): use at least {MIN_KEY_LENGTH} random "
+            'characters, for example the output of `python -c "import secrets; '
             'print(secrets.token_urlsafe(32))"`'
         )
     return secret
 
 
 class AuditHasher:
-    """Calcule les empreintes de l'audit : SHA-256 sans clé, HMAC-SHA256 avec clé.
+    """Compute the audit fingerprints: SHA-256 without key, HMAC-SHA256 with a key.
 
     Args:
-        key: clé d'audit ; ``None`` : SHA-256 simple.
+        key: audit key; ``None``: plain SHA-256.
     """
 
     __slots__ = ("_chain_key", "_content_key", "_key_id")
@@ -101,24 +106,24 @@ class AuditHasher:
         self._key_id: str | None = None
         if key is not None:
             raw = key.reveal().encode("utf-8")
-            # Sous-clés dérivées : la clé elle-même ne sert à aucun calcul exposé.
+            # Derived subkeys: the key itself is not used in any exposed computation.
             self._chain_key = hmac.new(raw, b"petri-decide/chain", "sha256").digest()
             self._content_key = hmac.new(raw, b"petri-decide/content", "sha256").digest()
             self._key_id = hmac.new(raw, b"petri-decide/key-id", "sha256").hexdigest()[:16]
 
     @property
     def keyed(self) -> bool:
-        """``True`` si une clé d'audit est utilisée (HMAC)."""
+        """``True`` if an audit key is used (HMAC)."""
         return self._chain_key is not None
 
     @property
     def algorithm(self) -> str:
-        """``"hmac-sha256"`` ou ``"sha256"``."""
+        """``"hmac-sha256"`` or ``"sha256"``."""
         return "hmac-sha256" if self.keyed else "sha256"
 
     @property
     def key_id(self) -> str | None:
-        """Identifiant non secret de la clé (pour refuser une reprise avec une autre clé)."""
+        """Non-secret identifier of the key (to refuse a resumption with another key)."""
         return self._key_id
 
     def __repr__(self) -> str:
@@ -132,60 +137,59 @@ class AuditHasher:
         return _KEYED + hmac.new(key, data, "sha256").hexdigest()
 
     def text(self, text: str) -> str:
-        """Empreinte d'un texte (identique à ``sha256_text`` sans clé)."""
+        """Fingerprint of a text (identical to ``sha256_text`` without key)."""
         return self._digest(self._content_key, text)
 
     def value(self, value: Any) -> str:
-        """Empreinte d'une valeur (identique à ``stable_hash`` sans clé).
+        """Fingerprint of a value (identical to ``stable_hash`` without key).
 
-        Lève ``TypeError`` pour une valeur sans forme canonique (voir ``hashing``).
+        Raises ``TypeError`` for a value without canonical form (see ``hashing``).
         """
         return self._digest(self._content_key, canonical_payload(value))
 
     def event_hash(self, event: Mapping[str, Any]) -> str:
-        """Empreinte de chaînage d'un événement (représentation JSON, sans ``hash``)."""
+        """Chaining fingerprint of an event (JSON representation, without ``hash``)."""
         body = {k: v for k, v in event.items() if k != "hash"}
         return self._digest(self._chain_key, canonical_json(body))
 
     def seal(self, event: AuditEvent) -> AuditEvent:
-        """Renvoie ``event`` complété de son ``hash``."""
+        """Return ``event`` completed with its ``hash``."""
         return replace(event, hash=self.event_hash(event.to_dict()))
 
 
-# -- vérification --------------------------------------------------------------------
+# -- verification --------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class AuditVerification:
-    """Résultat de :func:`verify_audit`."""
+    """Result of :func:`verify_audit`."""
 
     ok: bool
     keyed: bool
     events: int
     runs: Mapping[str, str]
-    """``{run_id: "terminé" | "incomplet"}``."""
+    """``{run_id: "terminé" | "incomplet"}`` (finished | incomplete; values kept since 0.4)."""
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     interrupted: Mapping[str, int] = field(default_factory=dict)
-    """Nombre d'événements de pas interrompus puis rejoués, par run."""
+    """Number of events of interrupted then replayed steps, per run."""
     file_mode: str = "inconnu"
-    """Empreintes trouvées dans le fichier : ``"hmac-sha256"`` (signé), ``"sha256"``
-    (chaîné sans signature), ``"mixte"`` ou ``"inconnu"``. ``keyed`` dit, lui, si la
-    vérification disposait d'une clé."""
+    """Fingerprints found in the file: ``"hmac-sha256"`` (signed), ``"sha256"`` (chained
+    without signature), ``"mixte"`` (mixed) or ``"inconnu"`` (unknown); values kept since
+    0.4. ``keyed`` tells whether the verification had a key."""
     key_missing: bool = False
-    """Vrai si le fichier est signé mais qu'aucune clé n'a été fournie pour le vérifier."""
+    """True if the file is signed but no key was given to verify it."""
 
     def summary(self) -> str:
-        """Résumé lisible (français) : état, contenu du fichier et clé utilisée ou non."""
+        """Readable summary: status, file content and whether a key was used."""
         if self.ok:
-            status = "INTÈGRE"
+            status = "INTACT"
         elif self.key_missing and len(self.errors) == 1:
-            status = "NON AUTHENTIFIÉ (clé absente)"
+            status = "NOT AUTHENTICATED (key missing)"
         else:
-            status = "ALTÉRÉ OU INVALIDE"
+            status = "ALTERED OR INVALID"
         lines = [
-            f"Audit {status} : {self.events} événement(s), {len(self.runs)} run(s) ; "
-            + self._mode_text()
+            f"Audit {status}: {self.events} event(s), {len(self.runs)} run(s); " + self._mode_text()
         ]
         lines += [f"  ✗ {e}" for e in self.errors]
         lines += [f"  ⚠ {w}" for w in self.warnings]
@@ -194,18 +198,18 @@ class AuditVerification:
     def _mode_text(self) -> str:
         if self.file_mode == "hmac-sha256":
             if self.keyed:
-                return "fichier signé HMAC-SHA256, vérifié avec clé"
-            return "fichier signé HMAC-SHA256, signatures NON vérifiées (aucune clé fournie)"
+                return "file signed with HMAC-SHA256, verified with key"
+            return "file signed with HMAC-SHA256, signatures NOT verified (no key given)"
         if self.file_mode == "sha256":
             if self.keyed:
-                return "fichier chaîné SHA-256 sans signature, alors qu'une clé est fournie"
-            return "fichier chaîné SHA-256 sans signature, vérifié sans clé"
+                return "file chained with SHA-256 without signature, although a key is given"
+            return "file chained with SHA-256 without signature, verified without key"
         if self.file_mode == "mixte":
-            return "empreintes mixtes HMAC-SHA256 / SHA-256 (fichier incohérent)"
-        return "aucune empreinte reconnue"
+            return "mixed HMAC-SHA256 / SHA-256 fingerprints (inconsistent file)"
+        return "no recognized fingerprint"
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON."""
+        """JSON representation."""
         return {
             "ok": self.ok,
             "keyed": self.keyed,
@@ -220,13 +224,13 @@ class AuditVerification:
 
 
 _UNKEYED_WARNING = (
-    "chaînage SHA-256 sans clé : détecte les altérations accidentelles ou partielles, mais "
-    "pas une réécriture complète du fichier par quelqu'un qui recalcule la chaîne ; "
-    f"définissez {DEFAULT_AUDIT_KEY_ENV} pour des empreintes HMAC"
+    "SHA-256 chaining without key: detects accidental or partial alterations, but not a "
+    "complete rewrite of the file by someone who recomputes the chain; "
+    f"set {DEFAULT_AUDIT_KEY_ENV} for HMAC fingerprints"
 )
 _LIMITS_WARNING = (
-    "la suppression d'un run entier n'est pas détectable dans un fichier (chaînage par run) : "
-    "comparez la liste des runs à votre source de vérité si besoin"
+    "deleting a whole run is not detectable in a file (chaining per run): "
+    "compare the list of runs with your source of truth if needed"
 )
 
 
@@ -253,16 +257,16 @@ def _iter_source(
                 try:
                     data = json.loads(line)
                 except json.JSONDecodeError:
-                    errors.append(f"ligne {number} : JSON invalide (ligne tronquée ou modifiée)")
+                    errors.append(f"line {number}: invalid JSON (truncated or modified line)")
                     continue
                 if not isinstance(data, dict):
-                    errors.append(f"ligne {number} : un objet JSON est attendu")
+                    errors.append(f"line {number}: a JSON object is expected")
                     continue
-                yield f"ligne {number}", data
+                yield f"line {number}", data
         return
     for number, item in enumerate(source, start=1):
         data = item.to_dict() if isinstance(item, AuditEvent) else dict(item)
-        yield f"événement {number}", data
+        yield f"event {number}", data
 
 
 def verify_audit(
@@ -272,24 +276,25 @@ def verify_audit(
     key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
     allow_incomplete: bool = False,
 ) -> AuditVerification:
-    """Vérifie l'intégrité d'un audit : fichier JSON Lines ou suite d'événements.
+    """Verify the integrity of an audit: JSON Lines file or sequence of events.
 
-    Par run (les runs peuvent être entrelacés) : chaque événement doit avoir une
-    empreinte exacte, ``prev_hash`` doit désigner l'événement précédent, les ``seq``
-    doivent se suivre (un saut n'est admis que juste avant ``run_resumed``), le premier
-    événement est ``run_started`` et, sauf ``allow_incomplete=True``, le dernier est
-    ``run_finished``. ``run_resumed`` peut se rattacher à un événement antérieur (dernier
-    checkpoint) : les événements du pas interrompu sont alors signalés en avertissement.
+    Per run (runs can be interleaved): each event must have an exact fingerprint,
+    ``prev_hash`` must designate the previous event, the ``seq`` must follow each other (a
+    gap is only allowed right before ``run_resumed``), the first event is ``run_started``
+    and, unless ``allow_incomplete=True``, the last one is ``run_finished``.
+    ``run_resumed`` can attach to an earlier event (last checkpoint): the events of the
+    interrupted step are then reported as warnings.
 
-    La clé est ``key``, sinon la variable ``key_env`` (``PETRI_AUDIT_KEY``) si elle est
-    définie. Avec une clé, un événement non signé (``sha256:``) est une erreur
-    (rétrogradation). Sans clé, un fichier signé ne peut pas être authentifié (erreur).
+    The key is ``key``, otherwise the ``key_env`` variable (``PETRI_AUDIT_KEY``) if it is
+    set. With a key, an unsigned event (``sha256:``) is an error (downgrade). Without a
+    key, a signed file cannot be authenticated (error).
 
     Args:
-        source: chemin d'un fichier JSON Lines, ou suite d'événements (``AuditEvent`` ou ``dict``).
-        key: clé d'audit (``str`` ou :class:`Secret`).
-        key_env: variable lue si ``key`` est absente (``None`` : jamais).
-        allow_incomplete: accepte un run sans ``run_finished`` (en cours ou interrompu).
+        source: path of a JSON Lines file, or sequence of events (``AuditEvent`` or
+            ``dict``).
+        key: audit key (``str`` or :class:`Secret`).
+        key_env: variable read if ``key`` is absent (``None``: never).
+        allow_incomplete: accept a run without ``run_finished`` (running or interrupted).
 
     Example:
         >>> import petri_decide
@@ -331,15 +336,13 @@ class _AuditCheck:
         seq = data.get("seq")
         kind = data.get("kind")
         if not isinstance(run_id, str) or not isinstance(seq, int) or not isinstance(kind, str):
-            self.errors.append(f"{where} : champs run_id, seq ou kind absents ou invalides")
+            self.errors.append(f"{where}: fields run_id, seq or kind missing or invalid")
             return
         label = f"{where} (run {run_id!r}, seq {seq})"
         track = self.tracks.setdefault(run_id, _RunTrack())
         claimed = data.get("hash")
         if not isinstance(claimed, str):
-            self.errors.append(
-                f"{label} : événement non chaîné (pas de hash ; audit antérieur à 0.4.0 ?)"
-            )
+            self.errors.append(f"{label}: unchained event (no hash; audit older than 0.4.0?)")
             return
         self._check_hash(label, claimed, data)
         self._check_links(label, track, claimed, data.get("prev_hash"), seq, kind)
@@ -347,7 +350,7 @@ class _AuditCheck:
         if track.input_hash is None:
             track.input_hash = input_hash
         elif input_hash != track.input_hash:
-            self.errors.append(f"{label} : input_hash différent du reste du run")
+            self.errors.append(f"{label}: input_hash differs from the rest of the run")
         track.seen[claimed] = seq
         track.last_hash = claimed
         track.last_seq = max(track.last_seq, seq)
@@ -360,23 +363,21 @@ class _AuditCheck:
             if not self.hasher.keyed:
                 if not self.missing_key_reported:
                     self.errors.append(
-                        f"audit signé HMAC mais aucune clé fournie : définissez "
-                        f"{self.key_env or DEFAULT_AUDIT_KEY_ENV} (ou --key-env) pour "
-                        "l'authentifier"
+                        f"audit signed with HMAC but no key given: set "
+                        f"{self.key_env or DEFAULT_AUDIT_KEY_ENV} (or --key-env) to "
+                        "authenticate it"
                     )
                     self.missing_key_reported = True
             elif not hmac.compare_digest(claimed, self.hasher.event_hash(data)):
-                self.errors.append(f"{label} : signature invalide (événement modifié ou autre clé)")
+                self.errors.append(f"{label}: invalid signature (modified event or other key)")
         elif claimed.startswith(_PLAIN):
             self.plain_events += 1
             if self.hasher.keyed:
-                self.errors.append(
-                    f"{label} : événement non signé alors qu'une clé est fournie (rétrogradation ?)"
-                )
+                self.errors.append(f"{label}: unsigned event although a key is given (downgrade?)")
             elif not hmac.compare_digest(claimed, self.plain.event_hash(data)):
-                self.errors.append(f"{label} : empreinte invalide (événement modifié)")
+                self.errors.append(f"{label}: invalid fingerprint (modified event)")
         else:
-            self.errors.append(f"{label} : format d'empreinte inconnu")
+            self.errors.append(f"{label}: unknown fingerprint format")
 
     def _check_links(
         self, label: str, track: _RunTrack, claimed: str, prev: Any, seq: int, kind: str
@@ -384,33 +385,33 @@ class _AuditCheck:
         """2. Order, continuity and links with the previous event of the same run."""
         first = not track.seen and track.last_seq == 0
         if claimed in track.seen:
-            self.errors.append(f"{label} : événement dupliqué")
+            self.errors.append(f"{label}: duplicate event")
         if first:
             self._check_first(label, prev, seq, kind)
         elif seq <= track.last_seq:
-            self.errors.append(f"{label} : ordre invalide (seq précédent {track.last_seq})")
+            self.errors.append(f"{label}: invalid order (previous seq {track.last_seq})")
         elif kind == RUN_RESUMED:
             self._check_resumed(label, track, prev)
         else:
             if seq != track.last_seq + 1:
                 self.errors.append(
-                    f"{label} : seq attendu {track.last_seq + 1} (événement(s) supprimé(s) ?)"
+                    f"{label}: expected seq {track.last_seq + 1} (deleted event(s)?)"
                 )
             if prev != track.last_hash:
-                self.errors.append(f"{label} : prev_hash ne correspond pas à l'événement précédent")
+                self.errors.append(f"{label}: prev_hash does not match the previous event")
 
     def _check_first(self, label: str, prev: Any, seq: int, kind: str) -> None:
         if kind == RUN_STARTED:
             if seq != 1 or prev is not None:
                 self.errors.append(
-                    f"{label} : run_started doit ouvrir la chaîne (seq 1, sans prev)"
+                    f"{label}: run_started must open the chain (seq 1, without prev)"
                 )
         elif not (kind == RUN_RESUMED and prev is None):
-            self.errors.append(f"{label} : début du run manquant (run_started supprimé ?)")
+            self.errors.append(f"{label}: start of the run missing (run_started deleted?)")
 
     def _check_resumed(self, label: str, track: _RunTrack, prev: Any) -> None:
         if prev is not None and prev not in track.seen:
-            self.errors.append(f"{label} : run_resumed rattaché à un événement inconnu")
+            self.errors.append(f"{label}: run_resumed attached to an unknown event")
         elif prev != track.last_hash:
             # Resumed from an earlier checkpoint: the interrupted step is replayed.
             anchor = -1 if prev is None else track.seen[prev]
@@ -421,19 +422,19 @@ class _AuditCheck:
         interrupted: dict[str, int] = {}
         for run_id, track in self.tracks.items():
             done = track.last_kind == RUN_FINISHED
-            runs[run_id] = "terminé" if done else "incomplet"
+            runs[run_id] = "terminé" if done else "incomplet"  # values kept since 0.4
             if track.interrupted:
                 interrupted[run_id] = track.interrupted
                 self.warnings.append(
-                    f"run {run_id!r} : {track.interrupted} événement(s) d'un pas interrompu puis "
-                    "rejoué à la reprise (leur fin éventuelle n'est pas vérifiable)"
+                    f"run {run_id!r}: {track.interrupted} event(s) of a step interrupted then "
+                    "replayed at resumption (their possible end cannot be verified)"
                 )
             if not done:
-                message = f"run {run_id!r} incomplet (dernier événement : {track.last_kind or '-'})"
+                message = f"run {run_id!r} incomplete (last event: {track.last_kind or '-'})"
                 if allow_incomplete:
                     self.warnings.append(message)
                 else:
-                    self.errors.append(message + " : fichier tronqué ou run en cours/interrompu")
+                    self.errors.append(message + ": truncated file or run running/interrupted")
         return runs, interrupted
 
     def _file_mode(self) -> str:
@@ -449,7 +450,7 @@ class _AuditCheck:
         """Final checks (complete runs, warnings) and the verification result."""
         runs, interrupted = self._summarize_runs(allow_incomplete)
         if self.count == 0:
-            self.errors.append("aucun événement")
+            self.errors.append("no event")
         if not self.hasher.keyed and self.plain_events:
             # Only for files really chained without a key (a signed file checked without a
             # key is already an explicit error).

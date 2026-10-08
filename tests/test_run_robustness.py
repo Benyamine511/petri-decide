@@ -26,9 +26,9 @@ def _without_error():
 def test_verify_warns_about_points_without_error_transition():
     report = Orchestrator(_without_error(), require_verified=False).verify(smoke=False)
     assert report.ok
-    assert any("sans transition error" in w and "'tri'" in w for w in report.warnings)
+    assert any("without an error transition" in w and "'tri'" in w for w in report.warnings)
     healthy = Orchestrator(TEMPLATE).verify(smoke=False)
-    assert not any("sans transition error" in w for w in healthy.warnings)
+    assert not any("without an error transition" in w for w in healthy.warnings)
 
 
 def test_malformed_input_without_error_transition_still_stops_the_run():

@@ -1,4 +1,4 @@
-"""Audit et traçabilité : événements sans données brutes, empreintes, destinations."""
+"""Audit and traceability: events without raw data, fingerprints, sinks."""
 
 from .chain import (
     DEFAULT_AUDIT_KEY_ENV,

@@ -1,4 +1,4 @@
-"""Rapport de vérification : ce qui est prouvé, ce qui ne l'est pas, et pourquoi."""
+"""Verification report: what is proven, what is not, and why."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ STORE_CONFLICT = "store_conflict"
 
 @dataclass(frozen=True)
 class Violation:
-    """Propriété violée, avec un chemin témoin (transitions tirées depuis l'état initial)."""
+    """Violated property, with a witness path (transitions fired from the initial state)."""
 
     kind: str
     message: str
@@ -26,7 +26,7 @@ class Violation:
 
 @dataclass(frozen=True)
 class SmokeResult:
-    """Résultat d'un exemple de contrôle d'un point de décision."""
+    """Result of a control example of a decision point."""
 
     point: str
     text: str
@@ -37,7 +37,7 @@ class SmokeResult:
 
 @dataclass(frozen=True)
 class VerificationReport:
-    """Résultat de l'exploration exhaustive de l'espace d'états."""
+    """Result of the exhaustive exploration of the state space."""
 
     states: int
     violations: tuple[Violation, ...]
@@ -49,42 +49,40 @@ class VerificationReport:
 
     @property
     def ok(self) -> bool:
-        """Vrai si toutes les propriétés formelles sont prouvées."""
+        """True if all formal properties are proven."""
         return not self.violations
 
     @property
     def smoke_ok(self) -> bool:
-        """Vrai si tous les exemples de contrôle partent sur la route attendue."""
+        """True if all control examples go to the expected route."""
         return all(result.ok for result in self.smoke)
 
     def summary(self) -> str:
-        """Résumé lisible, en français."""
+        """Readable summary."""
         lines = [
-            f"Vérification : {'OK' if self.ok else 'ÉCHEC'} ({self.states} états explorés)",
+            f"Verification: {'OK' if self.ok else 'FAILED'} ({self.states} states explored)",
         ]
         if self.ok:
             lines.append(
-                "Prouvé : aucun blocage, terminaison de tous les runs, budgets conservés, "
-                f"au plus {self.max_fires_bound} tir(s) et "
-                f"{self.max_calls_bound} appel(s) d'exécutant."
+                "Proven: no deadlock, termination of every run, budgets conserved, "
+                f"at most {self.max_fires_bound} firing(s) and "
+                f"{self.max_calls_bound} executor call(s)."
             )
-            lines.append(f"États finaux atteignables : {', '.join(self.final_states)}")
+            lines.append(f"Reachable final states: {', '.join(self.final_states)}")
         for violation in self.violations:
-            witness = " → ".join(violation.witness) if violation.witness else "(état initial)"
-            lines.append(f"✗ {violation.kind} : {violation.message}\n    témoin : {witness}")
+            witness = " → ".join(violation.witness) if violation.witness else "(initial state)"
+            lines.append(f"✗ {violation.kind}: {violation.message}\n    witness: {witness}")
         lines.extend(f"⚠ {warning}" for warning in self.warnings)
         if self.smoke:
             failed = [r for r in self.smoke if not r.ok]
-            lines.append(
-                f"Exemples de contrôle : {len(self.smoke) - len(failed)}/{len(self.smoke)} OK"
-            )
+            lines.append(f"Control examples: {len(self.smoke) - len(failed)}/{len(self.smoke)} OK")
             lines.extend(
-                f"✗ [{r.point}] attendu {r.expected}, obtenu {r.got} : {r.text!r}" for r in failed
+                f"✗ [{r.point}] expected {r.expected}, got {r.got}: {r.text!r}" for r in failed
             )
         return "\n".join(lines)
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON."""
+        """JSON representation."""
         data = asdict(self)
         data["ok"] = self.ok
         data["smoke_ok"] = self.smoke_ok

@@ -1,25 +1,25 @@
-"""Vérification formelle par exploration exhaustive de l'espace d'états.
+"""Formal verification by exhaustive exploration of the state space.
 
-L'exploration utilise **exactement** les fonctions du moteur
+The exploration uses **exactly** the engine's functions
 (:func:`~petri_decide.net.engine.next_step`, :func:`~petri_decide.net.engine.route_options`)
-en énumérant toutes les issues que le monde extérieur peut produire :
+while enumerating every outcome the outside world can produce:
 
-* tout label d'un point de décision, son repli et sa transition ``error`` ;
-* succès, chaque issue typée et ``on_failure`` de chaque exécutant ;
-* approbation ou rejet de chaque revue humaine.
+* every label of a decision point, its fallback and its ``error`` transition;
+* success, each typed outcome and ``on_failure`` of each executor;
+* approval or rejection of each human review.
 
-Propriétés prouvées pour **tous** les runs possibles, quel que soit le comportement
-du routeur, des modèles et des humains :
+Properties proven for **all** possible runs, whatever the behavior of the router, the
+models and the humans:
 
-* **absence de blocage** : tout run s'arrête dans un état final propre (un seul
-  jeton terminal, aucun jeton orphelin hors places de budget) ;
-* **terminaison** : aucun cycle infini possible ;
-* **conservation des budgets** : ``pool + used`` constant ;
-* **bornes** : nombre maximal de tirs (≤ ``max_fires``) et d'appels d'exécutant
-  (≤ ``max_calls`` du réseau si déclaré), calculés comme plus longs chemins.
+* **no deadlock**: every run stops in a clean final state (a single terminal token, no
+  orphan token outside budget places);
+* **termination**: no infinite cycle is possible;
+* **budget conservation**: ``pool + used`` constant;
+* **bounds**: maximal number of firings (≤ ``max_fires``) and of executor calls
+  (≤ the net's ``max_calls`` if declared), computed as longest paths.
 
-Hors preuve (signalé en avertissement) : un exécutant **sans** ``on_failure`` dont
-l'échec interrompt le run par une ``RunError``.
+Outside the proof (reported as a warning): an executor **without** ``on_failure`` whose
+failure stops the run with a ``RunError``.
 """
 
 from __future__ import annotations
@@ -44,18 +44,18 @@ from .report import (
 )
 
 Key = tuple[int, ...]
-Edge = tuple[Key, tuple[str, ...], int, int]  # (successeur, transitions tirées, tirs, appels)
+Edge = tuple[Key, tuple[str, ...], int, int]  # (successor, fired transitions, firings, calls)
 
 DEFAULT_STATE_LIMIT = 200_000
 _MAX_DEADLOCK_REPORTS = 3
 
 
 def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> VerificationReport:
-    """Explore tous les marquages atteignables et renvoie le rapport de preuve.
+    """Explore every reachable marking and return the proof report.
 
     Args:
-        net: réseau à vérifier (avec ses points de décision).
-        state_limit: nombre maximal d'états explorés ; au-delà, violation ``state_limit``.
+        net: net to verify (with its decision points).
+        state_limit: maximal number of explored states; beyond, ``state_limit`` violation.
 
     Example:
         >>> from petri_decide import example_config, load_config, verify_net
@@ -157,7 +157,7 @@ class _Explorer:
             self.deadlocks += 1
             left = {p: n for p, n in marking.items() if n and p not in self.net.resources}
             self.violations.append(
-                Violation(DEADLOCK, f"run bloqué, jetons restants : {left}", self.witness(state))
+                Violation(DEADLOCK, f"run stuck, tokens left: {left}", self.witness(state))
             )
 
     def _check_batch_stores(self, state: Key, step: Step) -> None:
@@ -171,9 +171,9 @@ class _Explorer:
                 self.violations.append(
                     Violation(
                         STORE_CONFLICT,
-                        f"{' et '.join(writers)} écrivent la même clé store {store!r} dans "
-                        "un même lot parallèle : la valeur gardée dépendrait de l'ordre "
-                        "du lot ; utilisez des clés distinctes",
+                        f"{' and '.join(writers)} write the same store key {store!r} in "
+                        "the same parallel batch: the kept value would depend on the "
+                        "batch order; use distinct keys",
                         self.witness(state),
                     )
                 )
@@ -199,9 +199,9 @@ class _Explorer:
         self.violations.append(
             Violation(
                 STATE_LIMIT,
-                f"plus de {self.state_limit} états : réseau trop grand ou non borné"
+                f"more than {self.state_limit} states: net too large or unbounded"
                 + (
-                    f" (un lot de {len(step.batch)} transitions a trop de combinaisons d'issues)"
+                    f" (a batch of {len(step.batch)} transitions has too many outcome combinations)"
                     if batch
                     else ""
                 ),
@@ -223,11 +223,11 @@ class _Explorer:
         fires_bound, calls_bound = _longest_paths(self.start, self.edges)
         if fires_bound > net.max_fires:
             self.violations.append(
-                Violation(MAX_FIRES, f"jusqu'à {fires_bound} tirs > max_fires = {net.max_fires}")
+                Violation(MAX_FIRES, f"up to {fires_bound} firings > max_fires = {net.max_fires}")
             )
         if net.max_calls is not None and calls_bound > net.max_calls:
             self.violations.append(
-                Violation(MAX_CALLS, f"jusqu'à {calls_bound} appels > max_calls = {net.max_calls}")
+                Violation(MAX_CALLS, f"up to {calls_bound} calls > max_calls = {net.max_calls}")
             )
         return fires_bound, calls_bound
 
@@ -238,12 +238,12 @@ class _Explorer:
         """Transitions never fired and terminal places never reached."""
         net = self.net
         warnings = [
-            f"transition jamais tirable : {name}"
+            f"transition never fireable: {name}"
             for name in net.transitions
             if name not in self.fired
         ]
         warnings += [
-            f"place terminale jamais atteinte : {place}"
+            f"terminal place never reached: {place}"
             for place in self.places
             if place in net.terminal and place not in self.finals
         ]
@@ -253,14 +253,15 @@ class _Explorer:
         """Failures that stop a run outside the proof (no on_failure, no error transition)."""
         net = self.net
         warnings = [
-            f"{t.name} n'a pas de on_failure : un échec de son exécutant arrêtera le run "
-            "(RunError, hors preuve)"
+            f"{t.name} has no on_failure: a failure of its executor will stop the run "
+            "(RunError, outside the proof)"
             for t in net.transitions.values()
             if t.kind is Kind.EXECUTE and t.on_failure is None
         ]
         warnings += [
-            f"point {site.name!r} sans transition error : une entrée malformée (vide, caractères "
-            "de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+            f"point {site.name!r} without an error transition: a malformed input (empty, "
+            "control characters, too long, missing field) will stop the run (MalformedInput, "
+            "outside the proof)"
             for site in net.sites
             if site.error is None
         ]
@@ -270,14 +271,14 @@ class _Explorer:
 @dataclass
 class _Frame:
     state: Key
-    via: tuple[str, ...]  # transitions tirées pour arriver dans cet état
+    via: tuple[str, ...]  # transitions fired to reach this state
     index: int = 0
 
 
 def _successors(
     net: Net, step: Step, marking: Mapping[str, int], key: Callable[[Mapping[str, int]], Key]
 ) -> Iterator[Edge]:
-    """Successeurs d'un pas, produits un à un (jamais la liste complète d'avance)."""
+    """Successors of a step, produced one by one (never the full list in advance)."""
     if step.site is not None:
         for transition in route_options(net, step.site, marking):
             after = produce(consume(marking, transition.pre), transition.post)
@@ -295,10 +296,10 @@ def _successors(
 
 
 def _find_cycle(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[Key, tuple[str, ...]] | None:
-    """Premier arc retour trouvé (DFS itérative) : état d'entrée du cycle et transitions du cycle.
+    """First back edge found (iterative DFS): entry state of the cycle and its transitions.
 
-    La pile représente toujours le chemin courant depuis l'état initial, ce qui
-    permet de reconstruire le cycle dès qu'un arc revient sur un état « en cours ».
+    The stack always holds the current path from the initial state, which allows the
+    cycle to be rebuilt as soon as an edge goes back to a state "in progress".
     """
     in_progress, done = 1, 2
     color: dict[Key, int] = {start: in_progress}
@@ -324,7 +325,7 @@ def _find_cycle(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[Key, tuple
 
 
 def _longest_paths(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[int, int]:
-    """Plus longs chemins (tirs, appels) dans le graphe acyclique, en ordre topologique inverse."""
+    """Longest paths (firings, calls) in the acyclic graph, in reverse topological order."""
     order: list[Key] = []
     seen: set[Key] = {start}
     stack: list[tuple[Key, int]] = [(start, 0)]
@@ -338,7 +339,7 @@ def _longest_paths(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[int, in
                 seen.add(successor)
                 stack.append((successor, 0))
         else:
-            order.append(state)  # post-ordre : successeurs déjà traités
+            order.append(state)  # post-order: successors already processed
     fires: dict[Key, int] = {}
     calls: dict[Key, int] = {}
     for state in order:

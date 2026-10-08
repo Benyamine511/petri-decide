@@ -47,7 +47,7 @@ def test_pydantic_ai_timeout_is_a_total_deadline():
 
     executor = PydanticAIExecutor(FunctionModel(slow), timeout=0.2)
     start = time.monotonic()
-    with pytest.raises(ExecutionError, match=r"délai total dépassé \(0\.2 s\)"):
+    with pytest.raises(ExecutionError, match=r"total deadline exceeded \(0\.2 s\)"):
         executor(view())
     assert time.monotonic() - start < 1.5
 
@@ -87,7 +87,7 @@ def test_openai_new_names_and_aliases():
     ],
 )
 def test_openai_new_and_old_name_together_is_an_error(kwargs):
-    with pytest.raises(ValueError, match="même réglage"):
+    with pytest.raises(ValueError, match="same setting"):
         OpenAICompatible("m", **kwargs)
 
 
@@ -103,7 +103,7 @@ def test_pydantic_ai_aliases():
     executor(view())
     assert seen == ["Sois bref."]
     assert PydanticAIExecutor(FunctionModel(model), output_model=Sortie).output_type is Sortie
-    with pytest.raises(ValueError, match="même réglage"):
+    with pytest.raises(ValueError, match="same setting"):
         PydanticAIExecutor(FunctionModel(model), output_type=Sortie, output_model=Sortie)
 
 
@@ -154,5 +154,5 @@ def test_yaml_accepts_the_same_names_for_both_executors(tmp_path):
     ],
 )
 def test_yaml_new_and_old_name_together_is_an_error(spec):
-    with pytest.raises(ConfigError, match="même réglage"):
+    with pytest.raises(ConfigError, match="same setting"):
         build_executor("e", spec, Path())

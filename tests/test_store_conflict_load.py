@@ -27,12 +27,12 @@ def test_conflict_at_start_is_rejected():
     net["initial"] = {"a_in": 1, "b_in": 1}
     net["places"].remove("request")
     del net["transitions"]["split"]
-    with pytest.raises(ConfigError, match="dès le départ"):
+    with pytest.raises(ConfigError, match="from the start"):
         load_config(_shared(config, "run_a", "run_b"))
 
 
 def test_conflict_after_a_split_names_the_transition():
-    with pytest.raises(ConfigError, match="dès que split est tirée"):
+    with pytest.raises(ConfigError, match="as soon as split fires"):
         load_config(_shared(fan_config(), "run_a", "run_b"))
 
 

@@ -81,7 +81,7 @@ def test_undercalibrated_label_is_flagged():
     calibration = r02_calibration()
     assert calibration.threshold("complexe") == pytest.approx(0.0)
     assert calibration.undercalibrated == frozenset({"complexe"})
-    assert "repli" in calibration.warnings[0]
+    assert "fallback" in calibration.warnings[0]
 
 
 def test_iban_with_undercalibrated_forbidden_label_goes_to_fallback():

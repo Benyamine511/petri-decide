@@ -154,7 +154,7 @@ def test_build_router(monkeypatch, tmp_path):
 @pytest.mark.parametrize(
     ("spec", "message"),
     [
-        ({"type": "magic"}, "inconnu"),
+        ({"type": "magic"}, "unknown"),
         ({"type": "keyword", "colour": 1}, "colour"),
         ({"type": "gliner-onnx"}, "export_dir"),
     ],

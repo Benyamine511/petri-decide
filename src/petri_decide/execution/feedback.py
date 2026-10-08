@@ -1,11 +1,11 @@
-"""Résumé des échecs précédents, renvoyé au modèle à la tentative suivante.
+"""Summary of the previous failures, sent back to the model on the next attempt.
 
-Renvoyer les échecs aide le modèle à se corriger (sortie non conforme, champ manquant).
-Mais le message brut d'une erreur de serveur peut contenir le corps de la réponse HTTP,
-une URL interne, des caractères de contrôle ou un texte arbitrairement long : il ne doit
-pas devenir une partie du prompt. :func:`summarize_errors` garde les **3 derniers**
-échecs, réduit une erreur de serveur à « erreur du serveur (HTTP 403) », retire URL et
-caractères de contrôle, et tronque chaque ligne à 200 caractères.
+Sending the failures back helps the model correct itself (non-conforming output,
+missing field). But the raw message of a server error can contain the body of the HTTP
+response, an internal URL, control characters or an arbitrarily long text: it must not
+become part of the prompt. :func:`summarize_errors` keeps the **last 3** failures,
+reduces a server error to "server error (HTTP 403)", removes URLs and control
+characters, and truncates each line to 200 characters.
 """
 
 from __future__ import annotations
@@ -23,26 +23,32 @@ _SERVER_TYPES = re.compile(
     r"(ModelHTTPError|APIStatusError|APIError|HTTPError|APIConnectionError|"
     r"APITimeoutError|ConnectError|ReadTimeout|TimeoutException)"
 )
-_UNREACHABLE = re.compile(r"serveur injoignable|connection|connexion", re.IGNORECASE)
-_TIMEOUT = re.compile(r"délai total dépassé|timed? ?out|timeout", re.IGNORECASE)
+_UNREACHABLE = re.compile(
+    r"unreachable server|serveur injoignable|connection|connexion", re.IGNORECASE
+)
+_TIMEOUT = re.compile(
+    r"total deadline exceeded|délai total dépassé|timed? ?out|timeout", re.IGNORECASE
+)
 
 
 def summarize_error(error: str) -> str:
-    """Une ligne courte et nettoyée pour un échec (voir le module)."""
+    """A short, cleaned line for a failure (see the module)."""
     text = " ".join(_CONTROL.sub(" ", error).split())
-    _, _, detail = text.partition(": ")  # retire « transition: »
+    _, _, detail = text.partition(": ")  # drops "transition: "
     detail = detail or text
     status = _HTTP_STATUS.search(detail)
     if status:
-        return f"erreur du serveur (HTTP {status.group(1)})"
-    if _SERVER_TYPES.search(detail) or detail.startswith("ExecutionError: serveur"):
+        return f"server error (HTTP {status.group(1)})"
+    if _SERVER_TYPES.search(detail) or detail.startswith(
+        ("ExecutionError: unreachable server", "ExecutionError: serveur")
+    ):
         if _TIMEOUT.search(detail):
-            return "délai dépassé en attendant le serveur"
+            return "deadline exceeded while waiting for the server"
         if _UNREACHABLE.search(detail):
-            return "serveur injoignable"
-        return "erreur du serveur"
-    if detail.startswith("ExecutionError: délai total dépassé"):
-        return "délai dépassé en attendant le serveur"
+            return "unreachable server"
+        return "server error"
+    if detail.startswith(("ExecutionError: total deadline exceeded", "ExecutionError: délai")):
+        return "deadline exceeded while waiting for the server"
     detail = _URL.sub("<url>", detail)
     if len(detail) > MAX_CHARS:
         detail = detail[: MAX_CHARS - 1].rstrip() + "…"
@@ -50,5 +56,5 @@ def summarize_error(error: str) -> str:
 
 
 def summarize_errors(errors: Sequence[str]) -> str:
-    """Lignes ``- …`` résumant les derniers échecs (au plus 3), pour un prompt."""
+    """``- ...`` lines summarizing the last failures (at most 3), for a prompt."""
     return "\n".join(f"- {summarize_error(e)}" for e in list(errors)[-MAX_ERRORS:])

@@ -193,10 +193,10 @@ def test_yaml_keys(tmp_path, monkeypatch):
 @pytest.mark.parametrize(
     ("extra", "message"),
     [
-        ({"threads": 0}, "threads : positive integer"),
-        ({"threads": "4"}, "threads : positive integer"),
+        ({"threads": 0}, "threads: positive integer"),
+        ({"threads": "4"}, "threads: positive integer"),
         ({"task": 3}, "task name"),
-        ({"default_instruction": 3}, "default_instruction : text expected"),
+        ({"default_instruction": 3}, "default_instruction: text expected"),
         ({"default_instruction": "a (b)"}, "reserved"),
     ],
 )

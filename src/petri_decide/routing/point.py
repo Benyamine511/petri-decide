@@ -1,4 +1,4 @@
-"""Point de décision : où, sur quoi et comment le routage est décidé."""
+"""Decision point: where, on what and how routing is decided."""
 
 from __future__ import annotations
 
@@ -20,24 +20,24 @@ GLINER_MAX_CHARS = 2_000
 """Default ``max_chars`` of a GLiNER point loaded from a configuration (0.5.0), and the
 value above which ``verify`` warns: the model reads the whole text, so a long input is
 slow (13.6 s measured at ~2,500 tokens) and can change the decision."""
-"""Valeur ``expect`` d'un exemple qui doit partir au repli."""
+"""``expect`` value of an example that must go to the fallback."""
 
 
 def routes_automatically(probability: float, threshold: float) -> bool:
-    """Règle unique du seuil, partagée par la porte et :func:`sweep_tau`.
+    """Single threshold rule, shared by the gate and :func:`sweep_tau`.
 
-    Une probabilité nulle ne route jamais automatiquement, même avec ``tau = 0`` : sans
-    aucune information, l'ordre de déclaration désignerait un label arbitraire.
+    A zero probability never routes automatically, even with ``tau = 0``: without any
+    information, the declaration order would designate an arbitrary label.
     """
     return probability > 0.0 and probability >= threshold
 
 
 @dataclass(frozen=True)
 class Constraint:
-    """Si le drapeau ``when`` est levé, les labels ``forbid`` ne peuvent pas sortir.
+    """If the ``when`` flag is raised, the ``forbid`` labels cannot come out.
 
-    Leur probabilité est transférée sur ``redirect`` (un label) avant le choix ;
-    sans ``redirect`` elle est simplement retirée.
+    Their probability is moved to ``redirect`` (a label) before the choice; without
+    ``redirect`` it is simply removed.
     """
 
     when: str
@@ -47,10 +47,10 @@ class Constraint:
 
 @dataclass(frozen=True)
 class Example:
-    """Exemple de contrôle : ``verify`` vérifie que ``text`` part sur ``expect``.
+    """Control example: ``verify`` checks that ``text`` goes to ``expect``.
 
-    ``expect`` est un nom de label ou ``"fallback"``. Les exemples servent aussi de
-    *few-shot* au routeur GLiNER2.
+    ``expect`` is a label name or ``"fallback"``. With ``router.few_shot: true``, the
+    examples are also sent to a GLiNER2 router as *few-shot* examples.
     """
 
     text: str
@@ -59,7 +59,7 @@ class Example:
 
 @dataclass(frozen=True)
 class DecisionPoint:
-    """Configuration complète d'un point de décision."""
+    """Complete configuration of a decision point."""
 
     name: str
     source: str
@@ -67,7 +67,7 @@ class DecisionPoint:
     fallback: str
     error: str | None = None
     field: str | None = None
-    """Clé de ``task.data`` lue par le routeur ; ``None`` = le texte de la demande."""
+    """Key of ``task.data`` read by the router; ``None`` = the request text."""
     tau: float = 0.75
     instruction: str = ""
     detectors: tuple[str, ...] = ("pii",)
@@ -86,21 +86,21 @@ class DecisionPoint:
 
     @property
     def label_names(self) -> tuple[str, ...]:
-        """Noms des labels, dans l'ordre de déclaration."""
+        """Label names, in declaration order."""
         return tuple(label.name for label in self.labels)
 
     def label(self, name: str) -> LabelSpec:
-        """Label par son nom (``KeyError`` s'il n'existe pas)."""
+        """Label by its name (``KeyError`` if it does not exist)."""
         for label in self.labels:
             if label.name == name:
                 return label
         raise KeyError(name)
 
     def threshold(self, name: str, point_tau: float | None = None) -> float:
-        """Seuil appliqué au label ``name``.
+        """Threshold applied to the label ``name``.
 
-        Son propre ``tau`` s'il en a un, sinon ``point_tau`` (balayage) ou, à défaut, le
-        ``tau`` du point.
+        Its own ``tau`` if it has one, otherwise ``point_tau`` (sweep) or, failing that,
+        the point's ``tau``.
         """
         own = self.label(name).tau
         if own is not None:
@@ -119,7 +119,7 @@ class DecisionPoint:
         )
 
     def site(self) -> DecisionSite:
-        """Vue utilisée par le moteur et la preuve."""
+        """View used by the engine and the proof."""
         return DecisionSite(
             name=self.name,
             source=self.source,

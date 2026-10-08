@@ -16,7 +16,7 @@ def test_signed_file_verified_with_key(tmp_path):
     _write_audit(path, audit_key=KEY)
     report = _api()(path, key=KEY)
     assert report.ok and report.file_mode == "hmac-sha256" and not report.key_missing
-    assert "fichier signé HMAC-SHA256, vérifié avec clé" in report.summary()
+    assert "file signed with HMAC-SHA256, verified with key" in report.summary()
     assert report.to_dict()["file_mode"] == "hmac-sha256"
 
 
@@ -27,8 +27,8 @@ def test_signed_file_without_key_is_not_called_tampered(tmp_path, monkeypatch):
     code, text = _cli("audit-verify", path)
     assert code == 1  # toujours un échec : rien n'est authentifié
     first = text.splitlines()[0]
-    assert "NON AUTHENTIFIÉ (clé absente)" in first and "ALTÉRÉ" not in first
-    assert "signatures NON vérifiées (aucune clé fournie)" in first
+    assert "NOT AUTHENTICATED (key missing)" in first and "ALTERED" not in first
+    assert "signatures NOT verified (no key given)" in first
     assert "SHA-256 (sans clé)" not in text and "chaînage SHA-256 sans clé" not in text
     assert "PETRI_AUDIT_KEY" in text
 
@@ -39,7 +39,7 @@ def test_plain_file_says_verified_without_key(tmp_path, monkeypatch):
     _write_audit(path)
     report = _api()(path)
     assert report.ok and report.file_mode == "sha256"
-    assert "fichier chaîné SHA-256 sans signature, vérifié sans clé" in report.summary()
+    assert "file chained with SHA-256 without signature, verified without key" in report.summary()
 
 
 def test_plain_file_with_a_key_is_a_downgrade(tmp_path):
@@ -48,4 +48,4 @@ def test_plain_file_with_a_key_is_a_downgrade(tmp_path):
     report = _api()(path, key=KEY)
     assert not report.ok
     first = report.summary().splitlines()[0]
-    assert "ALTÉRÉ OU INVALIDE" in first and "alors qu'une clé est fournie" in first
+    assert "ALTERED OR INVALID" in first and "although a key is given" in first

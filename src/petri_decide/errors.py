@@ -1,9 +1,8 @@
-"""Exceptions publiques de petri-decide.
+"""Public exceptions of petri-decide.
 
-Toutes héritent de :class:`PetriDecideError` : un seul ``except`` suffit pour les
-attraper toutes. Les messages ne contiennent jamais de données métier brutes
-(texte des demandes, sorties des modèles), seulement des noms et des chemins de
-configuration, afin de pouvoir être journalisés sans risque.
+All derive from :class:`PetriDecideError`: a single ``except`` catches them all. Messages
+never contain raw business data (request texts, model outputs), only names and
+configuration paths, so they can be logged safely.
 """
 
 from __future__ import annotations
@@ -15,53 +14,53 @@ if TYPE_CHECKING:
 
 
 class PetriDecideError(Exception):
-    """Racine de toutes les erreurs du framework."""
+    """Root of all the framework's errors."""
 
 
 class ConfigError(PetriDecideError):
-    """Configuration invalide. Le message indique le chemin de la clé fautive."""
+    """Invalid configuration. The message gives the path of the faulty key."""
 
 
 class ContractViolation(PetriDecideError):
-    """Un composant branché (routeur, exécutant) ne respecte pas son contrat."""
+    """A plugged-in component (router, executor) does not respect its contract."""
 
 
 class MalformedInput(PetriDecideError):
-    """Entrée de routage malformée alors qu'aucune transition ``error`` n'est déclarée."""
+    """Malformed routing input while no ``error`` transition is declared."""
 
 
 class ExecutionError(PetriDecideError):
-    """Échec récupérable d'un exécutant : le réseau tire alors ``on_failure``.
+    """Recoverable failure of an executor: the net then fires ``on_failure``.
 
-    À lever depuis un exécutant pour signaler une sortie invalide ou un échec
-    attendu (serveur indisponible, validation Pydantic, etc.).
+    Raise it from an executor to report an invalid output or an expected failure (server
+    unavailable, Pydantic validation, etc.).
     """
 
 
 class BudgetExceeded(ExecutionError):
-    """Un exécutant a dépassé le nombre d'appels autorisé par ``max_calls``."""
+    """An executor exceeded the number of calls allowed by ``max_calls``."""
 
 
 class RunError(PetriDecideError):
-    """Le run ne peut pas continuer (échec sans ``on_failure``, garde-fou atteint...)."""
+    """The run cannot continue (failure without ``on_failure``, guard reached...)."""
 
 
 class CheckpointError(PetriDecideError):
-    """Checkpoint illisible, incompatible avec la configuration ou non sérialisable."""
+    """Checkpoint unreadable, incompatible with the configuration or not serializable."""
 
 
 class RunLockedError(CheckpointError):
-    """Le run est déjà en cours d'exécution (même ``run_id``, ici ou dans un autre processus).
+    """The run is already being executed (same ``run_id``, here or in another process).
 
-    Rien n'a été exécuté. Attendez la fin de l'autre exécution ; si elle a été
-    interrompue, reprenez le run avec ``resume``.
+    Nothing was executed. Wait for the other execution to finish; if it was interrupted,
+    resume the run with ``resume``.
     """
 
 
 class VerificationError(PetriDecideError):
-    """La preuve formelle a échoué alors que ``require_verified`` est actif.
+    """The formal proof failed while ``require_verified`` is on.
 
-    Le rapport complet reste accessible via l'attribut :attr:`report`.
+    The full report is available in the :attr:`report` attribute.
     """
 
     def __init__(self, report: VerificationReport) -> None:

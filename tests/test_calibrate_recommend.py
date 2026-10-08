@@ -37,7 +37,7 @@ def test_cli_recommends_a_tau():
         "calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--target-accuracy", "90"
     )
     assert code == 0
-    assert "tau recommandé : " in out and "← recommandé" in out and "tau: 0." in out
+    assert "recommended tau: " in out and "← recommended" in out and "tau: 0." in out
 
 
 def test_cli_unreachable_target():
@@ -45,7 +45,7 @@ def test_cli_unreachable_target():
         "calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--target-accuracy", "1.0"
     )
     assert code == 0
-    assert "Aucun tau n'atteint 100%" in out or "tau recommandé" in out
+    assert "No tau reaches 100%" in out or "recommended tau" in out
 
 
 def test_cli_sweep_json():
@@ -85,7 +85,7 @@ def test_eval_without_conformal_is_reported():
     code, out, _ = call(
         "calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--eval", EXAMPLES / "labeled.jsonl"
     )
-    assert code == 0 and "--eval n'est utilisé qu'avec --conformal" in out
+    assert code == 0 and "--eval is only used with --conformal" in out
 
 
 @pytest.mark.parametrize("bad", ["0", "abc", "150"])

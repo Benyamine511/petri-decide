@@ -1,4 +1,4 @@
-"""Persistance : checkpoints de runs et reprise après crash."""
+"""Persistence: run checkpoints and resumption after a crash."""
 
 from .codec import decode, encode, model_registry
 from .store import (

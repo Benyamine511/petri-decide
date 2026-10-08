@@ -1,4 +1,4 @@
-"""Exécutants : contrat, vue immuable de la tâche, issues typées et adaptateurs LLM."""
+"""Executors: contract, immutable task view, typed outcomes and LLM adapters."""
 
 from .builtin import EchoExecutor, Executor, PythonExecutor, import_callable
 from .factory import EXECUTOR_TYPES, build_executor

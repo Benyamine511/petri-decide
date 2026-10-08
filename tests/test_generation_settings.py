@@ -54,7 +54,7 @@ def test_openai_optional_settings_are_sent():
         ({"max_tokens": 1.5}, "max_tokens"),
         ({"temperature": -1}, "temperature"),
         ({"extra_body": {"messages": []}}, "extra_body"),
-        ({"extra_body": {"max_tokens": 5}}, "paramètres dédiés"),
+        ({"extra_body": {"max_tokens": 5}}, "dedicated parameters"),
     ],
 )
 def test_openai_invalid_settings(kwargs, message):
@@ -111,7 +111,7 @@ def test_pydantic_ai_timeout_is_a_clear_execution_error():
         executor = PydanticAIExecutor("m", base_url=server.base_url, settings={"timeout": 0.3})
         task_view = view()
         start = time.monotonic()
-        with pytest.raises(ExecutionError, match=r"délai dépassé \(0\.3 s\)"):
+        with pytest.raises(ExecutionError, match=r"deadline exceeded \(0\.3 s\)"):
             executor(task_view)
         assert time.monotonic() - start < 1.4
     assert task_view.calls_used == 1  # la requête est partie : elle est comptée
@@ -122,7 +122,7 @@ def test_pydantic_ai_timeout_is_a_clear_execution_error():
     [
         ({"timeout": 0}, "timeout"),
         ({"max_tokens": 0}, "max_tokens"),
-        ({"temperature": 0.5, "settings": {"temperature": 0.1}}, "deux fois"),
+        ({"temperature": 0.5, "settings": {"temperature": 0.1}}, "twice"),
     ],
 )
 def test_pydantic_ai_invalid_settings(kwargs, message):
@@ -179,5 +179,5 @@ def test_yaml_invalid_settings_are_config_errors(spec):
 def test_pydantic_ai_unreachable_server_is_a_clear_execution_error():
     from petri_decide import PydanticAIExecutor
 
-    with pytest.raises(ExecutionError, match=r"serveur injoignable \(http://127\.0\.0\.1:9/v1\)"):
+    with pytest.raises(ExecutionError, match=r"unreachable server \(http://127\.0\.0\.1:9/v1\)"):
         PydanticAIExecutor("m", base_url="http://127.0.0.1:9/v1", timeout=2)(view())

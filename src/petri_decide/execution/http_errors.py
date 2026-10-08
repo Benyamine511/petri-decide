@@ -1,8 +1,8 @@
-"""Erreurs HTTP courantes des API de modèles, traduites et expliquées (en français).
+"""Common HTTP errors of model APIs, explained.
 
-Utilisé par les deux exécutants LLM : le message commence toujours par ``HTTP <code>``
-(pour les journaux et le résumé renvoyé au modèle), suivi de la cause probable et de
-ce qu'il faut vérifier. Il ne contient jamais de clé ni le corps de la réponse.
+Used by both LLM executors: the message always starts with ``HTTP <code>`` (for logs and
+the summary sent back to the model), followed by the probable cause and what to check.
+It never contains a key or the response body.
 """
 
 from __future__ import annotations
@@ -11,50 +11,44 @@ from __future__ import annotations
 def explain_http_error(
     status: int, *, url: str | None, model: str, key_env: str | None = None
 ) -> str:
-    """Message clair pour une réponse HTTP en erreur d'une API de modèle."""
-    where = f" depuis {url}" if url else ""
+    """Clear message for an error HTTP response from a model API."""
+    where = f" from {url}" if url else ""
     head = f"HTTP {status}{where}"
-    if key_env == "api_key":  # clé passée directement, sans variable
-        key = "la clé passée en api_key"
+    if key_env == "api_key":  # key passed directly, without a variable
+        key = "the key passed in api_key"
     else:
-        key = f"la variable {key_env}" if key_env else "la clé d'API"
+        key = f"the variable {key_env}" if key_env else "the API key"
     if status == 401:
         if key_env is None:
             return (
-                f"{head} : authentification requise, aucune clé envoyée ; déclarez "
-                "api_key_env (nom de la variable qui contient la clé)"
+                f"{head}: authentication required, no key sent; declare "
+                "api_key_env (name of the variable that holds the key)"
             )
-        return (
-            f"{head} : clé d'API refusée ; vérifiez {key} (clé valide, non expirée, du bon "
-            "fournisseur)"
-        )
+        return f"{head}: API key refused; check {key} (valid, not expired, for the right provider)"
     if status == 403:
         return (
-            f"{head} : accès refusé ; vérifiez {key} : clé invalide (certains fournisseurs, "
-            f"dont Scaleway, répondent 403 plutôt que 401) ou sans droits sur le modèle {model!r}"
+            f"{head}: access denied; check {key}: invalid key (some providers, including "
+            f"Scaleway, answer 403 rather than 401) or no rights on the model {model!r}"
         )
     if status == 404:
         return (
-            f"{head} : modèle {model!r} ou adresse introuvable ; vérifiez model et base_url "
-            "(souvent terminée par /v1)"
+            f"{head}: model {model!r} or address not found; check model and base_url "
+            "(often ending with /v1)"
         )
     if status in (400, 422):
         return (
-            f"{head} : requête refusée ; modèle {model!r} inconnu de ce serveur ou réglage "
-            "non pris en charge (temperature, max_tokens, settings, output_type)"
+            f"{head}: request refused; model {model!r} unknown to this server or setting "
+            "not supported (temperature, max_tokens, settings, output_type)"
         )
     if status == 408:
-        return f"{head} : le serveur a abandonné la requête (délai côté serveur) ; réessayez"
+        return f"{head}: the server gave up on the request (server-side timeout); retry"
     if status == 413:
-        return f"{head} : requête trop volumineuse ; raccourcissez le texte envoyé"
+        return f"{head}: request too large; shorten the text sent"
     if status == 429:
         return (
-            f"{head} : quota ou limite de débit atteint ; patientez, réduisez la concurrence "
-            "(--concurrency) ou augmentez votre quota chez le fournisseur"
+            f"{head}: quota or rate limit reached; wait, reduce the concurrency "
+            "(--concurrency) or increase your quota with the provider"
         )
     if 500 <= status <= 599:
-        return (
-            f"{head} : erreur du serveur du fournisseur (panne ou surcharge temporaire) ; "
-            "réessayez plus tard"
-        )
+        return f"{head}: provider server error (temporary outage or overload); retry later"
     return head

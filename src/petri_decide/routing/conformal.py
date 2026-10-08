@@ -1,23 +1,22 @@
-"""Prédiction conforme pour le routage (*split conformal prediction*).
+"""Conformal prediction for routing (*split conformal prediction*).
 
-Au lieu d'un seuil ``tau`` choisi à la main, on calibre sur des exemples étiquetés
-un seuil qui offre une **garantie statistique** : la bonne route appartient à
-l'ensemble prédit avec une probabilité d'au moins ``1 - alpha``, quel que soit le
-routeur, tant que les données de production ressemblent aux données de
-calibration (échangeabilité).
+Instead of a hand-picked ``tau`` threshold, a threshold is calibrated on labeled
+examples that offers a **statistical guarantee**: the right route belongs to the
+predicted set with a probability of at least ``1 - alpha``, whatever the router, as long
+as production data resembles calibration data (exchangeability).
 
-Règle de décision dans la porte (après retrait des labels interdits par les
-contraintes actives) :
+Decision rule in the gate (after removing the labels forbidden by the active
+constraints):
 
-* ensemble prédit = un seul label, **correctement calibré** → route automatique ;
-* ensemble vide, à plusieurs labels, ou contenant un label **sous-calibré**
-  (voir :attr:`ConformalCalibration.undercalibrated`) → ``fallback``.
+* predicted set = a single, **properly calibrated** label → automatic route;
+* empty set, several labels, or a set containing an **undercalibrated** label (see
+  :attr:`ConformalCalibration.undercalibrated`) → ``fallback``.
 
-Deux modes :
+Two modes:
 
-* ``global`` : un seul seuil, garantie de couverture **en moyenne** ;
-* ``mondrian`` : un seuil par label vrai, garantie **par label** (à préférer pour
-  les routes critiques, mais il faut assez d'exemples de chaque label).
+* ``global``: a single threshold, coverage guaranteed **on average**;
+* ``mondrian``: one threshold per true label, guarantee **per label** (preferred for
+  critical routes, but it needs enough examples of each label).
 """
 
 from __future__ import annotations
@@ -37,32 +36,32 @@ GLOBAL_KEY = "*"
 
 def _check_alpha(alpha: float) -> None:
     if not 0.0 < alpha < 1.0:
-        raise ValueError("alpha doit être dans ]0, 1[")
+        raise ValueError("alpha must be in ]0, 1[")
 
 
 def minimum_calibration_size(alpha: float) -> int:
-    """Plus petit nombre d'exemples ``n`` tel que ``⌈(n + 1)(1 - alpha)⌉ ≤ n``.
+    """Smallest number of examples ``n`` such that ``⌈(n + 1)(1 - alpha)⌉ ≤ n``.
 
-    En dessous, le quantile conforme vaut ``1.0`` : le seuil est nul et le label n'a
-    aucune garantie (19 exemples pour alpha = 0,05 ; 9 pour 0,1 ; 4 pour 0,2).
+    Below it, the conformal quantile is ``1.0``: the threshold is zero and the label has
+    no guarantee (19 examples for alpha = 0.05; 9 for 0.1; 4 for 0.2).
     """
     _check_alpha(alpha)
-    # Arrondi : évite qu'une erreur flottante décale le résultat.
+    # Rounding: prevents a floating-point error from shifting the result.
     return math.ceil(round((1.0 - alpha) / alpha, 9))
 
 
 def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
-    """Quantile conforme des scores de non-conformité.
+    """Conformal quantile of the nonconformity scores.
 
-    Rang ``k = ⌈(n + 1)(1 - alpha)⌉`` ; si ``k > n`` il n'y a pas assez d'exemples
-    pour garantir la couverture et le quantile vaut ``1.0`` (tous les labels sont
-    alors inclus, ce qui envoie au repli : comportement sûr par défaut).
+    Rank ``k = ⌈(n + 1)(1 - alpha)⌉``; if ``k > n`` there are not enough examples to
+    guarantee the coverage and the quantile is ``1.0`` (all labels are then included,
+    which sends to the fallback: safe behavior by default).
     """
     _check_alpha(alpha)
     n = len(scores)
     if n == 0:
         return 1.0
-    # Arrondi : évite qu'une erreur flottante (9.000000000000002) décale le rang.
+    # Rounding: prevents a floating-point error (9.000000000000002) from shifting the rank.
     k = math.ceil(round((n + 1) * (1.0 - alpha), 9))
     if k > n:
         return 1.0
@@ -71,7 +70,7 @@ def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
 
 @dataclass(frozen=True)
 class ConformalCalibration:
-    """Seuils conformes d'un point de décision (sérialisable en JSON)."""
+    """Conformal thresholds of a decision point (JSON-serializable)."""
 
     alpha: float
     mode: Mode
@@ -85,12 +84,12 @@ class ConformalCalibration:
         _check_alpha(self.alpha)
 
     def threshold(self, label: str) -> float:
-        """Probabilité minimale pour qu'un label entre dans l'ensemble prédit."""
+        """Minimal probability for a label to enter the predicted set."""
         q = self.qhat[label] if self.mode == "mondrian" else self.qhat[GLOBAL_KEY]
         return 1.0 - q
 
     def prediction_set(self, probabilities: Mapping[str, float]) -> tuple[str, ...]:
-        """Labels retenus : ceux dont la probabilité atteint leur seuil."""
+        """Kept labels: those whose probability reaches their threshold."""
         return tuple(
             label
             for label in self.labels
@@ -99,14 +98,14 @@ class ConformalCalibration:
 
     @property
     def undercalibrated(self) -> frozenset[str]:
-        """Labels **sans garantie** : tout ensemble prédit qui en contient un part au repli.
+        """Labels **without guarantee**: any predicted set containing one goes to fallback.
 
-        Un label est sous-calibré si son seuil est nul (il est alors toujours dans
-        l'ensemble prédit) ou si ``counts`` indique moins de
-        :func:`minimum_calibration_size` exemples. Un label absent de ``counts`` compte
-        pour 0 exemple ; si ``counts`` est entièrement absent (fichier écrit à la main),
-        seul le critère du seuil nul s'applique. En mode ``global``, le critère porte sur
-        le seuil commun et le nombre total d'exemples, donc sur tous les labels à la fois.
+        A label is undercalibrated if its threshold is zero (it is then always in the
+        predicted set) or if ``counts`` shows fewer than :func:`minimum_calibration_size`
+        examples. A label absent from ``counts`` counts as 0 examples; if ``counts`` is
+        entirely absent (hand-written file), only the zero-threshold criterion applies. In
+        ``global`` mode, the criterion applies to the common threshold and the total
+        number of examples, hence to all labels at once.
         """
         minimum = minimum_calibration_size(self.alpha)
         if self.mode == "global":
@@ -122,7 +121,7 @@ class ConformalCalibration:
         )
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON stable."""
+        """Stable JSON representation."""
         return {
             "format": "petri-decide/conformal@1",
             "alpha": self.alpha,
@@ -136,23 +135,23 @@ class ConformalCalibration:
 
     @property
     def fingerprint(self) -> str:
-        """Empreinte SHA-256 de la calibration (tracée dans la provenance)."""
+        """SHA-256 fingerprint of the calibration (traced in the provenance)."""
         payload = json.dumps(self.to_dict(), sort_keys=True).encode()
         return "sha256:" + hashlib.sha256(payload).hexdigest()
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> ConformalCalibration:
-        """Relit une calibration ; lève ``ValueError`` si le contenu est incohérent."""
+        """Read a calibration back; raises ``ValueError`` if the content is inconsistent."""
         if data.get("format") != "petri-decide/conformal@1":
-            raise ValueError("format de calibration inconnu")
+            raise ValueError("unknown calibration format")
         mode = data["mode"]
         if mode not in ("global", "mondrian"):
-            raise ValueError(f"mode inconnu : {mode!r}")
+            raise ValueError(f"unknown mode: {mode!r}")
         labels = tuple(str(x) for x in data["labels"])
         qhat = {str(k): float(v) for k, v in data["qhat"].items()}
         needed = set(labels) if mode == "mondrian" else {GLOBAL_KEY}
         if not needed <= set(qhat):
-            raise ValueError("qhat incomplet pour les labels déclarés")
+            raise ValueError("qhat incomplete for the declared labels")
         return cls(
             alpha=float(data["alpha"]),
             mode=mode,
@@ -164,7 +163,7 @@ class ConformalCalibration:
         )
 
     def save(self, path: str | Path) -> None:
-        """Écrit la calibration en JSON."""
+        """Write the calibration as JSON."""
         Path(path).write_text(
             json.dumps(self.to_dict(), indent=2, ensure_ascii=False) + "\n",
             encoding="utf-8",
@@ -173,7 +172,7 @@ class ConformalCalibration:
 
     @classmethod
     def load(cls, path: str | Path) -> ConformalCalibration:
-        """Lit une calibration écrite par :meth:`save`."""
+        """Read a calibration written by :meth:`save`."""
         return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
@@ -185,30 +184,30 @@ def fit_conformal(
     mode: Mode = "mondrian",
     point: str = "",
 ) -> ConformalCalibration:
-    """Calibre les seuils à partir de ``(probabilités, label vrai)``.
+    """Calibrate the thresholds from ``(probabilities, true label)`` pairs.
 
-    Le score de non-conformité d'un exemple est ``1 - p(label vrai)``. Utilisez des
-    exemples **jamais vus** pendant la mise au point des descriptions de labels.
+    The nonconformity score of an example is ``1 - p(true label)``. Use examples **never
+    seen** while tuning the label descriptions.
 
     Args:
-        samples: paires ``(probabilités par label, label vrai)``.
-        labels: labels du point (en mode ``mondrian``, un label avec trop peu
-            d'exemples est sous-calibré).
-        alpha: taux d'erreur visé ; couverture garantie ``1 - alpha``.
-        mode: ``"mondrian"`` (un seuil par label) ou ``"global"`` (un seul seuil).
-        point: nom du point, enregistré dans la calibration.
+        samples: ``(probabilities per label, true label)`` pairs.
+        labels: labels of the point (in ``mondrian`` mode, a label with too few examples
+            is undercalibrated).
+        alpha: target error rate; guaranteed coverage ``1 - alpha``.
+        mode: ``"mondrian"`` (one threshold per label) or ``"global"`` (a single one).
+        point: name of the point, recorded in the calibration.
     """
     labels = tuple(labels)
     by_label: dict[str, list[float]] = {label: [] for label in labels}
     all_scores: list[float] = []
     for probabilities, truth in samples:
         if truth not in by_label:
-            raise ValueError(f"label vrai inconnu : {truth!r}")
+            raise ValueError(f"unknown true label: {truth!r}")
         score = 1.0 - float(probabilities.get(truth, 0.0))
         by_label[truth].append(score)
         all_scores.append(score)
     if not all_scores:
-        raise ValueError("aucun exemple de calibration")
+        raise ValueError("no calibration example")
 
     counts = {label: len(scores) for label, scores in by_label.items()}
     warnings: list[str] = []
@@ -217,13 +216,14 @@ def fit_conformal(
         qhat = {GLOBAL_KEY: conformal_quantile(all_scores, alpha)}
         if len(all_scores) < minimum:
             warnings.append(
-                f"{len(all_scores)} exemples < {minimum} : seuil maximal, tout ira au repli"
+                f"{len(all_scores)} examples < {minimum}: maximal threshold, everything "
+                "will go to the fallback"
             )
     else:
         qhat = {label: conformal_quantile(by_label[label], alpha) for label in labels}
         warnings.extend(
-            f"label {label!r} : {counts[label]} exemple(s) < {minimum}, il sera toujours "
-            "inclus et tout ensemble qui le contient ira au repli"
+            f"label {label!r}: {counts[label]} example(s) < {minimum}, it will always be "
+            "included and any set containing it will go to the fallback"
             for label in labels
             if counts[label] < minimum
         )
@@ -240,26 +240,26 @@ def fit_conformal(
 
 @dataclass(frozen=True)
 class ConformalReport:
-    """Mesures d'une calibration sur un jeu d'évaluation séparé."""
+    """Measurements of a calibration on a separate evaluation set."""
 
     n: int
     coverage: float
-    """Part des exemples dont le label vrai est dans l'ensemble prédit (cible ≥ 1 - α)."""
+    """Share of examples whose true label is in the predicted set (target ≥ 1 - α)."""
     singleton_rate: float
-    """Part routée automatiquement (ensemble à un seul label, correctement calibré)."""
+    """Share routed automatically (single-label set, properly calibrated)."""
     singleton_accuracy: float
-    """Exactitude sur la part routée automatiquement."""
+    """Accuracy on the share routed automatically."""
     mean_set_size: float
 
 
 def evaluate_conformal(
     calibration: ConformalCalibration, samples: Iterable[tuple[Mapping[str, float], str]]
 ) -> ConformalReport:
-    """Évalue une calibration ; à faire sur des exemples **non** utilisés pour la calibrer.
+    """Evaluate a calibration; to do on examples **not** used to calibrate it.
 
     Args:
-        calibration: calibration à évaluer.
-        samples: paires ``(probabilités par label, label vrai)``.
+        calibration: calibration to evaluate.
+        samples: ``(probabilities per label, true label)`` pairs.
     """
     n = covered = singletons = correct = total_size = 0
     undercalibrated = calibration.undercalibrated
@@ -268,12 +268,12 @@ def evaluate_conformal(
         n += 1
         covered += truth in predicted
         total_size += len(predicted)
-        # Même règle que la porte : un singleton sous-calibré part au repli.
+        # Same rule as the gate: an undercalibrated singleton goes to the fallback.
         if len(predicted) == 1 and predicted[0] not in undercalibrated:
             singletons += 1
             correct += predicted[0] == truth
     if n == 0:
-        raise ValueError("aucun exemple d'évaluation")
+        raise ValueError("no evaluation example")
     return ConformalReport(
         n=n,
         coverage=covered / n,

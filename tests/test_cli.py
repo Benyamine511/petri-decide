@@ -21,7 +21,7 @@ def test_init(tmp_path):
     target = tmp_path / "w.yaml"
     assert call("init", target)[0] == 0 and target.read_text() == TEMPLATE.read_text()
     code, _, err = call("init", target)
-    assert code == 2 and "existe déjà" in err
+    assert code == 2 and "already exists" in err
     assert call("init", target, "--force")[0] == 0
 
 
@@ -37,14 +37,14 @@ def test_verify(tmp_path):
     assert call("verify", broken)[0] == 1
     assert call("verify", broken, "--no-smoke")[0] == 0
     code, _, err = call("verify", tmp_path / "absent.yaml")
-    assert code == 2 and "erreur" in err
+    assert code == 2 and "error" in err
 
 
 def test_try():
     code, out, _ = call("try", TEMPLATE, "Compare A et B et recommande.")
     assert code == 0 and "label       : complexe" in out and "transition  : route_llm" in out
     code, out, _ = call("try", TEMPLATE, "Bonjour")
-    assert "(repli)" in out
+    assert "(fallback)" in out
 
 
 def test_run_text_to_stdout():
@@ -114,7 +114,7 @@ def test_resume(tmp_path):
 
 def test_calibrate(tmp_path):
     code, out, _ = call("calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl")
-    assert code == 0 and "couverture" in out
+    assert code == 0 and "coverage" in out
     target = tmp_path / "c.json"
     code, out, _ = call(
         "calibrate",
@@ -128,7 +128,7 @@ def test_calibrate(tmp_path):
         "--eval",
         EXAMPLES / "labeled_eval.jsonl",
     )
-    assert code == 0 and target.exists() and "Évaluation" in out and "conformal:" in out
+    assert code == 0 and target.exists() and "Evaluation" in out and "conformal:" in out
     assert call("calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--point", "nope")[0] == 2
 
 

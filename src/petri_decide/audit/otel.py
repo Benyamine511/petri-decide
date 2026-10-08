@@ -1,8 +1,8 @@
-"""Export des événements vers OpenTelemetry (extra ``[otel]``).
+"""Export of the events to OpenTelemetry (extra ``[otel]``).
 
-Chaque événement devient un span ``petri_decide.<kind>`` dont les attributs sont
-les champs de l'événement (jamais de données brutes). Branchez le *tracer
-provider* de votre choix (Jaeger, Tempo, Datadog...) comme d'habitude avec OTel.
+Each event becomes a ``petri_decide.<kind>`` span whose attributes are the event's
+fields (never raw data). Plug in the *tracer provider* of your choice (Jaeger, Tempo,
+Datadog...) as usual with OTel.
 """
 
 from __future__ import annotations
@@ -14,11 +14,11 @@ from .events import AuditEvent
 
 
 class OtelObserver:
-    """Sink d'audit qui émet un span par événement.
+    """Audit sink that emits one span per event.
 
     Args:
-        tracer: tracer OpenTelemetry ; défaut : ``opentelemetry.trace.get_tracer(name)``.
-        name: nom du tracer créé par défaut.
+        tracer: OpenTelemetry tracer; default: ``opentelemetry.trace.get_tracer(name)``.
+        name: name of the tracer created by default.
     """
 
     def __init__(self, tracer: Any = None, *, name: str = "petri_decide") -> None:
@@ -28,7 +28,7 @@ class OtelObserver:
         self._tracer = tracer
 
     def emit(self, event: AuditEvent) -> None:
-        """Crée et termine un span portant les attributs de l'événement."""
+        """Create and end a span carrying the event's attributes."""
         attributes: dict[str, Any] = {}
         for key, value in event.to_dict().items():
             scalar = isinstance(value, bool | int | float | str)

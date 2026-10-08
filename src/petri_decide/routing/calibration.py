@@ -1,23 +1,23 @@
-"""Calibration du routage à partir d'exemples étiquetés.
+"""Routing calibration from labeled examples.
 
-Format des exemples (JSON Lines) : une ligne ``{"text": "...", "label": "..."}``.
+Format of the examples (JSON Lines): one line ``{"text": "...", "label": "..."}``.
 
-* :func:`sweep_tau` mesure, pour chaque seuil, la part routée automatiquement
-  (*couverture*), l'exactitude sur cette part et le taux de repli ;
-* :func:`calibrate_conformal` produit une :class:`ConformalCalibration` avec garantie
-  de couverture, à évaluer ensuite sur un jeu séparé avec :func:`evaluate_gate`.
+* :func:`sweep_tau` measures, for each threshold, the share routed automatically
+  (*coverage*), the accuracy on that share and the fallback rate;
+* :func:`calibrate_conformal` produces a :class:`ConformalCalibration` with a coverage
+  guarantee, to evaluate afterwards on a separate set with :func:`evaluate_gate`.
 
-**Ce qui est mesuré : le routeur seul.** Ces trois fonctions utilisent les probabilités
-brutes du routeur (:meth:`DecisionGate.raw_probabilities` : contrat vérifié, **sans
-détecteur ni contrainte**). La garantie conforme porte sur le routeur : « le label vrai
-est dans l'ensemble prédit avec une probabilité ≥ 1 - alpha ». Les contraintes sont une
-règle déterministe appliquée **après**, en production : un texte signalé dont la route
-est interdite part au repli (ou au ``redirect``) quel que soit le seuil. Les appliquer
-pendant la calibration (0.4.0) donnait une probabilité nulle au label vrai des exemples
-signalés, donc un score de non-conformité de 1 : dès que plus d'``alpha`` des exemples
-étaient signalés, le seuil devenait nul (``qhat = 1``, tous les labels sous-calibrés,
-tout au repli), et le balayage de ``tau`` comptait ces exemples comme des erreurs ou des
-replis. Les détecteurs ne sont pas exécutés pendant la calibration.
+**What is measured: the router alone.** These three functions use the raw router
+probabilities (:meth:`DecisionGate.raw_probabilities`: checked contract, **no detector
+and no constraint**). The conformal guarantee is about the router: "the true label is in
+the predicted set with a probability ≥ 1 - alpha". Constraints are a deterministic rule
+applied **afterwards**, in production: a flagged text whose route is forbidden goes to
+the fallback (or to the ``redirect``) whatever the threshold. Applying them during
+calibration (0.4.0) gave a zero probability to the true label of flagged examples, hence
+a nonconformity score of 1: as soon as more than ``alpha`` of the examples were flagged,
+the threshold became zero (``qhat = 1``, all labels undercalibrated, everything to the
+fallback), and the ``tau`` sweep counted these examples as errors or fallbacks.
+Detectors are not run during calibration.
 """
 
 from __future__ import annotations
@@ -46,19 +46,19 @@ DEFAULT_TEMPERATURES = tuple(round(0.05 * i, 2) for i in range(2, 61))
 
 @dataclass(frozen=True)
 class LabeledSample:
-    """Un exemple étiqueté."""
+    """A labeled example."""
 
     text: str
     label: str
 
 
 def load_labeled(path: str | Path) -> list[LabeledSample]:
-    """Lit un fichier JSON Lines ``{"text", "label"}``.
+    """Read a JSON Lines file of ``{"text", "label"}``.
 
-    Lève ``ValueError`` (avec le numéro de ligne) si une ligne est invalide.
+    Raises ``ValueError`` (with the line number) if a line is invalid.
 
     Args:
-        path: fichier ``.jsonl`` d'exemples étiquetés.
+        path: ``.jsonl`` file of labeled examples.
     """
     samples: list[LabeledSample] = []
     for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), start=1):
@@ -68,7 +68,7 @@ def load_labeled(path: str | Path) -> list[LabeledSample]:
             row = json.loads(line)
             samples.append(LabeledSample(str(row["text"]), str(row["label"])))
         except (json.JSONDecodeError, KeyError, TypeError) as exc:
-            raise ValueError(f"{path}:{number} : ligne invalide ({type(exc).__name__})") from None
+            raise ValueError(f"{path}:{number}: invalid line ({type(exc).__name__})") from None
     return samples
 
 
@@ -167,11 +167,11 @@ def fit_temperature(
     rows: list[tuple[dict[str, float], str]] = []
     for sample in samples:
         if sample.label not in names:
-            raise ValueError(f"label inconnu pour le point {gate.point.name!r} : {sample.label!r}")
+            raise ValueError(f"unknown label for point {gate.point.name!r}: {sample.label!r}")
         if gate.problem(sample.text) is None:
             rows.append((gate.router_probabilities(sample.text), sample.label))
     if not rows:
-        raise ValueError("aucun exemple exploitable")
+        raise ValueError("no usable example")
 
     def nll(temperature: float) -> float:
         total = 0.0
@@ -187,19 +187,19 @@ def fit_temperature(
 
 @dataclass(frozen=True)
 class TauRow:
-    """Mesures pour un seuil donné."""
+    """Measurements for a given threshold."""
 
     tau: float
     coverage: float
-    """Part **routée automatiquement** (probabilité ≥ tau). Ne pas confondre avec la
-    couverture conforme (label vrai dans l'ensemble prédit, :class:`ConformalReport`)."""
+    """Share **routed automatically** (probability ≥ tau). Not to be confused with the
+    conformal coverage (true label in the predicted set, :class:`ConformalReport`)."""
     accuracy: float
-    """Exactitude sur la part routée automatiquement."""
+    """Accuracy on the share routed automatically."""
     fallback_rate: float
 
     @property
     def auto_rate(self) -> float:
-        """Synonyme explicite de ``coverage`` : part routée automatiquement."""
+        """Explicit synonym of ``coverage``: share routed automatically."""
         return self.coverage
 
 
@@ -208,17 +208,17 @@ def _normalized(text: str) -> str:
 
 
 def usable_count(gate: DecisionGate, samples: Iterable[LabeledSample]) -> int:
-    """Nombre d'exemples exploitables (les entrées malformées sont ignorées)."""
+    """Number of usable examples (malformed inputs are ignored)."""
     return sum(gate.problem(sample.text) is None for sample in samples)
 
 
 def shared_examples(
     calibration: Iterable[LabeledSample], evaluation: Iterable[LabeledSample]
 ) -> list[str]:
-    """Textes présents dans les deux jeux (espaces et casse ignorés).
+    """Texts present in both sets (whitespace and case ignored).
 
-    Évaluer une calibration sur ses propres exemples surestime la couverture : les deux
-    jeux doivent être **disjoints**.
+    Evaluating a calibration on its own examples overestimates the coverage: the two sets
+    must be **disjoint**.
     """
     seen = {_normalized(sample.text) for sample in calibration}
     shared: list[str] = []
@@ -236,29 +236,29 @@ def _scored(
     scored: list[tuple[dict[str, float], str]] = []
     for sample in samples:
         if sample.label not in names:
-            raise ValueError(f"label inconnu pour le point {gate.point.name!r} : {sample.label!r}")
+            raise ValueError(f"unknown label for point {gate.point.name!r}: {sample.label!r}")
         if gate.problem(sample.text) is not None:
-            continue  # une entrée malformée ne sera jamais routée : hors calibration
-        # Routeur seul : ni détecteur ni contrainte (voir la docstring du module).
+            continue  # a malformed input will never be routed: outside calibration
+        # Router alone: no detector and no constraint (see the module docstring).
         scored.append((gate.raw_probabilities(sample.text), sample.label))
     if not scored:
-        raise ValueError("aucun exemple exploitable")
+        raise ValueError("no usable example")
     return scored
 
 
 def sweep_tau(
     gate: DecisionGate, samples: Iterable[LabeledSample], taus: Sequence[float] = DEFAULT_TAUS
 ) -> list[TauRow]:
-    """Couverture, exactitude et taux de repli pour chaque ``tau``, routeur seul.
+    """Coverage, accuracy and fallback rate for each ``tau``, router alone.
 
-    Les labels qui ont leur propre ``tau`` gardent ce seuil pendant le balayage. Les
-    contraintes ne sont pas appliquées (voir la docstring du module) : en production, les
-    textes signalés dont la route est interdite iront en plus au repli.
+    Labels that have their own ``tau`` keep that threshold during the sweep. Constraints
+    are not applied (see the module docstring): in production, flagged texts whose route
+    is forbidden will additionally go to the fallback.
 
     Args:
-        gate: porte du point (seul son routeur est utilisé).
-        samples: exemples étiquetés.
-        taus: seuils à essayer (défaut : 0.05 à 0.95 par pas de 0.05).
+        gate: gate of the point (only its router is used).
+        samples: labeled examples.
+        taus: thresholds to try (default: 0.05 to 0.95 by steps of 0.05).
     """
     scored = _scored(gate, samples)
     rows: list[TauRow] = []
@@ -266,7 +266,7 @@ def sweep_tau(
         routed = correct = 0
         for probabilities, truth in scored:
             best = max(gate.point.label_names, key=lambda n: probabilities[n])
-            # Même règle et même seuil que la porte (fonctions partagées).
+            # Same rule and same threshold as the gate (shared functions).
             if routes_automatically(probabilities[best], gate.point.threshold(best, tau)):
                 routed += 1
                 correct += best == truth
@@ -283,20 +283,20 @@ def sweep_tau(
 
 
 MIN_RELIABLE_ROUTED = 30
-"""En dessous de ce nombre d'exemples routés automatiquement, l'exactitude mesurée est
-une estimation peu fiable (intervalle de confiance large)."""
+"""Below this number of automatically routed examples, the measured accuracy is an
+unreliable estimate (wide confidence interval)."""
 
 
 def recommend_tau(rows: Sequence[TauRow], target_accuracy: float) -> TauRow | None:
-    """Seuil qui route le plus de demandes automatiquement **en tenant** l'exactitude visée.
+    """Threshold that routes the most requests automatically **while holding** the accuracy.
 
-    Parmi les lignes de :func:`sweep_tau` dont l'exactitude sur la part routée est
-    ``>= target_accuracy`` (et qui routent au moins un exemple), renvoie celle qui a le
-    plus fort routage automatique ; à égalité, le ``tau`` le plus élevé (plus prudent sur
-    des données nouvelles). ``None`` si aucun seuil n'atteint la cible.
+    Among the :func:`sweep_tau` rows whose accuracy on the routed share is
+    ``>= target_accuracy`` (and that route at least one example), returns the one with the
+    highest automatic routing; on a tie, the highest ``tau`` (more cautious on new data).
+    ``None`` if no threshold reaches the target.
     """
     if not 0.0 < target_accuracy <= 1.0:
-        raise ValueError("target_accuracy doit être dans ]0, 1] (par exemple 0.9)")
+        raise ValueError("target_accuracy must be in ]0, 1] (for example 0.9)")
     eligible = [r for r in rows if r.coverage > 0 and r.accuracy >= target_accuracy - 1e-12]
     if not eligible:
         return None
@@ -310,17 +310,17 @@ def calibrate_conformal(
     alpha: float = 0.1,
     mode: Mode = "mondrian",
 ) -> ConformalCalibration:
-    """Calibre les seuils conformes d'un point sur les probabilités **brutes** de son routeur.
+    """Calibrate the conformal thresholds of a point on the **raw** probabilities of its router.
 
-    Détecteurs et contraintes ne sont pas appliqués : la garantie de couverture porte
-    sur le routeur, les contraintes restent appliquées à chaque décision en production.
+    Detectors and constraints are not applied: the coverage guarantee is about the router,
+    constraints remain applied to each decision in production.
 
     Args:
-        gate: porte du point à calibrer (seul son routeur est utilisé).
-        samples: exemples étiquetés (:func:`load_labeled`) ; les entrées malformées
-            sont écartées, un label inconnu lève ``ValueError``.
-        alpha: taux d'erreur visé ; couverture garantie ``1 - alpha``.
-        mode: ``"mondrian"`` (un seuil par label) ou ``"global"`` (un seul seuil).
+        gate: gate of the point to calibrate (only its router is used).
+        samples: labeled examples (:func:`load_labeled`); malformed inputs are set aside,
+            an unknown label raises ``ValueError``.
+        alpha: target error rate; guaranteed coverage ``1 - alpha``.
+        mode: ``"mondrian"`` (one threshold per label) or ``"global"`` (a single one).
     """
     return fit_conformal(
         _scored(gate, samples),
@@ -334,14 +334,14 @@ def calibrate_conformal(
 def evaluate_gate(
     gate: DecisionGate, calibration: ConformalCalibration, samples: Iterable[LabeledSample]
 ) -> ConformalReport:
-    """Évalue une calibration sur un jeu **séparé** de celui qui a servi à la calibrer.
+    """Evaluate a calibration on a set **separate** from the one used to calibrate it.
 
-    Comme la calibration, mesure le routeur seul (sans contrainte) : la couverture
-    obtenue est celle que garantit la méthode conforme.
+    Like the calibration, it measures the router alone (no constraint): the coverage
+    obtained is the one the conformal method guarantees.
 
     Args:
-        gate: porte du point (seul son routeur est utilisé).
-        calibration: calibration à évaluer.
-        samples: exemples étiquetés **disjoints** de ceux de la calibration.
+        gate: gate of the point (only its router is used).
+        calibration: calibration to evaluate.
+        samples: labeled examples **disjoint** from those of the calibration.
     """
     return evaluate_conformal(calibration, _scored(gate, samples))

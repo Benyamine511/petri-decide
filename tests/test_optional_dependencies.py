@@ -55,7 +55,7 @@ def test_missing_gliner_dependency_says_what_to_install(monkeypatch):
     with pytest.raises(ConfigError) as info:
         gliner.GlinerRouter()
     message = str(info.value)
-    assert "'transformers' introuvable" in message
+    assert "'transformers' not found" in message
     assert 'pip install "petri-decide[gliner]"' in message
 
 

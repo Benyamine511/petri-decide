@@ -70,7 +70,7 @@ def test_timeout_is_a_total_deadline(server, mode):
     behaviour["mode"] = mode
     executor = OpenAICompatible("m", base_url=url, timeout=1.0)
     start = time.perf_counter()
-    with pytest.raises(ExecutionError, match=r"délai total dépassé \(1 s\)"):
+    with pytest.raises(ExecutionError, match=r"total deadline exceeded \(1 s\)"):
         executor(_view())
     # Bound below the server's 2.5 s (slow-headers) and the drip duration, with margin for
     # a loaded machine.
@@ -82,7 +82,7 @@ def test_response_size_is_bounded(server, mode):
     behaviour, url = server
     behaviour["mode"] = mode
     executor = OpenAICompatible("m", base_url=url, max_response_bytes=100_000)
-    with pytest.raises(ExecutionError, match="réponse trop volumineuse"):
+    with pytest.raises(ExecutionError, match="response too large"):
         executor(_view())
 
 
@@ -110,5 +110,5 @@ def test_a_socket_timeout_racing_the_deadline_gives_the_deadline_message(error):
 
     executor = OpenAICompatible("m", base_url="http://127.0.0.1:9/v1", timeout=1.0)
     executor._opener = opener
-    with pytest.raises(ExecutionError, match=r"délai total dépassé \(1 s\)"):
+    with pytest.raises(ExecutionError, match=r"total deadline exceeded \(1 s\)"):
         executor(_view())

@@ -41,7 +41,7 @@ def test_codec_roundtrip():
     }
     with pytest.raises(CheckpointError):
         encode(object())
-    with pytest.raises(CheckpointError, match="non autorisé"):
+    with pytest.raises(CheckpointError, match="not allowed"):
         decode({"__pydantic__": "module_absent:Classe", "data": {"x": 1}})
 
 
@@ -57,7 +57,7 @@ def test_file_store(tmp_path):
     with pytest.raises(CheckpointError):
         store.save("../evil", {})
     (tmp_path / "broken.json").write_text("{")
-    with pytest.raises(CheckpointError, match="illisible"):
+    with pytest.raises(CheckpointError, match="unreadable"):
         store.load("broken")
 
 
@@ -87,7 +87,7 @@ def test_crash_then_resume_gives_the_same_result(tmp_path):
     assert resumed.path == reference.path == ("route_llm", "run_llm", "approve")
     assert resumed.calls == 1
     assert restarted.resume("run-1").path == resumed.path  # run terminé : rien n'est rejoué
-    with pytest.raises(CheckpointError, match="déjà"):
+    with pytest.raises(CheckpointError, match="already"):
         restarted.run(COMPLEX, run_id="run-1")
 
 
@@ -100,17 +100,17 @@ def test_resume_refuses_a_changed_configuration(tmp_path):
     changed = load_yaml(TEMPLATE)
     changed["routing"]["tau"] = 0.55
     orch = Orchestrator(changed, executors={"llm": ok_llm}, checkpoints=store)
-    with pytest.raises(CheckpointError, match="configuration a changé"):
+    with pytest.raises(CheckpointError, match="configuration changed"):
         orch.resume("r2")
     assert orch.resume("r2", force=True).final_state == "deployed"
 
 
 def test_resume_errors(tmp_path):
-    with pytest.raises(CheckpointError, match="aucun stockage"):
+    with pytest.raises(CheckpointError, match="no checkpoint store"):
         Orchestrator(TEMPLATE).resume("x")
     store = MemoryCheckpointStore()
     orch = Orchestrator(TEMPLATE, checkpoints=store)
-    with pytest.raises(CheckpointError, match="inconnu"):
+    with pytest.raises(CheckpointError, match="unknown"):
         orch.resume("x")
     store.save("bad", {"format": "autre"})
     with pytest.raises(CheckpointError, match="format"):
@@ -126,7 +126,7 @@ def test_non_serializable_output_fails_early():
     orch = Orchestrator(
         TEMPLATE, executors={"llm": lambda t: object()}, checkpoints=MemoryCheckpointStore()
     )
-    with pytest.raises(CheckpointError, match="sérialisable"):
+    with pytest.raises(CheckpointError, match="serializable"):
         orch.run(COMPLEX)
 
 

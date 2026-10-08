@@ -1,10 +1,10 @@
-"""petri-decide : orchestration d'agents vérifiable.
+"""petri-decide: verifiable agent orchestration.
 
-Le contrôle est un réseau de Petri **prouvé** avant exécution ; le routage est
-décidé par un classifieur local non génératif (GLiNER2.5-Decide) derrière une
-porte de décision sûre ; chaque pas est audité sans données brutes.
+Control flow is a Petri net **proven** before execution; routing is decided by a local,
+non-generative classifier (GLiNER2.5-Decide) behind a safe decision gate; every step is
+audited without raw data.
 
-Démarrage rapide (sans clé ni modèle) :
+Quick start (no key, no model):
 
 >>> import petri_decide
 >>> workflow = petri_decide.load(petri_decide.example_config())
@@ -12,9 +12,10 @@ Démarrage rapide (sans clé ni modèle) :
 >>> print(result.final_state, " > ".join(result.path))
 deployed route_llm > run_llm > approve
 
-``load`` accepte un chemin ``.yaml``/``.json``, un ``dict`` ou un ``WorkflowConfig`` ;
-``petri-decide init mon-projet`` crée un projet de départ, ``petri-decide doctor`` le
-diagnostique.
+``load`` accepts a ``.yaml``/``.json`` path, a ``dict`` or a ``WorkflowConfig``;
+``petri-decide init my-project`` creates a starter project, ``petri-decide doctor``
+diagnoses it. The reference workflow routes French requests (its labels and examples
+were measured on French data).
 """
 
 import logging

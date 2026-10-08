@@ -218,7 +218,7 @@ def test_doctor_reports_and_loads_it(fake, tmp_path, monkeypatch):
         encoding="utf-8",
     )
     report = diagnose(path)
-    infos = [c for c in report.checks if c.name == "détecteur pii_ner"]
+    infos = [c for c in report.checks if c.name == "detector pii_ner"]
     assert infos and infos[0].status == "info" and "gliner-entities" in infos[0].message
     assert fake["loads"] == []  # not loaded (and no control example run) without --load-models
     loaded = diagnose(path, load_models=True)

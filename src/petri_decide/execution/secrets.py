@@ -1,14 +1,14 @@
-"""Gestion des secrets des exécutants.
+"""Secret handling of the executors.
 
-Règles appliquées par les exécutants fournis :
+Rules applied by the provided executors:
 
-* une clé n'apparaît jamais dans ``repr``, les messages d'erreur ou l'audit ;
-* ``api_key_env`` est relu **à chaque appel** (rotation sans redémarrage) ;
-* le modèle (LLM) ne voit jamais la clé : elle ne sert qu'à l'en-tête HTTP.
+* a key never appears in ``repr``, error messages or the audit;
+* ``api_key_env`` is read again **at every call** (rotation without restart);
+* the model (LLM) never sees the key: it is only used for the HTTP header.
 
-Pour aller plus loin (secteurs régulés), ne donnez **aucune** clé au processus :
-pointez ``base_url`` vers un *credential broker* (par exemple Infisical Agent Vault
-ou une passerelle d'agents) qui injecte la clé à la sortie. Voir ``docs/executors.md``.
+To go further (regulated sectors), give **no** key to the process: point ``base_url``
+to a *credential broker* (for example Infisical Agent Vault or an agent gateway) that
+injects the key on the way out. See ``docs/executors.md``.
 """
 
 from __future__ import annotations
@@ -19,10 +19,10 @@ from ..errors import ExecutionError
 
 
 class Secret:
-    """Valeur secrète dont la représentation est toujours masquée.
+    """Secret value whose representation is always masked.
 
     Args:
-        value: valeur secrète ; lisible seulement par :meth:`reveal`.
+        value: secret value; readable only through :meth:`reveal`.
 
     Example:
         >>> key = Secret("sk-123")
@@ -36,11 +36,11 @@ class Secret:
 
     def __init__(self, value: str) -> None:
         if not value:
-            raise ValueError("secret vide")
+            raise ValueError("empty secret")
         self._value = value
 
     def reveal(self) -> str:
-        """Valeur en clair, à n'utiliser qu'au moment de construire la requête."""
+        """Clear value, to use only when building the request."""
         return self._value
 
     def __repr__(self) -> str:
@@ -56,11 +56,11 @@ class Secret:
 
 
 def resolve_secret(api_key: str | Secret | None, api_key_env: str | None) -> Secret | None:
-    """Clé directe, sinon variable d'environnement lue maintenant, sinon ``None``.
+    """Direct key, otherwise the environment variable read now, otherwise ``None``.
 
     Args:
-        api_key: clé directe (prioritaire).
-        api_key_env: variable d'environnement lue sinon ; absente ou vide : ``None``.
+        api_key: direct key (takes precedence).
+        api_key_env: environment variable read otherwise; absent or empty: ``None``.
     """
     if isinstance(api_key, Secret):
         return api_key
@@ -73,24 +73,24 @@ def resolve_secret(api_key: str | Secret | None, api_key_env: str | None) -> Sec
 
 
 def missing_key_error(env: str, model: str) -> ExecutionError:
-    """Erreur commune aux exécutants : ``api_key_env`` déclarée mais absente ou vide.
+    """Error shared by the executors: ``api_key_env`` declared but absent or empty.
 
-    Le message nomme la variable, jamais une valeur, et précise qu'aucune requête n'est
-    partie (aucune clé de remplacement, aucun appel compté).
+    The message names the variable, never a value, and states that no request was sent
+    (no fallback key, no call counted).
     """
     return ExecutionError(
-        f"variable d'environnement {env} absente ou vide : définissez-la avec la clé "
-        f"d'API du modèle {model!r} (aucune requête envoyée)"
+        f"environment variable {env} absent or empty: set it to the API key of the "
+        f"model {model!r} (no request sent)"
     )
 
 
 def require_secret(
     api_key: str | Secret | None, api_key_env: str | None, model: str
 ) -> Secret | None:
-    """Comme :func:`resolve_secret`, mais exige la variable déclarée.
+    """Like :func:`resolve_secret`, but requires the declared variable.
 
-    Une ``api_key_env`` déclarée et absente ou vide lève :func:`missing_key_error` au lieu
-    de renvoyer ``None``.
+    A declared ``api_key_env`` that is absent or empty raises :func:`missing_key_error`
+    instead of returning ``None``.
     """
     key = resolve_secret(api_key, api_key_env)
     if key is None and api_key_env and not api_key:
@@ -99,7 +99,7 @@ def require_secret(
 
 
 def redact(text: str, *secrets: Secret | None) -> str:
-    """Masque toute occurrence des secrets dans ``text``."""
+    """Mask every occurrence of the secrets in ``text``."""
     for secret in secrets:
         if secret is not None:
             text = text.replace(secret.reveal(), "***")

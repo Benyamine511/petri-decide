@@ -1,4 +1,4 @@
-"""Routage : labels, porte de décision, routeurs fournis et calibration."""
+"""Routing: labels, decision gate, provided routers and calibration."""
 
 from .adjust import LabelBias, adjust_probabilities
 from .calibration import (

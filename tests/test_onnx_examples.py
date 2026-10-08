@@ -168,9 +168,9 @@ def test_python_api_accepts_examples(tmp_path):
 def test_runtime_without_examples_is_refused_when_few_shot_is_requested(tmp_path):
     export = make_export(tmp_path / "e", RUNTIME_WITHOUT_EXAMPLES)
     spec = {"type": "gliner-onnx", "export_dir": str(export), "few_shot": True}
-    with pytest.raises(ConfigError, match=r"2 exemple\(s\) few-shot.*n'accepte pas examples"):
+    with pytest.raises(ConfigError, match=r"2 few-shot example\(s\).*does not accept examples"):
         build_router(_point(spec), tmp_path)
-    with pytest.raises(ConfigError, match="n'accepte pas examples"):
+    with pytest.raises(ConfigError, match="does not accept examples"):
         GlinerOnnxRouter(export, examples=[("a", "simple")])
 
 
@@ -190,7 +190,7 @@ def test_few_shot_must_be_a_boolean(tmp_path, monkeypatch, kind):
     spec = {"type": kind, "few_shot": "oui"}
     if kind == "gliner-onnx":
         spec["export_dir"] = str(export)
-    with pytest.raises(ConfigError, match=r"router\.few_shot : booléen attendu"):
+    with pytest.raises(ConfigError, match=r"router\.few_shot: boolean expected"):
         build_router(_point(spec), tmp_path)
 
 
@@ -207,9 +207,9 @@ def _workflow(tmp_path, export, few_shot=None):
 @pytest.mark.parametrize(
     ("runtime", "few_shot", "status", "text"),
     [
-        (RUNTIME_WITH_EXAMPLES, True, "ok", "few-shot activé : 2 exemple(s) transmis"),
-        (RUNTIME_WITH_EXAMPLES, None, "info", "few-shot désactivé : les 2 examples"),
-        (RUNTIME_WITHOUT_EXAMPLES, None, "info", "few-shot désactivé"),
+        (RUNTIME_WITH_EXAMPLES, True, "ok", "few-shot enabled: 2 example(s) passed"),
+        (RUNTIME_WITH_EXAMPLES, None, "info", "few-shot disabled: the 2 examples"),
+        (RUNTIME_WITHOUT_EXAMPLES, None, "info", "few-shot disabled"),
     ],
     ids=["few-shot", "defaut", "runtime-ancien"],
 )
@@ -217,7 +217,7 @@ def test_doctor_says_what_the_model_sees(tmp_path, runtime, few_shot, status, te
     pytest.importorskip("onnxruntime")
     pytest.importorskip("tokenizers")
     report = diagnose(_workflow(tmp_path, make_export(tmp_path / "e", runtime), few_shot))
-    checks = [c for c in report.checks if c.name == "routeur tri" and text in c.message]
+    checks = [c for c in report.checks if c.name == "router tri" and text in c.message]
     assert checks and checks[0].status == status, report.checks
 
 
@@ -227,7 +227,7 @@ def test_doctor_reports_a_refused_runtime(tmp_path):
     export = make_export(tmp_path / "e", RUNTIME_WITHOUT_EXAMPLES)
     report = diagnose(_workflow(tmp_path, export, True))
     errors = [c for c in report.checks if c.status == "error"]
-    assert errors and "n'accepte pas examples" in errors[0].message and not report.ok
+    assert errors and "does not accept examples" in errors[0].message and not report.ok
 
 
 def test_gliner_router_exposes_examples(monkeypatch):

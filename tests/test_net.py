@@ -23,7 +23,7 @@ def test_consume_and_produce_are_pure():
     marking = {"a": 1, "b": 0}
     assert consume(marking, {"a": 1}) == {"a": 0, "b": 0}
     assert produce(marking, {"b": 2}) == {"a": 1, "b": 2}
-    with pytest.raises(ValueError, match="insuffisants"):
+    with pytest.raises(ValueError, match="not enough tokens"):
         consume(marking, {"b": 1})
     assert marking == {"a": 1, "b": 0}
 

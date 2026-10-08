@@ -1,14 +1,13 @@
-"""Import ciblé du code désigné par une configuration ou un export de modèle.
+"""Targeted import of the code designated by a configuration or a model export.
 
-En 0.3.0, le dossier de la configuration (et celui d'un export GLiNER ONNX) était
-ajouté **définitivement** en tête de ``sys.path`` : un fichier ``json.py`` ou
-``tools.py`` placé à côté pouvait ensuite masquer un module du même nom pour tout le
-processus. Désormais le dossier n'est présent que **pendant** l'import (contexte
-restauré), et le runtime ONNX est chargé depuis son fichier sous un nom unique.
+In 0.3.0, the configuration folder (and that of a GLiNER ONNX export) was added
+**permanently** at the head of ``sys.path``: a ``json.py`` or ``tools.py`` file placed
+next to it could then shadow a module of the same name for the whole process. Now the
+folder is present only **during** the import (context restored), and the ONNX runtime
+is loaded from its file under a unique name.
 
-Rappel : une configuration (``callable``, ``output_model``, hooks...) ou un export de
-modèle (``gliner_onnx.py``) **est du code exécuté** ; ne chargez que des fichiers de
-confiance.
+Reminder: a configuration (``callable``, ``output_model``, hooks...) or a model export
+(``gliner_onnx.py``) **is executed code**; only load trusted files.
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ _PATH_LOCK = threading.RLock()
 
 @contextmanager
 def temporary_sys_path(directory: Path | str | None) -> Iterator[None]:
-    """Place ``directory`` en tête de ``sys.path`` le temps du bloc, puis le retire."""
+    """Put ``directory`` at the head of ``sys.path`` for the block, then remove it."""
     entry = None if directory is None else str(directory)
     with _PATH_LOCK:
         added = entry is not None and entry not in sys.path
@@ -41,7 +40,7 @@ def temporary_sys_path(directory: Path | str | None) -> Iterator[None]:
             yield
         finally:
             if added:
-                with suppress(ValueError):  # déjà retiré par le code importé
+                with suppress(ValueError):  # already removed by the imported code
                     sys.path.remove(entry)  # type: ignore[arg-type]
 
 
@@ -54,10 +53,10 @@ def _local_origin(directory: Path, module_name: str) -> Path | None:
 
 
 def import_module_from(module_name: str, directory: Path | str | None) -> ModuleType:
-    """Importe ``module_name`` en cherchant d'abord dans ``directory`` (contexte restauré).
+    """Import ``module_name``, searching ``directory`` first (context restored).
 
-    Lève ``ImportError`` si un autre module du même nom est déjà chargé alors que
-    ``directory`` en contient un (deux configurations avec chacune un ``tools.py``).
+    Raises ``ImportError`` if another module of the same name is already loaded while
+    ``directory`` contains one (two configurations each with a ``tools.py``).
     """
     with temporary_sys_path(directory):
         module = importlib.import_module(module_name)
@@ -70,16 +69,16 @@ def import_module_from(module_name: str, directory: Path | str | None) -> Module
             target = local.resolve()
             if loaded != target and target not in loaded.parents:
                 raise ImportError(
-                    f"conflit de nom : le module {module_name.partition('.')[0]!r} est déjà "
-                    f"chargé depuis {origin}, pas depuis {directory} ; renommez l'un des deux"
+                    f"name conflict: module {module_name.partition('.')[0]!r} is already "
+                    f"loaded from {origin}, not from {directory}; rename one of them"
                 )
     return module
 
 
 def load_file_module(path: Path, prefix: str) -> ModuleType:
-    """Charge le fichier ``path`` sous un nom unique (n'occupe pas un nom global).
+    """Load the file ``path`` under a unique name (does not take a global name).
 
-    Le dossier du fichier est accessible pendant l'exécution du module (imports voisins).
+    The file's folder is reachable while the module runs (neighbouring imports).
     """
     resolved = path.resolve()
     digest = hashlib.sha256(str(resolved).encode("utf-8")).hexdigest()[:12]
@@ -88,7 +87,7 @@ def load_file_module(path: Path, prefix: str) -> ModuleType:
     if loaded is not None:
         return loaded
     spec = importlib.util.spec_from_file_location(name, resolved)
-    if spec is None or spec.loader is None:  # pragma: no cover - fichier .py ordinaire
+    if spec is None or spec.loader is None:  # pragma: no cover - ordinary .py file
         raise ImportError(f"impossible de charger {resolved}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
@@ -102,54 +101,54 @@ def load_file_module(path: Path, prefix: str) -> ModuleType:
 
 
 def import_callable(path: str, base_dir: Path | None = None) -> Callable[..., Any]:
-    """Importe ``"paquet.module:fonction"``.
+    """Import ``"package.module:function"``.
 
-    Le dossier de la configuration est cherché en premier, **le temps de l'import**
-    seulement (``sys.path`` est restauré ensuite) : un module placé à côté du fichier
-    YAML est donc trouvé sans installation, sans masquer d'autres modules pour le reste
-    du processus. Les imports d'un tel module doivent être faits à son chargement (en
-    tête de fichier). Une configuration désigne du code exécuté : fichiers de confiance.
+    The configuration folder is searched first, **during the import** only (``sys.path``
+    is restored afterwards): a module placed next to the YAML file is thus found without
+    installation, without shadowing other modules for the rest of the process. The
+    imports of such a module must happen when it loads (at the top of the file). A
+    configuration designates executed code: trusted files only.
 
     Args:
-        path: ``"paquet.module:fonction"``.
-        base_dir: dossier cherché en premier (celui de la configuration) ; ``None`` : aucun.
+        path: ``"package.module:function"``.
+        base_dir: folder searched first (the configuration's); ``None``: none.
     """
     module_name, sep, attribute = path.partition(":")
     if not sep or not module_name or not attribute:
-        raise ConfigError(f"chemin d'appelable invalide {path!r} (attendu 'module:fonction')")
+        raise ConfigError(f"invalid callable path {path!r} (expected 'module:function')")
     try:
         module = import_module_from(module_name, base_dir)
     except ImportError as exc:
-        raise ConfigError(f"module introuvable pour {path!r} : {exc}") from None
+        raise ConfigError(f"module not found for {path!r}: {exc}") from None
     target: Any = module
     for part in attribute.split("."):
         target = getattr(target, part, None)
         if target is None:
-            raise ConfigError(f"attribut introuvable pour {path!r}")
+            raise ConfigError(f"attribute not found for {path!r}")
     if not callable(target):
-        raise ConfigError(f"{path!r} n'est pas appelable")
+        raise ConfigError(f"{path!r} is not callable")
     return cast(Callable[..., Any], target)
 
 
 def declared_code_path(value: object, where: str) -> str:
-    """Valide un chemin ``module:attribut`` de code maison déclaré (détecteur, routeur).
+    """Validate a ``module:attribute`` path of declared custom code (detector, router).
 
-    Refuse un module de la bibliothèque standard : un détecteur reçoit le texte brut de
-    la demande, ``os:system`` ou ``subprocess:getoutput`` en feraient une exécution de
-    commande. Le code maison vient d'un module maison (à côté de la configuration ou
-    installé), jamais d'un module système détourné.
+    Refuses a standard-library module: a detector receives the raw request text,
+    ``os:system`` or ``subprocess:getoutput`` would turn it into a command execution.
+    Custom code comes from a custom module (next to the configuration or installed),
+    never from a hijacked system module.
     """
     if not isinstance(value, str):
-        raise ConfigError(f"{where} : chemin 'module:Classe' ou 'module:fonction' attendu")
+        raise ConfigError(f"{where}: 'module:Class' or 'module:function' path expected")
     module_name, sep, attribute = value.partition(":")
     if not sep or not module_name or not attribute:
         raise ConfigError(
-            f"{where} : chemin 'module:Classe' ou 'module:fonction' attendu (reçu {value!r})"
+            f"{where}: 'module:Class' or 'module:function' path expected (got {value!r})"
         )
     top = module_name.partition(".")[0]
     if top in sys.stdlib_module_names:
         raise ConfigError(
-            f"{where} : {value!r} vient de la bibliothèque standard ({top!r}) ; un détecteur "
-            "ou un routeur maison doit être défini dans votre propre module"
+            f"{where}: {value!r} comes from the standard library ({top!r}); a custom "
+            "detector or router must be defined in your own module"
         )
     return value

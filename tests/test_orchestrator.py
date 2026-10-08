@@ -33,11 +33,11 @@ def test_result_and_provenance():
 def test_decide_only():
     orch = Orchestrator(TEMPLATE)
     assert orch.decide("Compare A et B").label == "complexe"
-    with pytest.raises(ConfigError, match="inconnu"):
+    with pytest.raises(ConfigError, match="unknown"):
         orch.decide("x", point="nope")
     from helpers import fan_config
 
-    with pytest.raises(ConfigError, match="aucun point"):
+    with pytest.raises(ConfigError, match="no decision point"):
         Orchestrator(fan_config(), executors={"ea": lambda t: 1, "eb": lambda t: 2}).decide("x")
 
 
@@ -69,7 +69,7 @@ def test_success_failure_and_outcomes():
     )
 
     unknown = run_base(lambda t: Outcome("autre"), cfg)
-    assert unknown.path[1] == "execute_failed" and "non déclarée" in unknown.errors[0]
+    assert unknown.path[1] == "execute_failed" and "not declared" in unknown.errors[0]
 
 
 def test_failure_without_on_failure_is_a_run_error():
@@ -78,7 +78,7 @@ def test_failure_without_on_failure_is_a_run_error():
     del cfg["net"]["transitions"]["execute_failed"]
     orch = Orchestrator(cfg, executors={"worker": lambda t: 1 / 0})
     assert any("on_failure" in w for w in orch.verify().warnings)
-    with pytest.raises(RunError, match="sans on_failure"):
+    with pytest.raises(RunError, match="without on_failure"):
         orch.run("calcul")
 
 
@@ -128,7 +128,7 @@ def test_router_overrides():
     tri = FixedRouter({"express": 1.0, "complet": 0.0, "atypique": 0.0})
     result = Orchestrator(CLAIMS, router={"tri": tri}).run("n'importe quoi", data={"montant": 1})
     assert result.path[0] == "route_express" and tri.calls == ["n'importe quoi"]
-    with pytest.raises(ConfigError, match="inconnu"):
+    with pytest.raises(ConfigError, match="unknown"):
         Orchestrator(CLAIMS, router={"nope": tri})
     with pytest.raises(ConfigError, match="probabilities"):
         Orchestrator(CLAIMS, router={"tri": object()})
@@ -164,7 +164,7 @@ def test_hooks(tmp_path):
     assert Orchestrator(load_config(cfg, base_dir=tmp_path)).run("calcul").data["hooked"] is True
 
     cfg["net"]["transitions"]["go"]["hook"] = "inconnu"
-    with pytest.raises(ConfigError, match="hook inconnu"):
+    with pytest.raises(ConfigError, match="unknown hook"):
         Orchestrator(cfg)
 
 
@@ -204,7 +204,7 @@ def test_unverified_networks_are_refused_and_guarded():
         executors={"fraud_score": boom, "coverage": boom},
         require_verified=False,
     )
-    with pytest.raises(RunError, match="bloqué"):
+    with pytest.raises(RunError, match="stuck"):
         orch.run("Incendie.", data={"montant": 1})
 
 

@@ -1,11 +1,10 @@
-"""Modèle du réseau de Petri : places, transitions typées et marquages.
+"""Petri net model: places, typed transitions and markings.
 
-Le réseau est **immuable** une fois construit : le même objet sert au moteur
-d'exécution et au vérificateur formel, ce qui garantit que l'on prouve
-exactement ce que l'on exécute.
+The net is **immutable** once built: the same object serves the execution engine and
+the formal verifier, which guarantees that what is proven is exactly what is executed.
 
-Un *marquage* associe à chaque place un nombre de jetons. Il est représenté par un
-``dict[str, int]`` dense (toutes les places sont présentes).
+A *marking* maps each place to a number of tokens. It is represented by a dense
+``dict[str, int]`` (all places are present).
 """
 
 from __future__ import annotations
@@ -19,41 +18,41 @@ Marking = dict[str, int]
 
 
 class Kind(StrEnum):
-    """Rôle d'une transition, déduit de la configuration."""
+    """Role of a transition, deduced from the configuration."""
 
     PLAIN = "plain"
-    """Transition ordinaire, choisie par priorité puis ordre de déclaration."""
+    """Ordinary transition, chosen by priority then declaration order."""
     ROUTE = "route"
-    """Choisie par la porte de décision d'un point de routage."""
+    """Chosen by the decision gate of a routing point."""
     EXECUTE = "execute"
-    """Appelle un exécutant ; ses alternatives couvrent les autres issues."""
+    """Calls an executor; its alternatives cover the other outcomes."""
     ALTERNATIVE = "alternative"
-    """Issue d'un exécutant (``on_failure`` ou ``outcomes``) ; jamais choisie seule."""
+    """Outcome of an executor (``on_failure`` or ``outcomes``); never chosen alone."""
     APPROVE = "approve"
-    """Revue humaine, issue « approuvé » ; représente la paire approbation/rejet."""
+    """Human review, "approved" outcome; stands for the approve/reject pair."""
     REJECT = "reject"
-    """Revue humaine, issue « rejeté » ; jamais choisie seule."""
+    """Human review, "rejected" outcome; never chosen alone."""
 
 
-# Transitions que le moteur peut choisir d'elles-mêmes (les autres sont des issues).
+# Transitions the engine can choose by itself (the others are outcomes).
 SELECTABLE = frozenset({Kind.PLAIN, Kind.EXECUTE, Kind.APPROVE})
 
 
 def has_tokens(marking: Mapping[str, int], pre: Mapping[str, int]) -> bool:
-    """Vrai si ``marking`` contient au moins les jetons demandés par ``pre``.
+    """True if ``marking`` holds at least the tokens required by ``pre``.
 
-    Règle unique de franchissabilité, partagée par :meth:`Net.enabled`, le moteur
-    (constitution des lots parallèles) et l'exploration.
+    Single enabling rule, shared by :meth:`Net.enabled`, the engine (building of the
+    parallel batches) and the exploration.
     """
     return all(marking.get(p, 0) >= w for p, w in pre.items())
 
 
 @dataclass(frozen=True)
 class Transition:
-    """Une transition du réseau.
+    """A transition of the net.
 
-    ``pre`` et ``post`` donnent les jetons consommés et produits par place.
-    Les autres champs n'ont de sens que pour certains rôles (voir :class:`Kind`).
+    ``pre`` and ``post`` give the tokens consumed and produced per place. The other
+    fields only make sense for some roles (see :class:`Kind`).
     """
 
     name: str
@@ -72,10 +71,10 @@ class Transition:
     store: str | None = None
 
     def alternatives(self) -> tuple[str, ...]:
-        """Transitions effectivement tirables quand cette transition est choisie.
+        """Transitions actually fireable when this transition is chosen.
 
-        Pour un exécutant : succès, issues typées (``outcomes``) puis ``on_failure``.
-        Pour une revue humaine : approbation puis rejet. Sinon : elle-même.
+        For an executor: success, typed outcomes (``outcomes``) then ``on_failure``. For a
+        human review: approval then rejection. Otherwise: itself.
         """
         if self.kind is Kind.EXECUTE:
             names = [self.name, *self.outcomes.values()]
@@ -89,7 +88,7 @@ class Transition:
 
 @dataclass(frozen=True)
 class BudgetPair:
-    """Budget conservatif : ``pool + used`` reste constant (prouvé par ``verify``)."""
+    """Conservative budget: ``pool + used`` stays constant (proven by ``verify``)."""
 
     pool: str
     used: str
@@ -97,7 +96,7 @@ class BudgetPair:
 
 @dataclass(frozen=True)
 class DecisionSite:
-    """Vue minimale d'un point de décision, suffisante pour le moteur et la preuve."""
+    """Minimal view of a decision point, enough for the engine and the proof."""
 
     name: str
     source: str
@@ -107,18 +106,18 @@ class DecisionSite:
 
 
 class Net:
-    """Réseau de Petri immuable, partagé par le moteur et le vérificateur.
+    """Immutable Petri net, shared by the engine and the verifier.
 
     Args:
-        places: identifiants des places.
-        transitions: transitions du réseau ; l'ordre départage les égalités de priorité.
-        initial: marquage initial ``{place: jetons}``.
-        terminal: places finales (jamais consommées).
-        budgets: paires ``(pool, used)`` dont la somme est conservée.
-        sites: points de décision vus par le moteur et la preuve.
-        max_fires: nombre maximal de tirs d'un run (garde-fou prouvé par ``verify``).
-        max_calls: borne sur les appels de modèle d'un run (``None`` : aucune).
-        parallel: tire ensemble les exécutants indépendants d'un même pas.
+        places: place identifiers.
+        transitions: transitions of the net; the order breaks priority ties.
+        initial: initial marking ``{place: tokens}``.
+        terminal: final places (never consumed).
+        budgets: ``(pool, used)`` pairs whose sum is conserved.
+        sites: decision points seen by the engine and the proof.
+        max_fires: maximal number of firings of a run (guard proven by ``verify``).
+        max_calls: bound on the model calls of a run (``None``: none).
+        parallel: fire the independent executors of the same step together.
     """
 
     def __init__(
@@ -147,11 +146,11 @@ class Net:
         self.max_fires = max_fires
         self.max_calls = max_calls
         self.parallel = parallel
-        # Places de ressources : exclues du contrôle « aucun jeton orphelin » en fin de run.
+        # Resource places: excluded from the "no orphan token" check at the end of a run.
         self.resources: frozenset[str] = frozenset(
             p for b in self.budgets for p in (b.pool, b.used)
         )
-        # Candidates triées une fois pour toutes : priorité décroissante puis déclaration.
+        # Candidates sorted once and for all: decreasing priority then declaration.
         self.selectable: tuple[Transition, ...] = tuple(
             sorted(
                 (t for t in self.transitions.values() if t.kind in SELECTABLE),
@@ -160,15 +159,15 @@ class Net:
         )
 
     def initial_marking(self) -> Marking:
-        """Copie modifiable du marquage initial."""
+        """Modifiable copy of the initial marking."""
         return dict(self.initial)
 
     def enabled(self, marking: Mapping[str, int], transition: Transition) -> bool:
-        """Vrai si le marquage contient assez de jetons pour tirer ``transition``."""
+        """True if the marking holds enough tokens to fire ``transition``."""
         return has_tokens(marking, transition.pre)
 
     def is_final(self, marking: Mapping[str, int]) -> bool:
-        """Fin propre : un seul jeton terminal et aucun jeton hors ressources."""
+        """Clean end: a single terminal token and no token outside resources."""
         terminal_tokens = sum(marking.get(p, 0) for p in self.terminal)
         stray = any(
             marking.get(p, 0) > 0
@@ -178,7 +177,7 @@ class Net:
         return terminal_tokens == 1 and not stray
 
     def final_state(self, marking: Mapping[str, int]) -> str | None:
-        """Nom de la place terminale marquée, ou ``None``."""
+        """Name of the marked terminal place, or ``None``."""
         for place in self.places:
             if place in self.terminal and marking.get(place, 0) > 0:
                 return place

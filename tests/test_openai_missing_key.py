@@ -45,8 +45,8 @@ def test_missing_key_env_is_a_clear_error_without_request(monkeypatch, value):
     with pytest.raises(ExecutionError) as info:
         executor(task_view)
     message = str(info.value)
-    assert "PD_ABSENT_KEY" in message and "absente ou vide" in message
-    assert "aucune requête envoyée" in message and "'mon-modele'" in message
+    assert "PD_ABSENT_KEY" in message and "absent or empty" in message
+    assert "no request sent" in message and "'mon-modele'" in message
     assert opener.calls == 0
     assert task_view.calls_used == 0  # rien n'est parti : aucun appel compté
 
@@ -55,8 +55,8 @@ def test_same_message_as_pydantic_ai():
     from petri_decide.execution.secrets import missing_key_error
 
     assert str(missing_key_error("K", "m")) == (
-        "variable d'environnement K absente ou vide : définissez-la avec la clé d'API "
-        "du modèle 'm' (aucune requête envoyée)"
+        "environment variable K absent or empty: set it to the API key of the model 'm' "
+        "(no request sent)"
     )
 
 

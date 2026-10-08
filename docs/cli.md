@@ -44,15 +44,15 @@ exécutants Python, utilisez `type: python` ou l'API.
 
 ```console
 $ petri-decide doctor workflow.yaml
-petri-decide 0.4.2 — diagnostic
-✓ python : Python 3.12.14 (≥ 3.11 requis)
-✓ pyyaml : installé (dépendance du cœur : workflows YAML)
-· extra gliner : absent, utile pour : routeur type: gliner (pip install "petri-decide[gliner]")
-✓ workflow : workflow.yaml chargé
-✗ exécutant llm : variable SCW_SECRET_KEY absente ou vide : définissez-la (voir .env.example) avant run ; aucune requête ne partira sans elle
-✓ vérification : preuve formelle réussie
-⚠ clé d'audit : PETRI_AUDIT_KEY non définie : l'audit est chaîné (SHA-256) mais non signé ; ...
-bilan : 1 erreur(s), 1 avertissement(s) — à corriger
+petri-decide 0.5.0 — diagnosis
+✓ python: Python 3.12.14 (≥ 3.11 required)
+✓ pyyaml: installed (core dependency: YAML workflows)
+· extra gliner: missing, useful for: router type: gliner (pip install "petri-decide[gliner]")
+✓ workflow: workflow.yaml loaded
+✗ executor llm: variable SCW_SECRET_KEY absent or empty: set it (see .env.example) before run; ...
+✓ verification: formal proof succeeded
+⚠ audit key: PETRI_AUDIT_KEY not set: the audit is chained (SHA-256) but not signed; ...
+summary: 1 error(s), 1 warning(s) — to fix
 ```
 
 Statuts : `✓` ok, `·` information, `⚠` avertissement, `✗` erreur (code de sortie 1).
@@ -66,7 +66,7 @@ exemples de contrôle. `--json` donne `{"version", "config", "ok", "errors", "wa
 
 ```console
 $ petri-decide init mon-projet --template openai --provider scaleway
-Projet openai, scaleway créé dans mon-projet :
+Project openai, scaleway created in mon-projet:
   workflow.yaml
   requests.jsonl
   labeled.jsonl
@@ -74,8 +74,8 @@ Projet openai, scaleway créé dans mon-projet :
   .env.example
   README.md
   .gitignore
-Étapes suivantes :
-  1. cp .env.example .env, renseignez SCW_SECRET_KEY, puis chargez-le
+Next steps:
+  1. cp .env.example .env, fill in SCW_SECRET_KEY, then load it
   2. petri-decide doctor mon-projet/workflow.yaml
   3. petri-decide verify mon-projet/workflow.yaml
   4. petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl

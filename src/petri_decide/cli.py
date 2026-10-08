@@ -1,19 +1,20 @@
-"""Interface en ligne de commande ``petri-decide``.
+"""``petri-decide`` command-line interface.
 
-Commandes :
+Commands:
 
-* ``init [FICHIER]`` : écrit le workflow de référence à personnaliser ;
-* ``verify CONFIG`` : preuve formelle + exemples de contrôle (code 1 en cas d'échec) ;
-* ``try CONFIG TEXTE`` : montre la décision de routage, sans rien exécuter ;
-* ``run CONFIG ENTRÉE`` : exécute un texte ou un fichier JSON Lines ;
-* ``resume CONFIG RUN_ID --checkpoints DOSSIER`` : reprend un run interrompu ;
-* ``calibrate CONFIG ÉTIQUETÉS`` : balayage de ``tau`` ou calibration conforme ;
-* ``fit-bias CONFIG TEXTS`` : per-label bias fitted on unlabeled texts (``bias`` key) ;
-* ``audit-verify FICHIER`` : vérifie la chaîne d'un fichier d'audit JSON Lines ;
-* ``purge DOSSIER --older-than 30d`` : supprime les checkpoints des runs terminés.
+* ``init [DIRECTORY | FILE.yaml]``: starter project, or the reference workflow to adapt;
+* ``doctor [CONFIG]``: diagnosis of the installation and of a workflow;
+* ``verify CONFIG``: formal proof + control examples (exit code 1 on failure);
+* ``try CONFIG TEXT``: shows the routing decision, without executing anything;
+* ``run CONFIG INPUT``: runs a text or a JSON Lines file;
+* ``resume CONFIG RUN_ID --checkpoints DIRECTORY``: resumes an interrupted run;
+* ``calibrate CONFIG LABELED``: ``tau`` sweep or conformal calibration;
+* ``fit-bias CONFIG TEXTS``: per-label bias fitted on unlabeled texts (``bias`` key);
+* ``audit-verify FILE``: checks the chain of a JSON Lines audit file;
+* ``purge DIRECTORY --older-than 30d``: deletes the checkpoints of finished runs.
 
-Codes de sortie : 0 succès, 1 vérification en échec (preuve ou audit altéré),
-2 erreur d'utilisation ou de configuration.
+Exit codes: 0 success, 1 failed check (proof or altered audit), 2 usage or configuration
+error.
 """
 
 from __future__ import annotations
@@ -47,97 +48,96 @@ from .routing.calibration import (
     sweep_tau,
     usable_count,
 )
-from .scaffold import PROVIDERS, TEMPLATES, render_workflow, write_project
+from .scaffold import PROVIDERS, TEMPLATE_ALIASES, TEMPLATES, render_workflow, write_project
 
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="petri-decide", description="Orchestration d'agents vérifiable par réseau de Petri."
+        prog="petri-decide", description="Verifiable agent orchestration with Petri nets."
     )
     parser.add_argument("--version", action="version", version=f"petri-decide {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
     init = sub.add_parser(
         "init",
-        help="crée un projet de départ (DOSSIER) ou écrit le workflow de référence (FICHIER.yaml)",
+        help="create a starter project (DIRECTORY) or write the reference workflow (FILE.yaml)",
     )
     init.add_argument(
         "path",
         nargs="?",
-        help="dossier du projet, ou fichier .yaml/.yml (défaut : workflow.yaml)",
+        help="project directory, or .yaml/.yml file (default: workflow.yaml)",
     )
     init.add_argument(
         "--template",
-        choices=TEMPLATES,
-        help="sans-llm (défaut), openai (LLM compatible OpenAI) ou gliner (routage GLiNER2)",
+        choices=TEMPLATES + tuple(TEMPLATE_ALIASES),
+        help="no-llm (default), openai (OpenAI-compatible LLM) or gliner (GLiNER2 routing); "
+        "sans-llm is the former name of no-llm",
     )
     init.add_argument(
         "--provider",
         choices=sorted(PROVIDERS),
-        help="serveur du LLM : scaleway (défaut de --template openai), openai, mistral, ollama",
+        help="LLM server: scaleway (default of --template openai), openai, mistral, ollama",
     )
-    init.add_argument("--force", action="store_true", help="écrase les fichiers existants")
+    init.add_argument("--force", action="store_true", help="overwrite existing files")
 
-    verify = sub.add_parser("verify", help="preuve formelle et exemples de contrôle")
+    verify = sub.add_parser("verify", help="formal proof and control examples")
     verify.add_argument("config")
-    verify.add_argument("--no-smoke", action="store_true", help="ignore les exemples de contrôle")
-    verify.add_argument("--json", action="store_true", help="rapport en JSON")
+    verify.add_argument("--no-smoke", action="store_true", help="skip the control examples")
+    verify.add_argument("--json", action="store_true", help="report as JSON")
 
-    trial = sub.add_parser("try", help="décision de routage sans exécution")
+    trial = sub.add_parser("try", help="routing decision without execution")
     trial.add_argument("config")
     trial.add_argument("text")
-    trial.add_argument("--point", help="point de décision (le premier par défaut)")
+    trial.add_argument("--point", help="decision point (the first one by default)")
 
-    run = sub.add_parser("run", help="exécute un texte ou un fichier JSON Lines")
+    run = sub.add_parser("run", help="run a text or a JSON Lines file")
     run.add_argument("config")
-    run.add_argument("input", help="texte, ou fichier .jsonl de lignes {text, data?, id?}")
-    run.add_argument("--out", help="fichier de résultats .jsonl ou .csv (sinon : sortie standard)")
+    run.add_argument("input", help="text, or .jsonl file of {text, data?, id?} lines")
+    run.add_argument("--out", help="results file, .jsonl or .csv (otherwise: standard output)")
     run.add_argument("--concurrency", type=int, default=4)
-    run.add_argument("--audit", help="fichier d'audit JSON Lines")
-    run.add_argument("--checkpoints", help="dossier de checkpoints (reprise après crash)")
+    run.add_argument("--audit", help="JSON Lines audit file")
+    run.add_argument("--checkpoints", help="checkpoint directory (resumption after a crash)")
     run.add_argument(
         "--retention",
-        help="supprime les checkpoints des runs terminés plus vieux que 30d, 12h... "
-        "(avec --checkpoints)",
+        help="delete the checkpoints of finished runs older than 30d, 12h... (with --checkpoints)",
     )
     run.add_argument(
         "--allow-approve-all",
         action="store_true",
-        help="accepte d'approuver automatiquement les revues d'un relecteur non configuré "
-        "(essais seulement)",
+        help="accept automatic approval of the reviews of an unconfigured reviewer (trials only)",
     )
 
-    resume = sub.add_parser("resume", help="reprend un run interrompu")
+    resume = sub.add_parser("resume", help="resume an interrupted run")
     resume.add_argument("config")
     resume.add_argument("run_id")
     resume.add_argument("--checkpoints", required=True)
     resume.add_argument("--audit")
-    resume.add_argument("--force", action="store_true", help="accepte une configuration modifiée")
-    resume.add_argument("--retention", help="comme pour run : 30d, 12h...")
-    resume.add_argument("--allow-approve-all", action="store_true", help="comme pour run")
+    resume.add_argument("--force", action="store_true", help="accept a modified configuration")
+    resume.add_argument("--retention", help="as for run: 30d, 12h...")
+    resume.add_argument("--allow-approve-all", action="store_true", help="as for run")
 
-    calibrate = sub.add_parser("calibrate", help="balayage de tau ou calibration conforme")
+    calibrate = sub.add_parser("calibrate", help="tau sweep or conformal calibration")
     calibrate.add_argument("config")
-    calibrate.add_argument("labeled", help="fichier .jsonl de lignes {text, label}")
-    calibrate.add_argument("--point", help="point de décision (le premier par défaut)")
-    calibrate.add_argument("--conformal", action="store_true", help="calibration conforme")
+    calibrate.add_argument("labeled", help=".jsonl file of {text, label} lines")
+    calibrate.add_argument("--point", help="decision point (the first one by default)")
+    calibrate.add_argument("--conformal", action="store_true", help="conformal calibration")
     calibrate.add_argument(
-        "--alpha", type=float, default=0.1, help="risque visé (couverture 1 - alpha)"
+        "--alpha", type=float, default=0.1, help="target risk (coverage 1 - alpha)"
     )
     calibrate.add_argument("--mode", choices=["mondrian", "global"], default="mondrian")
-    calibrate.add_argument("--out", default="conformal.json", help="fichier de calibration écrit")
-    calibrate.add_argument("--eval", help="jeu séparé pour mesurer la couverture réelle")
+    calibrate.add_argument("--out", default="conformal.json", help="calibration file written")
+    calibrate.add_argument("--eval", help="separate set to measure the actual coverage")
     calibrate.add_argument(
         "--target-accuracy",
         type=_fraction,
-        help="exactitude visée sur la part routée (0.9 ou 90) : recommande un tau",
+        help="target accuracy on the routed share (0.9 or 90): recommends a tau",
     )
     calibrate.add_argument(
         "--fit-temperature",
         action="store_true",
         help="temperature minimizing the negative log-likelihood (value for the temperature key)",
     )
-    calibrate.add_argument("--json", action="store_true", help="résultat en JSON")
+    calibrate.add_argument("--json", action="store_true", help="result as JSON")
 
     fit_bias = sub.add_parser(
         "fit-bias", help="per-label bias correction fitted on unlabeled texts"
@@ -149,40 +149,40 @@ def _parser() -> argparse.ArgumentParser:
     fit_bias.add_argument("--json", action="store_true", help="result as JSON")
 
     audit_verify = sub.add_parser(
-        "audit-verify", help="vérifie l'intégrité d'un fichier d'audit (chaînage, signatures)"
+        "audit-verify", help="check the integrity of an audit file (chaining, signatures)"
     )
-    audit_verify.add_argument("file", help="fichier d'audit JSON Lines")
+    audit_verify.add_argument("file", help="JSON Lines audit file")
     audit_verify.add_argument(
         "--key-env",
         default=DEFAULT_AUDIT_KEY_ENV,
-        help=f"variable contenant la clé d'audit (défaut : {DEFAULT_AUDIT_KEY_ENV})",
+        help=f"variable holding the audit key (default: {DEFAULT_AUDIT_KEY_ENV})",
     )
     audit_verify.add_argument(
-        "--allow-incomplete", action="store_true", help="accepte des runs non terminés"
+        "--allow-incomplete", action="store_true", help="accept unfinished runs"
     )
-    audit_verify.add_argument("--json", action="store_true", help="rapport en JSON")
+    audit_verify.add_argument("--json", action="store_true", help="report as JSON")
 
-    purge = sub.add_parser("purge", help="supprime les vieux checkpoints de runs terminés")
-    purge.add_argument("checkpoints", help="dossier de checkpoints")
+    purge = sub.add_parser("purge", help="delete old checkpoints of finished runs")
+    purge.add_argument("checkpoints", help="checkpoint directory")
     purge.add_argument(
         "--older-than",
         required=True,
-        help="âge minimal : 30d, 12h, 45m, 3600s ou un nombre de secondes ; 0 : tous",
+        help="minimal age: 30d, 12h, 45m, 3600s or a number of seconds; 0: all",
     )
     purge.add_argument(
         "--all",
         action="store_true",
-        help="inclut les runs non terminés (ils ne pourront plus être repris)",
+        help="include unfinished runs (they can no longer be resumed)",
     )
-    purge.add_argument("--json", action="store_true", help="résultat en JSON")
+    purge.add_argument("--json", action="store_true", help="result as JSON")
 
     doctor = sub.add_parser(
-        "doctor", help="diagnostic : Python, extras, clés (sans valeur), workflow, modèles"
+        "doctor", help="diagnosis: Python, extras, keys (no value), workflow, models"
     )
-    doctor.add_argument("config", nargs="?", help="workflow à contrôler (facultatif)")
-    doctor.add_argument("--json", action="store_true", help="rapport en JSON")
+    doctor.add_argument("config", nargs="?", help="workflow to check (optional)")
+    doctor.add_argument("--json", action="store_true", help="report as JSON")
     doctor.add_argument(
-        "--load-models", action="store_true", help="charge réellement les modèles GLiNER"
+        "--load-models", action="store_true", help="actually load the GLiNER models"
     )
     doctor.add_argument(
         "--compare-quantized",
@@ -193,45 +193,45 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _fraction(text: str) -> float:
-    """``0.9``, ``90`` ou ``90%`` → 0.9 (argparse)."""
+    """``0.9``, ``90`` or ``90%`` → 0.9 (argparse)."""
     try:
         value = float(text.strip().rstrip("%"))
     except ValueError:
-        raise argparse.ArgumentTypeError(f"nombre attendu : {text!r}") from None
+        raise argparse.ArgumentTypeError(f"number expected: {text!r}") from None
     if value > 1:
         value /= 100
     if not 0 < value <= 1:
-        raise argparse.ArgumentTypeError(f"exactitude hors de ]0, 1] : {text!r}")
+        raise argparse.ArgumentTypeError(f"accuracy outside ]0, 1]: {text!r}")
     return value
 
 
 def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
-    template = args.template or "sans-llm"
+    template = TEMPLATE_ALIASES.get(args.template, args.template) or "no-llm"
     single_file = (args.path is None and args.template is None and args.provider is None) or (
         args.path is not None and args.path.endswith((".yaml", ".yml"))
     )
     if single_file:
         target = Path(args.path or "workflow.yaml")
         if target.exists() and not args.force:
-            raise PetriDecideError(f"{target} existe déjà (--force pour écraser)")
+            raise PetriDecideError(f"{target} already exists (--force to overwrite)")
         target.write_text(render_workflow(template, args.provider), encoding="utf-8", newline="\n")
-        print(f"Écrit : {target}\nÉtape suivante : petri-decide verify {target}", file=out)
+        print(f"Written: {target}\nNext step: petri-decide verify {target}", file=out)
         return 0
     directory = Path(args.path or ".")
     written = write_project(directory, template, args.provider, force=args.force)
     provider = args.provider or ("scaleway" if template == "openai" else None)
     variant = template + (f", {provider}" if provider else "")
-    print(f"Projet {variant} créé dans {directory} :", file=out)
+    print(f"Project {variant} created in {directory}:", file=out)
     for path in written:
         print(f"  {path.name}", file=out)
     workflow = directory / "workflow.yaml"
     steps = []
     key_env = PROVIDERS[provider].api_key_env if provider else None
     if key_env:
-        steps.append(f"cp .env.example .env, renseignez {key_env}, puis chargez-le")
+        steps.append(f"cp .env.example .env, fill in {key_env}, then load it")
     steps += [f"petri-decide doctor {workflow}", f"petri-decide verify {workflow}"]
     steps.append(f"petri-decide run {workflow} {directory / 'requests.jsonl'}")
-    print("Étapes suivantes :", file=out)
+    print("Next steps:", file=out)
     for number, step in enumerate(steps, 1):
         print(f"  {number}. {step}", file=out)
     return 0
@@ -251,25 +251,24 @@ def _cmd_try(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(args.config, require_verified=False)
     decision = orchestrator.decide(args.text, args.point)
     print(f"point       : {decision.point}", file=out)
-    print(f"label       : {decision.label or '(repli)'}", file=out)
+    print(f"label       : {decision.label or '(fallback)'}", file=out)
     print(f"transition  : {decision.transition}", file=out)
     score = "-" if decision.score is None else f"{decision.score:.3f}"
     print(f"score       : {score}  ({decision.reason})", file=out)
-    print(f"drapeaux    : {', '.join(decision.flags) or '-'}", file=out)
+    print(f"flags       : {', '.join(decision.flags) or '-'}", file=out)
     for label, value in sorted(decision.probabilities.items(), key=lambda kv: -kv[1]):
         print(f"  {label:<14} {value:.3f}", file=out)
     return 0
 
 
 def _read_items(raw: str) -> list[dict[str, Any]]:
-    """Un texte, ou les lignes d'un fichier ``.jsonl`` (``id`` explicite → ``run_id``)."""
+    """A text, or the lines of a ``.jsonl`` file (explicit ``id`` → ``run_id``)."""
     path = Path(raw)
     if path.suffix.lower() != ".jsonl":
         return [{"text": raw}]
     if not path.is_file():
         raise PetriDecideError(
-            f"fichier introuvable : {path} (une entrée en .jsonl doit être un fichier ; "
-            "vérifiez le chemin)"
+            f"file not found: {path} (a .jsonl input must be a file; check the path)"
         )
     items: list[dict[str, Any]] = []
     seen: dict[str, int] = {}
@@ -286,14 +285,14 @@ def _read_items(raw: str) -> list[dict[str, Any]]:
                 item["run_id"] = _run_id_of(row["id"], path, number)
         except (json.JSONDecodeError, KeyError, TypeError, AttributeError):
             raise PetriDecideError(
-                f"{path}:{number} : ligne invalide (attendu {{text, data?, id?}})"
+                f"{path}:{number}: invalid line (expected {{text, data?, id?}})"
             ) from None
         run_id = item.get("run_id")
         if run_id is not None:
             if run_id in seen:
                 raise PetriDecideError(
-                    f"{path}:{number} : id {run_id!r} déjà utilisé ligne {seen[run_id]} "
-                    "(chaque id devient un run_id, qui doit être unique)"
+                    f"{path}:{number}: id {run_id!r} already used on line {seen[run_id]} "
+                    "(each id becomes a run_id, which must be unique)"
                 )
             seen[run_id] = number
         items.append(item)
@@ -302,13 +301,13 @@ def _read_items(raw: str) -> list[dict[str, Any]]:
 
 def _run_id_of(value: Any, path: Path, number: int) -> str:
     if isinstance(value, bool) or not isinstance(value, str | int):
-        raise PetriDecideError(f"{path}:{number} : id doit être un texte ou un entier")
+        raise PetriDecideError(f"{path}:{number}: id must be a text or an integer")
     try:
         return check_run_id(str(value))
     except CheckpointError:
         raise PetriDecideError(
-            f"{path}:{number} : id {value!r} invalide comme run_id (1 à 128 caractères parmi "
-            "lettres, chiffres, '_', '-', '.')"
+            f"{path}:{number}: id {value!r} invalid as a run_id (1 to 128 characters among "
+            "letters, digits, '_', '-', '.')"
         ) from None
 
 
@@ -342,30 +341,30 @@ def _retention(args: argparse.Namespace) -> float | None:
     if not getattr(args, "retention", None):
         return None
     if not args.checkpoints:
-        raise PetriDecideError("--retention demande --checkpoints DOSSIER")
+        raise PetriDecideError("--retention requires --checkpoints DIRECTORY")
     return _duration(args.retention)
 
 
 def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> None:
-    """Pas d'approbation automatique *implicite* en exécution réelle (``run``/``resume``).
+    """No *implicit* automatic approval in a real execution (``run``/``resume``).
 
-    Un relecteur absent de ``humans`` approuverait tout en silence : on refuse, sauf
-    ``--allow-approve-all``. Un ``type: approve_all`` écrit dans la configuration est un
-    choix explicite et versionné : simple avertissement sur la sortie d'erreur.
+    A reviewer absent from ``humans`` would silently approve everything: refused, unless
+    ``--allow-approve-all``. A ``type: approve_all`` written in the configuration is an
+    explicit, versioned choice: just a warning on the error output.
     """
     implicit = sorted(orchestrator._implicit_reviewers)
     if implicit and not args.allow_approve_all:
         names = ", ".join(implicit)
         raise PetriDecideError(
-            f"relecteur(s) {names} sans politique dans humans : les revues seraient approuvées "
-            "automatiquement. Configurez humans."
-            f"{implicit[0]} (interactive, reject_if_matches, reject_all...), ou, pour un "
-            "essai, relancez avec --allow-approve-all ou déclarez "
+            f"reviewer(s) {names} without a policy in humans: the reviews would be approved "
+            "automatically. Configure humans."
+            f"{implicit[0]} (interactive, reject_if_matches, reject_all...), or, for a "
+            "trial, run again with --allow-approve-all or declare "
             f"humans.{implicit[0]}: {{type: approve_all}}"
         )
     for warning in orchestrator.verify(smoke=False).warnings:
-        if warning.startswith("relecteur "):
-            print(f"avertissement : {warning}", file=args.err)
+        if warning.startswith("reviewer "):
+            print(f"warning: {warning}", file=args.err)
 
 
 def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
@@ -399,7 +398,7 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
             rows.append({"id": item.get("id", 1), "error": f"{type(result).__name__}: {result}"})
     _write_results(rows, args.out, out)
     if args.out:
-        print(f"{len(rows) - failures}/{len(rows)} runs terminés → {args.out}", file=out)
+        print(f"{len(rows) - failures}/{len(rows)} runs finished → {args.out}", file=out)
     return 0 if failures == 0 else 1
 
 
@@ -420,7 +419,7 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(args.config, require_verified=False)
     name = args.point or next(iter(orchestrator.gates), None)
     if name is None or name not in orchestrator.gates:
-        raise PetriDecideError(f"point de décision inconnu : {name!r}")
+        raise PetriDecideError(f"unknown decision point: {name!r}")
     gate = orchestrator.gates[name]
     samples = load_labeled(args.labeled)
     usable = usable_count(gate, samples)
@@ -436,7 +435,7 @@ def _cmd_fit_bias(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(args.config, require_verified=False)
     name = args.point or next(iter(orchestrator.gates), None)
     if name is None or name not in orchestrator.gates:
-        raise PetriDecideError(f"point de décision inconnu : {name!r}")
+        raise PetriDecideError(f"unknown decision point: {name!r}")
     texts = load_texts(args.texts)
     bias = fit_label_bias(orchestrator.gates[name], texts)
     bias.save(args.out)
@@ -486,8 +485,8 @@ def _calibrate_temperature(
 
 def _counted(counts: dict[str, int]) -> str:
     ignored = counts["ignored"]
-    return f"{counts['usable']} exemples exploitables" + (
-        f" ({ignored} entrée(s) malformée(s) ignorée(s) sur {counts['total']})" if ignored else ""
+    return f"{counts['usable']} usable examples" + (
+        f" ({ignored} malformed input(s) ignored out of {counts['total']})" if ignored else ""
     )
 
 
@@ -504,13 +503,13 @@ def _calibrate_sweep(
     best = recommend_tau(rows, target) if target is not None else None
     warnings: list[str] = []
     if args.eval:
-        warnings.append("--eval n'est utilisé qu'avec --conformal : ignoré")
+        warnings.append("--eval is only used with --conformal: ignored")
     if best is not None:
         routed = round(best.coverage * counts["usable"])
         if routed < MIN_RELIABLE_ROUTED:
             warnings.append(
-                f"estimation fondée sur {routed} exemple(s) routé(s) automatiquement : "
-                f"peu fiable en dessous de {MIN_RELIABLE_ROUTED}, ajoutez des exemples étiquetés"
+                f"estimate based on {routed} automatically routed example(s): "
+                f"unreliable below {MIN_RELIABLE_ROUTED}, add labeled examples"
             )
     if args.json:
         payload: dict[str, Any] = {
@@ -531,32 +530,32 @@ def _calibrate_sweep(
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
         return 0
-    print(f"Point {name!r} : {_counted(counts)}", file=out)
-    print("  tau   routage auto  exactitude auto  repli", file=out)
+    print(f"Point {name!r}: {_counted(counts)}", file=out)
+    print("  tau   auto routing  auto accuracy    fallback", file=out)
     for row in rows:
-        mark = "  ← recommandé" if best is not None and row.tau == best.tau else ""
+        mark = "  ← recommended" if best is not None and row.tau == best.tau else ""
         print(
             f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {row.accuracy:6.1%}"
             f"        {row.fallback_rate:6.1%}{mark}",
             file=out,
         )
     print(
-        "  (routage auto = couverture du routage : part décidée sans repli ; à ne pas "
-        "confondre avec la couverture conforme de --conformal --eval)",
+        "  (auto routing = routing coverage: share decided without fallback; not to be "
+        "confused with the conformal coverage of --conformal --eval)",
         file=out,
     )
     if target is not None:
         if best is None:
             print(
-                f"Aucun tau n'atteint {target:.0%} d'exactitude sur la part routée : "
-                "améliorez les descriptions des labels, ajoutez des exemples, ou visez moins.",
+                f"No tau reaches {target:.0%} accuracy on the routed share: "
+                "improve the label descriptions, add examples, or aim lower.",
                 file=out,
             )
         else:
             print(
-                f"tau recommandé : {best.tau:.2f} (routage auto {best.auto_rate:.1%}, "
-                f"exactitude {best.accuracy:.1%} ≥ {target:.0%}) ; dans la configuration, "
-                f"point {name!r} :  tau: {best.tau:.2f}",
+                f"recommended tau: {best.tau:.2f} (auto routing {best.auto_rate:.1%}, "
+                f"accuracy {best.accuracy:.1%} ≥ {target:.0%}); in the configuration, "
+                f"point {name!r}:  tau: {best.tau:.2f}",
                 file=out,
             )
     for warning in warnings:
@@ -581,9 +580,8 @@ def _calibrate_conformal(
         shared = shared_examples(samples, evaluation)
         if shared:
             warnings.append(
-                f"{len(shared)} exemple(s) d'évaluation figurent aussi dans le jeu de "
-                "calibration : la couverture mesurée sera optimiste ; utilisez des jeux "
-                "disjoints"
+                f"{len(shared)} evaluation example(s) also appear in the calibration "
+                "set: the measured coverage will be optimistic; use disjoint sets"
             )
         report = evaluate_gate(gate, calibration, evaluation)
         evaluation_payload = {
@@ -614,23 +612,23 @@ def _calibrate_conformal(
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
         return 0
-    print(f"Calibration conforme ({args.mode}, alpha={args.alpha}) écrite : {args.out}", file=out)
+    print(f"Conformal calibration ({args.mode}, alpha={args.alpha}) written: {args.out}", file=out)
     print(f"  {_counted(counts)}", file=out)
     for label in calibration.labels:
         print(
-            f"  {label:<14} seuil p ≥ {calibration.threshold(label):.3f}"
+            f"  {label:<14} threshold p ≥ {calibration.threshold(label):.3f}"
             f"  ({calibration.counts[label]} ex.)",
             file=out,
         )
     for warning in warnings:
         print(f"  ⚠ {warning}", file=out)
-    print(f"Ajoutez au point {name!r} :  conformal: {args.out}", file=out)
+    print(f"Add to point {name!r}:  conformal: {args.out}", file=out)
     if evaluation_payload is not None:
         print(
-            f"Évaluation ({evaluation_payload['n']} ex.) : couverture conforme "
-            f"{evaluation_payload['coverage']:.1%} (label vrai dans l'ensemble prédit ; "
-            f"cible ≥ {1 - args.alpha:.0%}), routage auto {evaluation_payload['auto_rate']:.1%},"
-            f" exactitude auto {evaluation_payload['auto_accuracy']:.1%}",
+            f"Evaluation ({evaluation_payload['n']} ex.): conformal coverage "
+            f"{evaluation_payload['coverage']:.1%} (true label in the predicted set; "
+            f"target ≥ {1 - args.alpha:.0%}), auto routing {evaluation_payload['auto_rate']:.1%},"
+            f" auto accuracy {evaluation_payload['auto_accuracy']:.1%}",
             file=out,
         )
     return 0
@@ -655,15 +653,15 @@ def _duration(text: str) -> float:
 def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
     directory = Path(args.checkpoints)
     if not directory.is_dir():
-        raise PetriDecideError(f"dossier de checkpoints introuvable : {directory}")
+        raise PetriDecideError(f"checkpoint directory not found: {directory}")
     store = FileCheckpointStore(directory)
     purged = store.purge(_duration(args.older_than), finished_only=not args.all)
     if args.json:
         payload = {"directory": str(directory), "finished_only": not args.all, "purged": purged}
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
         return 0
-    kind = "runs" if args.all else "runs terminés"
-    print(f"{len(purged)} checkpoint(s) supprimé(s) ({kind}) dans {directory}", file=out)
+    kind = "runs" if args.all else "finished runs"
+    print(f"{len(purged)} checkpoint(s) deleted ({kind}) in {directory}", file=out)
     for run_id in purged:
         print(f"  {run_id}", file=out)
     return 0
@@ -696,17 +694,17 @@ _COMMANDS = {
 
 
 def _safe_console(stream: TextIO) -> TextIO:
-    r"""Sortie standard qui ne plante jamais sur un caractère non représentable.
+    r"""Standard output that never crashes on a character it cannot represent.
 
-    Sous Windows, une sortie redirigée (fichier, tube) prend l'encodage de la page de
-    code (cp1252...) : ``✓``, ``→`` ou un texte étranger y lèveraient
-    ``UnicodeEncodeError``. Ils sont alors écrits en échappement ``\uXXXX`` (valide
-    dans du JSON). Une console déjà en UTF-8 n'est pas modifiée.
+    On Windows, a redirected output (file, pipe) takes the code page encoding
+    (cp1252...): ``✓``, ``→`` or a foreign text would raise ``UnicodeEncodeError`` there.
+    They are then written as ``\uXXXX`` escapes (valid in JSON). A console already in
+    UTF-8 is not modified.
     """
     encoding = (getattr(stream, "encoding", None) or "").lower().replace("-", "")
     reconfigure = getattr(stream, "reconfigure", None)
     if encoding not in ("utf8", "utf8sig") and reconfigure is not None:
-        # flux non reconfigurable : on le laisse tel quel
+        # stream that cannot be reconfigured: left as is
         with contextlib.suppress(ValueError, OSError):
             reconfigure(errors="backslashreplace")
     return stream
@@ -715,7 +713,7 @@ def _safe_console(stream: TextIO) -> TextIO:
 def main(
     argv: Sequence[str] | None = None, *, out: TextIO | None = None, err: TextIO | None = None
 ) -> int:
-    """Point d'entrée ; renvoie le code de sortie."""
+    """Entry point; returns the exit code."""
     out = out or _safe_console(sys.stdout)
     err = err or _safe_console(sys.stderr)
     args = _parser().parse_args(argv)
@@ -723,7 +721,7 @@ def main(
     try:
         return _COMMANDS[args.command](args, out)
     except (PetriDecideError, ValueError, OSError) as exc:
-        print(f"erreur : {exc}", file=err)
+        print(f"error: {exc}", file=err)
         return 2
 
 

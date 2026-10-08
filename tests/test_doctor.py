@@ -42,24 +42,24 @@ def test_without_config_checks_python_extras_and_audit_key():
     report = diagnose()
     assert _status(report, "python") == ["ok"]
     assert {c.name for c in report.checks} >= {f"extra {e}" for e in doctor.EXTRAS}
-    assert _status(report, "clé d'audit") == ["warn"]
+    assert _status(report, "audit key") == ["warn"]
     assert report.ok
 
 
 def test_audit_key_present_or_too_short(monkeypatch):
     monkeypatch.setenv("PETRI_AUDIT_KEY", FAKE_KEY)
     report = diagnose()
-    assert _status(report, "clé d'audit") == ["ok"]
+    assert _status(report, "audit key") == ["ok"]
     assert FAKE_KEY not in json.dumps(report.to_dict())
     monkeypatch.setenv("PETRI_AUDIT_KEY", "court")
-    assert _status(diagnose(), "clé d'audit") == ["error"]
+    assert _status(diagnose(), "audit key") == ["error"]
 
 
 def test_template_is_ready():
     report = diagnose(TEMPLATE)
     assert report.ok and _status(report, "workflow") == ["ok"]
-    assert _status(report, "vérification")[0] == "ok"
-    assert _status(report, "exemples de contrôle") == ["ok"]
+    assert _status(report, "verification")[0] == "ok"
+    assert _status(report, "control examples") == ["ok"]
 
 
 def test_missing_key_variable_is_an_error_without_showing_values(tmp_path, monkeypatch):
@@ -67,19 +67,19 @@ def test_missing_key_variable_is_an_error_without_showing_values(tmp_path, monke
         tmp_path, base_url="https://api.example.com/v1", api_key_env="DOCTOR_TEST_KEY"
     )
     report = diagnose(config)
-    assert not report.ok and _status(report, "exécutant worker") == ["error"]
-    assert any("variable DOCTOR_TEST_KEY absente" in line for line in render(report))
+    assert not report.ok and _status(report, "executor worker") == ["error"]
+    assert any("variable DOCTOR_TEST_KEY absent" in line for line in render(report))
     monkeypatch.setenv("DOCTOR_TEST_KEY", FAKE_KEY)
     report = diagnose(config)
-    assert report.ok and _status(report, "exécutant worker") == ["ok"]
+    assert report.ok and _status(report, "executor worker") == ["ok"]
     assert FAKE_KEY not in "\n".join(render(report))
 
 
 def test_remote_server_without_key_warns_local_server_is_fine(tmp_path):
     remote = diagnose(_llm_config(tmp_path, base_url="https://api.example.com/v1"))
-    assert _status(remote, "exécutant worker") == ["warn"]
+    assert _status(remote, "executor worker") == ["warn"]
     local = diagnose(_llm_config(tmp_path, base_url="http://localhost:11434/v1"))
-    assert _status(local, "exécutant worker") == ["ok"]
+    assert _status(local, "executor worker") == ["ok"]
 
 
 def test_broken_config_is_an_error(tmp_path):
@@ -99,7 +99,7 @@ def test_missing_extra_required_by_the_workflow(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_installed", lambda m: m != "pydantic_ai" and real(m))
     report = diagnose(path)
     assert _status(report, "extra pydantic-ai") == ["error"]
-    assert _status(report, "orchestrateur") == ["error"]
+    assert _status(report, "orchestrator") == ["error"]
     assert not report.ok
 
 
@@ -118,7 +118,7 @@ def test_failed_verification_is_an_error(tmp_path):
     path = tmp_path / "w.yaml"
     path.write_text(yaml.safe_dump(config), encoding="utf-8")
     report = diagnose(path)
-    failed = [c for c in report.checks if c.name == "vérification" and c.status == "error"]
+    failed = [c for c in report.checks if c.name == "verification" and c.status == "error"]
     assert failed and "store_conflict" in failed[0].message and not report.ok
 
 
@@ -141,10 +141,10 @@ def test_gliner_onnx_export(tmp_path):
     path = tmp_path / "w.yaml"
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     report = diagnose(path)
-    routers = [c for c in report.checks if c.name.startswith("routeur")]
-    assert routers and routers[0].status == "ok" and "export ONNX complet" in routers[0].message
+    routers = [c for c in report.checks if c.name.startswith("router")]
+    assert routers and routers[0].status == "ok" and "complete ONNX export" in routers[0].message
     loaded = diagnose(path, load_models=True)
-    routers = [c for c in loaded.checks if c.name.startswith("routeur")]
+    routers = [c for c in loaded.checks if c.name.startswith("router")]
     assert routers[0].status == "error" and "modèle illisible" in routers[0].message
 
 
@@ -158,7 +158,7 @@ def test_hf_cache_detection(tmp_path, monkeypatch):
 def test_cli_text_and_json(tmp_path):
     code, out, _ = call("doctor", TEMPLATE)
     assert code == 0 and out.splitlines()[0].startswith("petri-decide ")
-    assert "✓ workflow" in out and out.rstrip().endswith("prêt")
+    assert "✓ workflow" in out and out.rstrip().endswith("ready")
     code, out, _ = call(
         "doctor",
         "--json",

@@ -77,7 +77,7 @@ def test_structured_output(server):
     assert executor(view()) == Analyse(reco="B", score=0.9)
     body = server.requests[0][2]
     assert body["response_format"] == {"type": "json_object"}
-    assert "schéma" in body["messages"][0]["content"]
+    assert "schema" in body["messages"][0]["content"]
 
 
 def test_invalid_structured_output_is_an_execution_error(server):
@@ -98,16 +98,16 @@ def test_http_error_does_not_leak_the_key(server, monkeypatch):
 
 
 def test_unreachable_server():
-    with pytest.raises(ExecutionError, match="injoignable"):
+    with pytest.raises(ExecutionError, match="unreachable"):
         OpenAICompatible("m", base_url="http://127.0.0.1:9/v1", timeout=2)(view())
 
 
 @pytest.mark.parametrize(
     ("payload", "message"),
     [
-        ("pas du json", "non JSON"),
+        ("pas du json", "not JSON"),
         ({"choices": []}, "choices"),
-        ({"choices": [{"message": {"content": None}}]}, "textuel"),
+        ({"choices": [{"message": {"content": None}}]}, "non-text"),
     ],
 )
 def test_malformed_server_replies(server, payload, message):
@@ -119,7 +119,7 @@ def test_malformed_server_replies(server, payload, message):
 def test_previous_errors_are_sent_back(server):
     OpenAICompatible("m", base_url=server.url)(view(errors=["run_llm: sortie invalide"]))
     user = server.requests[0][2]["messages"][-1]["content"]
-    assert "Tentatives précédentes" in user and "sortie invalide" in user
+    assert "Previous failed attempts" in user and "sortie invalide" in user
 
 
 def test_zero_budget_makes_no_request(server):

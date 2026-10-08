@@ -51,8 +51,8 @@ def test_build_policy():
     )
     for spec, message in (
         ({"type": "reject_if_matches"}, "pattern"),
-        ({"type": "approve_all", "pattern": "a"}, "inconnue"),
-        ({"type": "magic"}, "inconnu"),
+        ({"type": "approve_all", "pattern": "a"}, "unknown"),
+        ({"type": "magic"}, "unknown"),
     ):
         with pytest.raises(ConfigError, match=message):
             build_policy("x", spec)
@@ -82,7 +82,7 @@ def _with_base(raw):
 def test_single_policy_or_mapping():
     orch = Orchestrator(CLAIMS, human=RejectAll())
     assert orch.run("Contestation du montant.", data={"montant": 100}).final_state == "closed"
-    with pytest.raises(ConfigError, match="inconnu"):
+    with pytest.raises(ConfigError, match="unknown"):
         Orchestrator(CLAIMS, human={"nobody": ApproveAll()})
 
 

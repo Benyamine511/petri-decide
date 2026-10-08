@@ -1,21 +1,21 @@
-"""Encodage des valeurs d'un run pour les checkpoints.
+"""Encoding of a run's values for the checkpoints.
 
-Format **réversible et typé** : ``decode(json.loads(json.dumps(encode(v)))) == v`` pour
-les valeurs JSON, les ``tuple``, ``set``/``frozenset``, les dictionnaires à clés non
-textuelles (``{1: "a"}``) et les modèles Pydantic **autorisés**. Les types que JSON ne
-représente pas sont marqués ``{"__petri__": "<type>", ...}`` ; un dictionnaire ordinaire
-(clés textuelles) reste un objet JSON lisible. Toute autre valeur lève
-:class:`~petri_decide.errors.CheckpointError` **au moment de la sauvegarde** : on échoue
-tôt plutôt que de découvrir à la reprise qu'un état est irrécupérable.
+**Reversible, typed** format: ``decode(json.loads(json.dumps(encode(v)))) == v`` for JSON
+values, ``tuple``, ``set``/``frozenset``, dictionaries with non-text keys (``{1: "a"}``)
+and **allowed** Pydantic models. Types JSON cannot represent are marked
+``{"__petri__": "<type>", ...}``; an ordinary dictionary (text keys) stays a readable
+JSON object. Any other value raises :class:`~petri_decide.errors.CheckpointError` **when
+saving**: it fails early rather than discovering at resumption that a state cannot be
+recovered.
 
-Sécurité : un checkpoint ne désigne jamais du code à importer. Un modèle Pydantic n'est
-restauré que si sa classe figure dans le registre ``models`` (``"module:Classe"`` →
-classe) passé à :func:`decode` ; sinon :class:`CheckpointError`. L'orchestrateur y met
-les classes déclarées dans la configuration (``output_model``, ``output_type``), celles
-de ``Orchestrator(checkpoint_models=[...])`` et celles encodées par le processus.
+Security: a checkpoint never designates code to import. A Pydantic model is restored
+only if its class is in the ``models`` registry (``"module:Class"`` → class) passed to
+:func:`decode`; otherwise :class:`CheckpointError`. The orchestrator puts there the
+classes declared in the configuration (``output_model``, ``output_type``), those of
+``Orchestrator(checkpoint_models=[...])`` and those encoded by the process.
 
-Les checkpoints 0.3.0 (marque ``__pydantic__``, tuples devenus listes, clés devenues
-textes) restent lisibles, avec les mêmes pertes qu'avant pour ces deux derniers cas.
+0.3.0 checkpoints (``__pydantic__`` mark, tuples turned into lists, keys turned into
+texts) remain readable, with the same losses as before for the last two cases.
 """
 
 from __future__ import annotations
@@ -34,12 +34,12 @@ _RESERVED = (_TAG, _LEGACY_MODEL_TAG)
 
 
 def model_key(cls: type) -> str:
-    """Identifiant ``"module:Classe"`` d'une classe (clé du registre de modèles)."""
+    """``"module:Class"`` identifier of a class (key of the model registry)."""
     return f"{cls.__module__}:{cls.__qualname__}"
 
 
 def _annotation_classes(annotation: Any, found: list[Any], depth: int = 0) -> None:
-    """Classes contenues dans une annotation (``X | None``, ``list[X]``, ``Annotated``...)."""
+    """Classes contained in an annotation (``X | None``, ``list[X]``, ``Annotated``...)."""
     if depth > 6 or annotation is None:
         return
     if isinstance(annotation, type) and not typing.get_args(annotation):
@@ -50,29 +50,29 @@ def _annotation_classes(annotation: Any, found: list[Any], depth: int = 0) -> No
 
 
 def executor_models(executor: Any) -> list[Any]:
-    """Classes de sortie d'un exécutant, pour la reprise depuis un checkpoint.
+    """Output classes of an executor, for resumption from a checkpoint.
 
-    ``output_type`` / ``output_model`` (exécutants LLM), puis l'annotation de retour de la
-    fonction (``PythonExecutor``, fonction ou objet appelable passé à l'orchestrateur) :
-    ``def f(t) -> Analyse``, ``-> Analyse | None``, ``-> list[Analyse]``... Seules les
-    classes Pydantic sont retenues ensuite par :func:`model_registry`.
+    ``output_type`` / ``output_model`` (LLM executors), then the return annotation of the
+    function (``PythonExecutor``, function or callable object passed to the orchestrator):
+    ``def f(t) -> Analysis``, ``-> Analysis | None``, ``-> list[Analysis]``... Only the
+    Pydantic classes are then kept by :func:`model_registry`.
     """
     found: list[Any] = [getattr(executor, name, None) for name in ("output_model", "output_type")]
     target = getattr(executor, "_function", executor)
     function = target if inspect.isfunction(target) or inspect.ismethod(target) else None
     if function is None and callable(target):
-        function = getattr(target, "__call__", None)  # noqa: B004 - objet appelable
+        function = getattr(target, "__call__", None)  # noqa: B004 - callable object
     if function is not None:
         try:
             hints = typing.get_type_hints(function)
-        except Exception:  # noqa: BLE001 (annotation non résoluble : rien à découvrir)
+        except Exception:  # noqa: BLE001 (unresolvable annotation: nothing to discover)
             hints = {}
         _annotation_classes(hints.get("return"), found)
     return found
 
 
 def model_registry(classes: Iterable[Any]) -> dict[str, type]:
-    """Registre ``{"module:Classe": classe}`` des classes Pydantic de ``classes``."""
+    """``{"module:Class": class}`` registry of the Pydantic classes of ``classes``."""
     registry: dict[str, type] = {}
     for cls in classes:
         if isinstance(cls, type) and callable(getattr(cls, "model_validate", None)):
@@ -83,18 +83,18 @@ def model_registry(classes: Iterable[Any]) -> dict[str, type]:
 def _sorted_items(items: list[Any]) -> list[Any]:
     try:
         return sorted(items, key=lambda v: json.dumps(v, sort_keys=True))
-    except (TypeError, ValueError):  # pragma: no cover - valeurs déjà encodées en JSON
+    except (TypeError, ValueError):  # pragma: no cover - values already JSON-encoded
         return items
 
 
 def encode(value: Any, *, models: MutableMapping[str, type] | None = None) -> Any:
-    """Valeur JSON équivalente à ``value`` (réversible avec :func:`decode`).
+    """JSON value equivalent to ``value`` (reversible with :func:`decode`).
 
     Args:
-        value: valeur JSON, ``tuple``, ``set``/``frozenset``, dictionnaire (clés
-            quelconques) ou modèle Pydantic, imbriqués à volonté.
-        models: si fourni, reçoit la classe de chaque modèle Pydantic encodé (registre
-            pour la reprise dans le même processus).
+        value: JSON value, ``tuple``, ``set``/``frozenset``, dictionary (any keys) or
+            Pydantic model, nested at will.
+        models: if given, receives the class of each encoded Pydantic model (registry for
+            resumption in the same process).
     """
     dump = getattr(value, "model_dump", None)
     if callable(dump) and callable(getattr(value, "model_validate", None)):
@@ -122,8 +122,8 @@ def encode(value: Any, *, models: MutableMapping[str, type] | None = None) -> An
         json.dumps(value)
     except (TypeError, ValueError):
         raise CheckpointError(
-            f"valeur non sérialisable dans un checkpoint : {type(value).__name__} "
-            "(utilisez des valeurs JSON, des tuples/ensembles ou des modèles Pydantic)"
+            f"value not serializable in a checkpoint: {type(value).__name__} "
+            "(use JSON values, tuples/sets or Pydantic models)"
         ) from None
     return value
 
@@ -132,20 +132,21 @@ def _model(name: Any, data: Any, models: Mapping[str, type] | None) -> Any:
     cls = (models or {}).get(str(name))
     if cls is None:
         raise CheckpointError(
-            f"checkpoint : modèle {name!r} non autorisé (un checkpoint n'importe jamais de "
-            "code) ; déclarez la classe comme output_model / output_type d'un exécutant "
-            "ou passez-la à Orchestrator(checkpoint_models=[...])"
+            f"checkpoint: model {name!r} not allowed (a checkpoint never imports code); "
+            "declare the class as the output_model / output_type of an executor or pass "
+            "it to Orchestrator(checkpoint_models=[...])"
         )
     return cls.model_validate(data)  # type: ignore[attr-defined]
 
 
 def decode(value: Any, *, models: Mapping[str, type] | None = None) -> Any:
-    """Inverse de :func:`encode`.
+    """Inverse of :func:`encode`.
 
     Args:
-        value: valeur produite par :func:`encode` (relue depuis un checkpoint).
-        models: registre ``{"module:Classe": classe}`` des modèles autorisés (voir
-            :func:`model_registry`). Un modèle absent du registre lève ``CheckpointError``.
+        value: value produced by :func:`encode` (read back from a checkpoint).
+        models: ``{"module:Class": class}`` registry of the allowed models (see
+            :func:`model_registry`). A model absent from the registry raises
+            ``CheckpointError``.
     """
     if isinstance(value, dict):
         tag = value.get(_TAG)
@@ -161,7 +162,7 @@ def decode(value: Any, *, models: Mapping[str, type] | None = None) -> Any:
                 return frozenset(decode(v, models=models) for v in items)
             if tag == "dict":
                 return {decode(k, models=models): decode(v, models=models) for k, v in items}
-            raise CheckpointError(f"checkpoint : type encodé inconnu {tag!r}")
+            raise CheckpointError(f"checkpoint: unknown encoded type {tag!r}")
         if _LEGACY_MODEL_TAG in value and set(value) == {_LEGACY_MODEL_TAG, "data"}:
             return _model(value[_LEGACY_MODEL_TAG], value["data"], models)  # format 0.3.0
         return {k: decode(v, models=models) for k, v in value.items()}
@@ -171,10 +172,10 @@ def decode(value: Any, *, models: Mapping[str, type] | None = None) -> Any:
 
 
 def to_json(value: Any) -> Any:
-    """Représentation JSON lisible (non réversible) pour ``Result.to_dict``.
+    """Readable (non-reversible) JSON representation for ``Result.to_dict``.
 
-    Forme inchangée depuis 0.3.0 : modèle → ``{"__pydantic__": "module:Classe", "data": ...}``,
-    tuple → liste, clés converties en texte.
+    Shape unchanged since 0.3.0: model → ``{"__pydantic__": "module:Class", "data": ...}``,
+    tuple → list, keys converted to text.
     """
     dump = getattr(value, "model_dump", None)
     if callable(dump):
@@ -187,5 +188,5 @@ def to_json(value: Any) -> Any:
     try:
         json.dumps(value)
     except (TypeError, ValueError):
-        raise CheckpointError(f"valeur non sérialisable : {type(value).__name__}") from None
+        raise CheckpointError(f"value not serializable: {type(value).__name__}") from None
     return value

@@ -45,7 +45,7 @@ def test_nested_values_cannot_be_modified(name):
     with pytest.raises((TypeError, AttributeError)) as info:
         MUTATIONS[name](view)
     if isinstance(info.value, TypeError) and name != "ensemble":
-        assert "lecture seule" in str(info.value) and "store" in str(info.value)
+        assert "read-only" in str(info.value) and "store" in str(info.value)
     assert task.data == DATA
 
 
@@ -89,4 +89,4 @@ def test_parallel_executor_cannot_change_what_the_other_sees():
     )
     assert result.data["dossier"] == {"montant": 5000}
     assert seen == {"montant": 5000}
-    assert any("lecture seule" in e for e in result.errors)
+    assert any("read-only" in e for e in result.errors)

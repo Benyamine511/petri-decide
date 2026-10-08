@@ -1,19 +1,19 @@
-"""Sémantique d'un pas d'exécution.
+"""Semantics of one execution step.
 
-Ces fonctions sont **les seules** à décider de ce qui se passe à chaque pas. Le
-moteur (:mod:`petri_decide.orchestrator`) les appelle avec des issues concrètes ;
-le vérificateur (:mod:`petri_decide.verify`) les appelle en énumérant toutes les
-issues possibles. Ce partage est ce qui rend la preuve fidèle à l'exécution.
+These functions are **the only ones** that decide what happens at each step. The engine
+(:mod:`petri_decide.orchestrator`) calls them with concrete outcomes; the verifier
+(:mod:`petri_decide.verify`) calls them while enumerating every possible outcome. This
+sharing is what makes the proof faithful to the execution.
 
-Règle d'un pas, à partir d'un marquage :
+Rule of a step, from a marking:
 
-1. Si la place source d'un point de décision est marquée, ce point décide
-   (points pris dans l'ordre de déclaration).
-2. Sinon, la transition choisissable de plus haute priorité (puis la première
-   déclarée) est tirée. Si c'est un exécutant et que ``parallel`` est actif, les
-   autres exécutants franchissables **indépendants** (aucune place d'entrée
-   commune) sont tirés dans le même lot, en parallèle.
-3. Si rien n'est franchissable, le run est terminé.
+1. If the source place of a decision point is marked, that point decides (points taken
+   in declaration order).
+2. Otherwise, the choosable transition with the highest priority (then the first
+   declared) is fired. If it is an executor and ``parallel`` is on, the other enabled
+   **independent** executors (no common input place) are fired in the same batch, in
+   parallel.
+3. If nothing is enabled, the run is over.
 """
 
 from __future__ import annotations
@@ -26,33 +26,33 @@ from .model import SELECTABLE, DecisionSite, Kind, Marking, Net, Transition, has
 
 @dataclass(frozen=True)
 class Step:
-    """Pas à jouer : soit une décision (``site``), soit un lot de transitions."""
+    """Step to play: either a decision (``site``) or a batch of transitions."""
 
     site: DecisionSite | None = None
     batch: tuple[Transition, ...] = ()
 
 
 def consume(marking: Mapping[str, int], pre: Mapping[str, int]) -> Marking:
-    """Retire les jetons de ``pre``. Lève ``ValueError`` si un compteur deviendrait négatif.
+    """Remove the tokens of ``pre``. Raises ``ValueError`` if a counter would go negative.
 
     Args:
-        marking: marquage courant.
-        pre: jetons à retirer ``{place: poids}``.
+        marking: current marking.
+        pre: tokens to remove ``{place: weight}``.
     """
     result = dict(marking)
     for place, weight in pre.items():
         result[place] = result.get(place, 0) - weight
         if result[place] < 0:
-            raise ValueError(f"jetons insuffisants dans {place!r}")
+            raise ValueError(f"not enough tokens in {place!r}")
     return result
 
 
 def produce(marking: Mapping[str, int], post: Mapping[str, int]) -> Marking:
-    """Ajoute les jetons de ``post``.
+    """Add the tokens of ``post``.
 
     Args:
-        marking: marquage courant.
-        post: jetons à ajouter ``{place: poids}``.
+        marking: current marking.
+        post: tokens to add ``{place: weight}``.
     """
     result = dict(marking)
     for place, weight in post.items():
@@ -61,11 +61,11 @@ def produce(marking: Mapping[str, int], post: Mapping[str, int]) -> Marking:
 
 
 def next_step(net: Net, marking: Mapping[str, int]) -> Step | None:
-    """Pas suivant pour ce marquage, ou ``None`` si le run est terminé.
+    """Next step for this marking, or ``None`` if the run is over.
 
     Args:
-        net: réseau.
-        marking: marquage courant.
+        net: net.
+        marking: current marking.
     """
     for site in net.sites:
         if marking.get(site.source, 0) > 0:
@@ -92,17 +92,17 @@ def next_step(net: Net, marking: Mapping[str, int]) -> Step | None:
 def route_options(
     net: Net, site: DecisionSite, marking: Mapping[str, int]
 ) -> tuple[Transition, ...]:
-    """Transitions qu'une décision peut effectivement tirer depuis ce marquage.
+    """Transitions a decision can actually fire from this marking.
 
-    Un label dont la transition n'est pas franchissable (budget épuisé, par exemple)
-    retombe sur ``fallback`` : il n'apparaît donc pas ici. ``fallback`` et ``error``
-    ne consomment que la source (règle validée au chargement) et sont toujours
-    franchissables quand le point décide.
+    A label whose transition is not enabled (exhausted budget, for example) falls back to
+    ``fallback``: it therefore does not appear here. ``fallback`` and ``error`` only
+    consume the source (rule validated at load time) and are always enabled when the
+    point decides.
 
     Args:
-        net: réseau.
-        site: point de décision qui décide.
-        marking: marquage courant.
+        net: net.
+        site: deciding decision point.
+        marking: current marking.
     """
     names = [n for n in site.routes if net.enabled(marking, net.transitions[n])]
     names.append(site.fallback)
@@ -112,20 +112,20 @@ def route_options(
 
 
 def certain_store_conflicts(net: Net) -> list[str]:
-    """Conflits ``store`` *certains*, détectables sans explorer le réseau.
+    """*Certain* ``store`` conflicts, detectable without exploring the net.
 
-    Deux exécutants A et B (réseau parallèle) écrivant la même clé ``store`` finissent
-    forcément dans le même lot quand :
+    Two executors A and B (parallel net) writing the same ``store`` key necessarily end
+    up in the same batch when:
 
-    * leurs entrées sont disjointes et **exclusives** (aucune autre transition
-      choisissable ou de routage ne consomme ces places : personne ne peut leur voler
-      un jeton, donc une fois franchissables elles le restent) ;
-    * et une même transition T produit d'un coup les entrées des deux (ou le marquage
-      initial les contient déjà).
+    * their inputs are disjoint and **exclusive** (no other choosable or routing
+      transition consumes these places: nobody can steal a token from them, so once
+      enabled they stay enabled);
+    * and a single transition T produces the inputs of both at once (or the initial
+      marking already contains them).
 
-    Dès que T est tirée, A et B sont franchissables ensemble et le premier lot
-    d'exécutants les contient tous les deux (``next_step``). Les cas qui dépendent du
-    déroulement (routage, ordre des tirs) restent l'affaire de ``verify``.
+    As soon as T fires, A and B are enabled together and the first batch of executors
+    contains both (``next_step``). Cases that depend on the run (routing, firing order)
+    remain the job of ``verify``.
     """
     if not net.parallel:
         return []
@@ -162,10 +162,10 @@ def _exclusive_store_writers(net: Net) -> dict[str, Transition]:
 
 
 def _store_conflict_message(a: Transition, b: Transition, feeder: str | None) -> str:
-    when = "dès le départ" if feeder is None else f"dès que {feeder} est tirée"
+    when = "from the start" if feeder is None else f"as soon as {feeder} fires"
     return (
-        f"{a.name} et {b.name} écrivent la même clé store {a.store!r} et "
-        f"seront exécutées dans le même lot parallèle {when} : la valeur "
-        "gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes "
-        "(ou net.parallel: false)"
+        f"{a.name} and {b.name} write the same store key {a.store!r} and "
+        f"will run in the same parallel batch {when}: the kept value "
+        "would depend on the batch order; use distinct keys "
+        "(or net.parallel: false)"
     )

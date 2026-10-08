@@ -16,7 +16,7 @@ from test_cli import call
 def test_missing_jsonl_file_is_an_error(tmp_path):
     code, out, err = call("run", TEMPLATE, tmp_path / "absent.jsonl")
     assert code == 2
-    assert "fichier introuvable" in out + err
+    assert "file not found" in out + err
     assert "final_state" not in out
 
 
@@ -36,7 +36,7 @@ def test_line_ids_become_run_ids(tmp_path):
     assert (checkpoints / "dossier-1.json").exists() and (checkpoints / "42.json").exists()
     # le même fichier relancé : les runs existent déjà, rien n'est rejoué en double
     code, out, _ = call("run", TEMPLATE, source, "--checkpoints", checkpoints)
-    assert code == 1 and "déjà" in out
+    assert code == 1 and "already" in out
 
 
 def test_invalid_or_duplicate_ids_are_refused(tmp_path):
@@ -47,4 +47,4 @@ def test_invalid_or_duplicate_ids_are_refused(tmp_path):
     dup = tmp_path / "dup.jsonl"
     dup.write_text('{"id": "a", "text": "x"}\n{"id": "a", "text": "y"}\n')
     code, out, err = call("run", TEMPLATE, dup)
-    assert code == 2 and "déjà utilisé ligne 1" in out + err
+    assert code == 2 and "already used on line 1" in out + err

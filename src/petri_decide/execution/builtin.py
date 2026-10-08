@@ -1,10 +1,10 @@
-"""Exécutants simples et protocole commun.
+"""Simple executors and common protocol.
 
-Un exécutant est n'importe quel appelable ``(TaskView) -> sortie`` :
+An executor is any callable ``(TaskView) -> output``:
 
-* renvoyer une valeur = succès (transition elle-même) ;
-* renvoyer :class:`~petri_decide.execution.task.Outcome` = issue métier typée ;
-* lever :class:`~petri_decide.errors.ExecutionError` = échec récupérable (``on_failure``).
+* return a value = success (the transition itself);
+* return :class:`~petri_decide.execution.task.Outcome` = typed business outcome;
+* raise :class:`~petri_decide.errors.ExecutionError` = recoverable failure (``on_failure``).
 """
 
 from __future__ import annotations
@@ -20,31 +20,31 @@ __all__ = ["EchoExecutor", "Executor", "PythonExecutor", "import_callable"]
 
 @runtime_checkable
 class Executor(Protocol):
-    """Contrat d'un exécutant."""
+    """Contract of an executor."""
 
     def __call__(self, task: TaskView) -> Any:
-        """Traite la tâche et renvoie sa sortie (ou un ``Outcome``)."""
+        """Process the task and return its output (or an ``Outcome``)."""
         ...
 
 
 class EchoExecutor:
-    """Renvoie le texte de la demande : pour les essais à blanc et les tests."""
+    """Return the request text: for dry runs and tests."""
 
     def __call__(self, task: TaskView) -> Any:
-        """Renvoie ``task.text``."""
+        """Return ``task.text``."""
         return task.text
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance."""
+        """Description for the provenance."""
         return {"type": "echo"}
 
 
 class PythonExecutor:
-    """Enveloppe une fonction Python ``(TaskView) -> sortie`` désignée par son chemin.
+    """Wrap a Python function ``(TaskView) -> output`` designated by its path.
 
     Args:
-        callable_path: ``"module:fonction"`` de la fonction à appeler.
-        base_dir: dossier cherché en premier pour le module, le temps de l'import.
+        callable_path: ``"module:function"`` of the function to call.
+        base_dir: folder searched first for the module, during the import only.
     """
 
     def __init__(self, callable_path: str, base_dir: Path | None = None) -> None:
@@ -52,9 +52,9 @@ class PythonExecutor:
         self._function = import_callable(callable_path, base_dir)
 
     def __call__(self, task: TaskView) -> Any:
-        """Appelle la fonction."""
+        """Call the function."""
         return self._function(task)
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance."""
+        """Description for the provenance."""
         return {"type": "python", "callable": self.callable_path}

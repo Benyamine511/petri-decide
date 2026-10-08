@@ -36,7 +36,7 @@ def test_yaml_without_pyyaml(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_installed", lambda module: module != "yaml")
     checks, needed = _run(tmp_path / "w.yml")
     assert checks == [
-        ("workflow", "error", f"{tmp_path / 'w.yml'} : lecture YAML impossible sans PyYAML")
+        ("workflow", "error", f"{tmp_path / 'w.yml'}: cannot read YAML without PyYAML")
     ]
     assert needed == set()
 
@@ -44,29 +44,29 @@ def test_yaml_without_pyyaml(tmp_path, monkeypatch):
 def test_unreadable_config(tmp_path):
     path = tmp_path / "missing.yaml"
     checks, needed = _run(path)
-    assert checks == [("workflow", "error", f"{path} : fichier introuvable : {path}")]
+    assert checks == [("workflow", "error", f"{path}: file not found: {path}")]
     assert needed == set()
 
 
 def test_template_full_list():
     checks, needed = _run(TEMPLATE)
     assert checks == [
-        ("workflow", "ok", f"{TEMPLATE} chargé"),
-        ("vérification", "ok", "preuve formelle réussie"),
+        ("workflow", "ok", f"{TEMPLATE} loaded"),
+        ("verification", "ok", "formal proof succeeded"),
         (
-            "vérification",
+            "verification",
             "warn",
-            "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run "
-            "(RunError, hors preuve)",
+            "run_simple has no on_failure: a failure of its executor will stop the run "
+            "(RunError, outside the proof)",
         ),
         (
-            "vérification",
+            "verification",
             "warn",
-            "relecteur 'default' : approuve automatiquement toutes les revues (approve_all) ; "
-            "ce n'est pas une relecture humaine. Configurez humans.default (interactive, "
-            "reject_if_matches...) ou Orchestrator(human=...)",
+            "reviewer 'default': automatically approves every review (approve_all); "
+            "this is not a human review. Configure humans.default (interactive, "
+            "reject_if_matches...) or Orchestrator(human=...)",
         ),
-        ("exemples de contrôle", "ok", "3/3 conformes"),
+        ("control examples", "ok", "3/3 as expected"),
     ]
     assert needed == set()
 
@@ -82,14 +82,14 @@ def test_executors_extras_and_keys(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_installed", lambda module: module != "pydantic")
     checks, needed = _run(path)
     assert checks == [
-        ("workflow", "ok", f"{path} chargé"),
+        ("workflow", "ok", f"{path} loaded"),
         (
-            "exécutant zz_remote",
+            "executor zz_remote",
             "error",
-            "variable CHAR_KEY absente ou vide : définissez-la (voir .env.example) avant run ; "
-            "aucune requête ne partira sans elle",
+            "variable CHAR_KEY absent or empty: set it (see .env.example) before run; "
+            "no request will go out without it",
         ),
-        ("orchestrateur", "error", "non construit : extra(s) manquant(s), voir plus haut"),
+        ("orchestrator", "error", "not built: missing extra(s), see above"),
     ]
     assert needed == {"pydantic"}
 
@@ -104,12 +104,12 @@ def test_pydantic_ai_and_output_model(tmp_path, monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     checks, needed = _run(path)
     assert checks[1] == (
-        "exécutant worker",
+        "executor worker",
         "error",
-        "variable OPENAI_API_KEY absente ou vide : définissez-la (voir .env.example) avant run ; "
-        "aucune requête ne partira sans elle",
+        "variable OPENAI_API_KEY absent or empty: set it (see .env.example) before run; "
+        "no request will go out without it",
     )
-    assert checks[-1][0] == "orchestrateur"
+    assert checks[-1][0] == "orchestrator"
     assert needed == {"pydantic-ai", "pydantic"}
 
 
@@ -118,8 +118,8 @@ def test_orchestrator_error(tmp_path):
     cfg["executors"] = {"worker": {"type": "no-such-type"}}
     path = _write(tmp_path, cfg)
     checks, needed = _run(path)
-    assert checks[0] == ("workflow", "ok", f"{path} chargé")
-    assert checks[1][0:2] == ("orchestrateur", "error")
+    assert checks[0] == ("workflow", "ok", f"{path} loaded")
+    assert checks[1][0:2] == ("orchestrator", "error")
     assert len(checks) == 2 and needed == set()
 
 
@@ -127,25 +127,25 @@ def test_verify_raising_is_reported(tmp_path, monkeypatch):
     path = _write(tmp_path, base_config() | {"humans": {"default": {"type": "reject_all"}}})
 
     def boom(self, **kwargs):
-        raise ValueError("exemple qui plante")
+        raise ValueError("crashing example")
 
     monkeypatch.setattr(Orchestrator, "verify", boom)
     checks, _ = _run(path)
-    assert checks[-1] == ("vérification", "error", "ValueError: exemple qui plante")
+    assert checks[-1] == ("verification", "error", "ValueError: crashing example")
 
 
 def test_failed_proof_with_warnings(tmp_path):
     path = _write(tmp_path, cycle_config())
     checks, needed = _run(path)
     assert checks == [
-        ("workflow", "ok", f"{path} chargé"),
+        ("workflow", "ok", f"{path} loaded"),
         (
-            "vérification",
+            "verification",
             "error",
-            f"preuve formelle en échec (non_termination) : petri-decide verify {path}",
+            f"formal proof failed (non_termination): petri-decide verify {path}",
         ),
-        ("vérification", "warn", "transition jamais tirable : finish"),
-        ("vérification", "warn", "place terminale jamais atteinte : done"),
+        ("verification", "warn", "transition never fireable: finish"),
+        ("verification", "warn", "terminal place never reached: done"),
     ]
     assert needed == set()
 
@@ -160,9 +160,9 @@ def test_failed_smoke_examples(tmp_path):
     path = _write(tmp_path, cfg)
     checks, _ = _run(path)
     assert checks[-1] == (
-        "exemples de contrôle",
+        "control examples",
         "warn",
-        "1/2 conformes : voir petri-decide verify",
+        "1/2 as expected: see petri-decide verify",
     )
 
 
@@ -176,12 +176,12 @@ def test_declared_code_and_gliner_router_without_extra(tmp_path, monkeypatch):
     monkeypatch.setattr(doctor, "_installed", lambda module: module != "gliner2")
     checks, needed = _run(path)
     assert checks == [
-        ("workflow", "ok", f"{path} chargé"),
+        ("workflow", "ok", f"{path} loaded"),
         (
-            "détecteur mine",
+            "detector mine",
             "info",
-            "détecteur maison mod:fn (code importé au chargement : fichier de confiance)",
+            "custom detector mod:fn (code imported at load time: trusted file)",
         ),
-        ("orchestrateur", "error", "non construit : extra(s) manquant(s), voir plus haut"),
+        ("orchestrator", "error", "not built: missing extra(s), see above"),
     ]
     assert needed == {"gliner"}

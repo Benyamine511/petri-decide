@@ -279,9 +279,9 @@ def test_internal_links_and_anchors_exist(page: Path):
             continue
         path_part, _, anchor = target.partition("#")
         destination = (page.parent / path_part).resolve() if path_part else page
-        assert destination.exists(), f"{page.name} : lien cassé {target}"
+        assert destination.exists(), f"{page.name}: broken link {target}"
         if anchor and destination.suffix == ".md":
-            assert anchor in _anchors(destination), f"{page.name} : ancre absente {target}"
+            assert anchor in _anchors(destination), f"{page.name}: missing anchor {target}"
 
 
 def test_every_cli_option_is_in_the_cli_table():
@@ -336,7 +336,7 @@ def test_api_reference_is_up_to_date_and_complete():
         sys.path.remove(str(ROOT / "scripts"))
     expected = gen_api_doc.render()
     current = (ROOT / "docs" / "api.md").read_text(encoding="utf-8")
-    assert current == expected, "docs/api.md n'est pas à jour : python scripts/gen_api_doc.py"
+    assert current == expected, "docs/api.md is out of date: python scripts/gen_api_doc.py"
     missing = [
         name
         for name in petri_decide.__all__

@@ -34,7 +34,7 @@ dans le workflow de référence : essais seulement).
 
 ```console
 $ petri-decide init mon-projet
-Projet sans-llm créé dans mon-projet :
+Project no-llm created in mon-projet:
   workflow.yaml
   requests.jsonl
   labeled.jsonl
@@ -42,7 +42,7 @@ Projet sans-llm créé dans mon-projet :
   .env.example
   README.md
   .gitignore
-Étapes suivantes :
+Next steps:
   1. petri-decide doctor mon-projet/workflow.yaml
   2. petri-decide verify mon-projet/workflow.yaml
   3. petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl
@@ -54,12 +54,12 @@ budgets), le **routage** (labels, seuil `tau`, détecteurs et contraintes), les
 
 ```console
 $ petri-decide verify mon-projet/workflow.yaml
-Vérification : OK (15 états explorés)
-Prouvé : aucun blocage, terminaison de tous les runs, budgets conservés, au plus 6 tir(s) et 2 appel(s) d'exécutant.
-États finaux atteignables : deployed, rejected
-⚠ run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)
-⚠ relecteur 'default' : approuve automatiquement toutes les revues (approve_all) ; ...
-Exemples de contrôle : 3/3 OK
+Verification: OK (15 states explored)
+Proven: no deadlock, termination of every run, budgets conserved, at most 6 firing(s) and 2 executor call(s).
+Reachable final states: deployed, rejected
+⚠ run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)
+⚠ reviewer 'default': automatically approves every review (approve_all); ...
+Control examples: 3/3 OK
 ```
 
 Essayez le routage seul (aucune exécution), puis un lot de demandes :
@@ -71,7 +71,7 @@ label       : complexe
 transition  : route_llm
 score       : 0.909  (confident)
 $ petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl --out res.jsonl
-3/3 runs terminés → res.jsonl
+3/3 runs finished → res.jsonl
 ```
 
 ## 4. Brancher son code

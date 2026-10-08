@@ -1,9 +1,9 @@
-"""Labels de routage et contrat des routeurs.
+"""Routing labels and router contract.
 
-Un routeur ne décide rien : il renvoie une probabilité par label. C'est la porte
-(:class:`~petri_decide.routing.gate.DecisionGate`) qui applique validation,
-contraintes, seuil et repli. N'importe quel objet qui respecte :class:`Router`
-peut donc être branché (GLiNER, scikit-learn, règles métier, LLM...).
+A router decides nothing: it returns one probability per label. The gate
+(:class:`~petri_decide.routing.gate.DecisionGate`) applies validation, constraints,
+threshold and fallback. Any object that respects :class:`Router` can therefore be
+plugged in (GLiNER, scikit-learn, business rules, LLM...).
 """
 
 from __future__ import annotations
@@ -15,15 +15,15 @@ from typing import Any, Protocol, runtime_checkable
 
 @dataclass(frozen=True)
 class LabelSpec:
-    """Un label de décision.
+    """A decision label.
 
-    Attributs :
-        name: identifiant du label (lu tel quel par GLiNER2).
-        transition: transition tirée quand ce label est choisi.
-        description: description en langage naturel ; c'est elle qui guide un
-            classifieur zéro-shot comme GLiNER2, sans entraînement.
-        keywords: mots-clés du routeur ``keyword`` (préfixes, insensibles à la casse).
-        tau: seuil propre à ce label ; ``None`` = seuil du point de décision.
+    Attributes:
+        name: label identifier (read as is by GLiNER2).
+        transition: transition fired when this label is chosen.
+        description: natural-language description; it is what guides a zero-shot
+            classifier such as GLiNER2, without training.
+        keywords: keywords of the ``keyword`` router (prefixes, case-insensitive).
+        tau: threshold of this label; ``None`` = threshold of the decision point.
     """
 
     name: str
@@ -35,24 +35,24 @@ class LabelSpec:
 
 @runtime_checkable
 class Router(Protocol):
-    """Contrat d'un routeur.
+    """Contract of a router.
 
-    ``probabilities`` doit renvoyer une probabilité dans [0, 1] pour **chaque** label,
-    sans label supplémentaire, avec une somme ≤ 1. Tout écart lève
-    :class:`~petri_decide.errors.ContractViolation` dans la porte.
+    ``probabilities`` must return a probability in [0, 1] for **each** label, with no
+    extra label, summing to at most 1. Any deviation raises
+    :class:`~petri_decide.errors.ContractViolation` in the gate.
     """
 
     def probabilities(
         self, text: str, labels: Sequence[LabelSpec], instruction: str
     ) -> Mapping[str, float]:
-        """Probabilité de chaque label pour ``text``."""
+        """Probability of each label for ``text``."""
         ...
 
 
 def describe_component(component: object) -> dict[str, Any]:
-    """Description traçable d'un composant (routeur, exécutant), sans secret.
+    """Traceable description of a component (router, executor), without secrets.
 
-    Utilise ``component.describe()`` s'il existe, sinon le nom de la classe.
+    Uses ``component.describe()`` if it exists, otherwise the class name.
     """
     describe = getattr(component, "describe", None)
     if callable(describe):

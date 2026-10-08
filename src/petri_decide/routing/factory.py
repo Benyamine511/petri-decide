@@ -1,4 +1,4 @@
-"""Construction d'un routeur à partir de la clé ``router`` d'un point de décision."""
+"""Build a router from the ``router`` key of a decision point."""
 
 from __future__ import annotations
 
@@ -39,17 +39,17 @@ _ALLOWED: dict[str, set[str]] = {
 
 
 def few_shot_examples(point: DecisionPoint) -> tuple[tuple[str, str], ...]:
-    """Exemples passés au modèle GLiNER : seulement avec ``few_shot: true`` (0.4.1).
+    """Examples passed to the GLiNER model: only with ``few_shot: true`` (0.4.1).
 
-    Les ``examples`` d'un point sont d'abord des **contrôles** (``verify``, ``doctor``).
-    Les injecter dans le prompt les rend circulaires et, mesuré sur le workflow de
-    référence, fait chuter l'exactitude (28/30 → 15/30) : c'est donc un choix explicite,
-    identique pour ``gliner`` et ``gliner-onnx``. Les exemples ``fallback`` ne sont jamais
-    transmis (ce n'est pas un label).
+    The ``examples`` of a point are first **control examples** (``verify``, ``doctor``).
+    Injecting them into the prompt makes them circular and, measured on the reference
+    workflow, lowers accuracy (28/30 → 15/30): it is therefore an explicit choice, the
+    same for ``gliner`` and ``gliner-onnx``. ``fallback`` examples are never sent (it is
+    not a label).
     """
     few_shot = point.router.get("few_shot", False)
     if not isinstance(few_shot, bool):
-        raise ConfigError(f"routing.{point.name}.router.few_shot : booléen attendu")
+        raise ConfigError(f"routing.{point.name}.router.few_shot: boolean expected")
     if not few_shot:
         return ()
     examples = tuple(
@@ -65,7 +65,7 @@ def _threads(spec: Mapping[str, Any], where: str) -> int | None:
     if threads is None:
         return None
     if isinstance(threads, bool) or not isinstance(threads, int) or threads < 1:
-        raise ConfigError(f"{where}.threads : positive integer expected")
+        raise ConfigError(f"{where}.threads: positive integer expected")
     return threads
 
 
@@ -77,26 +77,26 @@ def _prompt_options(spec: Mapping[str, Any], where: str) -> dict[str, Any]:
     if "default_instruction" in spec:
         value = spec["default_instruction"]
         if not isinstance(value, str):
-            raise ConfigError(f"{where}.default_instruction : text expected")
+            raise ConfigError(f"{where}.default_instruction: text expected")
         options["default_instruction"] = check_prompt_text(value, f"{where}.default_instruction")
     return options
 
 
 def build_router(point: DecisionPoint, base_dir: Path) -> Router:
-    """Instancie le routeur décrit par ``point.router`` (``type`` + paramètres).
+    """Instantiate the router described by ``point.router`` (``type`` + parameters).
 
     Args:
-        point: point de décision dont la clé ``router`` est lue.
-        base_dir: dossier de la configuration (chemins relatifs, modules maison).
+        point: decision point whose ``router`` key is read.
+        base_dir: configuration folder (relative paths, custom modules).
     """
     spec: Mapping[str, Any] = point.router
     kind = spec.get("type", "keyword")
     where = f"routing.{point.name}.router"
     if kind not in _ALLOWED:
-        raise ConfigError(f"{where}.type : {kind!r} inconnu (attendu : {', '.join(ROUTER_TYPES)})")
+        raise ConfigError(f"{where}.type: unknown {kind!r} (expected: {', '.join(ROUTER_TYPES)})")
     unknown = sorted(set(spec) - _ALLOWED[kind])
     if unknown:
-        raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
+        raise ConfigError(f"{where}: unknown key(s) {unknown}")
 
     if kind == "python":
         router: Router = build_python_router(spec, base_dir, where)
@@ -119,7 +119,7 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             **options,
         )
     if "export_dir" not in spec:
-        raise ConfigError(f"{where}.export_dir : obligatoire pour gliner-onnx")
+        raise ConfigError(f"{where}.export_dir: required for gliner-onnx")
     export_dir = Path(spec["export_dir"])
     if not export_dir.is_absolute():
         export_dir = base_dir / export_dir

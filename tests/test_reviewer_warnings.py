@@ -16,7 +16,7 @@ COMPLEX = "Compare les offres A et B et recommande la meilleure."
 
 
 def _warnings(orch):
-    return [w for w in orch.verify(smoke=False).warnings if "relecteur" in w]
+    return [w for w in orch.verify(smoke=False).warnings if "reviewer" in w]
 
 
 def test_implicit_approve_all_is_warned():
@@ -24,7 +24,7 @@ def test_implicit_approve_all_is_warned():
     del config["humans"]
     warnings = _warnings(Orchestrator(config))
     assert len(warnings) == 1
-    assert "'default'" in warnings[0] and "politique par défaut" in warnings[0]
+    assert "'default'" in warnings[0] and "default policy" in warnings[0]
 
 
 def test_explicit_approve_all_is_warned_too():
@@ -38,7 +38,7 @@ def test_real_review_policy_has_no_warning():
 
 def test_cli_verify_shows_the_warning():
     code, out, _ = call("verify", TEMPLATE)
-    assert code == 0 and "approuve automatiquement" in out
+    assert code == 0 and "automatically approves" in out
 
 
 def _failing(task):
@@ -52,7 +52,7 @@ def test_give_up_after_failure_is_not_a_silent_success():
     orch = Orchestrator(TEMPLATE, executors={"llm": _failing}, audit=sink, checkpoints=store)
     result = orch.run(COMPLEX, run_id="r1")
     assert result.final_state == "deployed" and result.output is None
-    assert len(result.warnings) == 1 and "run_llm a échoué" in result.warnings[0]
+    assert len(result.warnings) == 1 and "run_llm failed" in result.warnings[0]
     assert result.to_dict()["warnings"] == list(result.warnings)
     assert sink.events[-1].extra == {"last_execution_failed": "run_llm"}
     assert orch.resume("r1").warnings == result.warnings  # run terminé relu

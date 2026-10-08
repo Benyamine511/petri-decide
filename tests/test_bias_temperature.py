@@ -119,7 +119,7 @@ def test_gate_applies_bias_and_temperature_before_the_threshold():
 def test_gate_checks_the_contract_before_adjusting():
     router = FixedRouter({"a": 0.9, "b": 0.9, "c": 0.0})
     gate = DecisionGate(point(temperature=0.5), router, {})
-    with pytest.raises(Exception, match="somme"):
+    with pytest.raises(Exception, match="sum"):
         gate.raw_probabilities("x")
 
 
@@ -219,9 +219,9 @@ def test_fit_temperature_errors():
     gate = DecisionGate(point(), logits_router(), {})
     with pytest.raises(ValueError, match="grid"):
         fit_temperature(gate, [LabeledSample("t1", "a")], grid=())
-    with pytest.raises(ValueError, match="inconnu"):
+    with pytest.raises(ValueError, match="unknown"):
         fit_temperature(gate, [LabeledSample("t1", "z")])
-    with pytest.raises(ValueError, match="exploitable"):
+    with pytest.raises(ValueError, match="usable"):
         fit_temperature(gate, [LabeledSample("", "a")])
 
 

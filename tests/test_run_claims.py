@@ -112,7 +112,7 @@ def test_second_launch_fails_cleanly_without_calling_the_executor(tmp_path, with
     worker.start()
     assert started.wait(5)
     try:
-        with pytest.raises(_locked(), match="déjà en cours"):
+        with pytest.raises(_locked(), match="already running"):
             orch.run(SIMPLE, run_id="r")
         if with_store:
             with pytest.raises(_locked()):
@@ -123,7 +123,7 @@ def test_second_launch_fails_cleanly_without_calling_the_executor(tmp_path, with
     assert ran == ["r"]
     # Le verrou est rendu à la fin : un nouveau run_id passe, et le même est « enregistré ».
     if with_store:
-        with pytest.raises(CheckpointError, match="déjà enregistré"):
+        with pytest.raises(CheckpointError, match="already saved"):
             orch.run(SIMPLE, run_id="r")
         assert not (tmp_path / "ck" / "r.lock").exists()
 
@@ -174,7 +174,7 @@ def test_another_process_holds_the_run_then_crashes(tmp_path):
     try:
         with pytest.raises(_locked()) as info:
             orch.run(SIMPLE, run_id="r")
-        assert f"processus {holder.pid}" in str(info.value)
+        assert f"process {holder.pid}" in str(info.value)
         assert ran == []
     finally:
         holder.kill()  # SIGKILL sous POSIX, TerminateProcess sous Windows

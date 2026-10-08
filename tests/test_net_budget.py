@@ -35,7 +35,7 @@ def test_unverified_net_cannot_exceed_its_call_budget():
     assert not orch.verify(smoke=False).ok  # la preuve signale déjà le dépassement
     result = orch.run(COMPLEX)
     assert len(calls) == 1 and result.calls == 1
-    assert any("budget d'appels du run épuisé" in e for e in result.errors)
+    assert any("run call budget exhausted" in e for e in result.errors)
 
 
 def test_budget_is_shared_by_a_parallel_batch():
@@ -64,7 +64,7 @@ def test_budget_is_shared_by_a_parallel_batch():
     ).run("x")
     assert result.calls == 1
     assert seen == {"A": 1}  # run_b n'a plus de budget : non appelé
-    assert any("run_b" in e and "épuisé" in e for e in result.errors)
+    assert any("run_b" in e and "exhausted" in e for e in result.errors)
 
 
 def test_executor_counting_after_the_fact_stops_the_run():
@@ -72,7 +72,7 @@ def test_executor_counting_after_the_fact_stops_the_run():
         task.record(5)  # 5 appels faits sans demander (limite de la transition : 1)
 
     orch = Orchestrator(_template(3), executors={"llm": chatty}, require_verified=False)
-    with pytest.raises(RunError, match=r"net.max_calls \(3\) dépassé"):
+    with pytest.raises(RunError, match=r"net.max_calls \(3\) exceeded"):
         orch.run(COMPLEX)
 
 

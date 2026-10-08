@@ -132,7 +132,7 @@ class GlinerEntitiesDetector:
             gliner2: Any = importlib.import_module("gliner2")
         except ModuleNotFoundError as exc:
             raise ConfigError(
-                f"{where} ({DETECTOR_TYPE}) : module {exc.name or str(exc)!r} not found; "
+                f"{where} ({DETECTOR_TYPE}): module {exc.name or str(exc)!r} not found; "
                 'install the extra: pip install "petri-decide[gliner]" (gliner2[local]: '
                 "PyTorch, transformers)"
             ) from None
@@ -182,23 +182,23 @@ def _validated(where: str, **options: Any) -> dict[str, Any]:
     backend = options.get("backend", "torch")
     if backend == "onnx":
         raise ConfigError(
-            f"{where}.options.backend : onnx is not available for {DETECTOR_TYPE}: the "
+            f"{where}.options.backend: onnx is not available for {DETECTOR_TYPE}: the "
             "GLiNER2 ONNX export has no entity (span) head, so it would detect nothing; "
             'use backend: torch (pip install "petri-decide[gliner]")'
         )
     if backend != "torch":
-        raise ConfigError(f"{where}.options.backend : 'torch' expected, got {backend!r}")
+        raise ConfigError(f"{where}.options.backend: 'torch' expected, got {backend!r}")
     model = options.get("model", DEFAULT_MODEL)
     if not isinstance(model, str) or not model:
-        raise ConfigError(f"{where}.options.model : non-empty text expected")
+        raise ConfigError(f"{where}.options.model: non-empty text expected")
     if not isinstance(options.get("device", "cpu"), str):
-        raise ConfigError(f"{where}.options.device : text expected")
+        raise ConfigError(f"{where}.options.device: text expected")
     entities = options.get("entities")
     checked = _entities(DEFAULT_ENTITIES if entities is None else entities, where)
     person_label = options.get("person_label", DEFAULT_PERSON_LABEL)
     if person_label is not None and person_label not in checked:
         raise ConfigError(
-            f"{where}.options.person_label : {person_label!r} is not one of the entities "
+            f"{where}.options.person_label: {person_label!r} is not one of the entities "
             f"{sorted(checked)} (null: no word filter)"
         )
     threads = options.get("threads")
@@ -219,7 +219,7 @@ def check_options(name: str, options: Mapping[str, Any]) -> None:
     unknown = sorted(set(options) - OPTIONS)
     if unknown:
         raise ConfigError(
-            f"detectors.{name}.options : unknown key(s) {unknown} (allowed: {sorted(OPTIONS)})"
+            f"detectors.{name}.options: unknown key(s) {unknown} (allowed: {sorted(OPTIONS)})"
         )
     _validated(_where(name), **dict(options))
 
@@ -243,26 +243,26 @@ def _item(item: Any) -> tuple[str, float | None]:
 def _threshold(value: Any, where: str) -> float:
     is_number = isinstance(value, int | float) and not isinstance(value, bool)
     if not is_number or not math.isfinite(value) or not 0.0 < value <= 1.0:
-        raise ConfigError(f"{where}.options.threshold : a number in ]0, 1] is expected")
+        raise ConfigError(f"{where}.options.threshold: a number in ]0, 1] is expected")
     return float(value)
 
 
 def _positive(value: Any, where: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ConfigError(f"{where} : positive integer expected, got {value!r}")
+        raise ConfigError(f"{where}: positive integer expected, got {value!r}")
     return value
 
 
 def _entities(value: Any, where: str) -> dict[str, str]:
     at = f"{where}.options.entities"
     if not isinstance(value, Mapping) or not value:
-        raise ConfigError(f"{at} : non-empty mapping {{type: description}} expected")
+        raise ConfigError(f"{at}: non-empty mapping {{type: description}} expected")
     entities: dict[str, str] = {}
     for label, description in value.items():
         if not isinstance(label, str) or not label.strip():
-            raise ConfigError(f"{at} : entity types are non-empty texts")
+            raise ConfigError(f"{at}: entity types are non-empty texts")
         if not isinstance(description, str):
-            raise ConfigError(f"{at}.{label} : description text expected")
+            raise ConfigError(f"{at}.{label}: description text expected")
         check_prompt_text(label, f"{at}.{label}")
         check_prompt_text(description, f"{at}.{label}")
         entities[label] = description

@@ -82,7 +82,7 @@ def test_healthy_file_passes_cli(tmp_path):
     _write_audit(path)
     code, text = _cli("audit-verify", path)
     assert code == 0, text
-    assert "INTÈGRE" in text and "sans clé" in text  # avertissement documenté
+    assert "INTACT" in text and "without key" in text  # avertissement documenté
 
 
 def _delete_middle(lines):
@@ -160,7 +160,7 @@ def test_tampering_is_detected(tmp_path, name):
     report = _api()(path)
     assert not report.ok and report.errors
     code, text = _cli("audit-verify", path)
-    assert code == 1 and "ALTÉRÉ" in text
+    assert code == 1 and "ALTERED" in text
 
 
 def test_incomplete_run_can_be_accepted_explicitly(tmp_path):
@@ -176,7 +176,7 @@ def test_incomplete_run_can_be_accepted_explicitly(tmp_path):
 def test_file_from_0_3_0_is_reported_as_unchained():
     event = {"run_id": "r", "seq": 1, "kind": "run_started", "input_hash": "sha256:x"}
     report = _api()([event])
-    assert not report.ok and "non chaîné" in report.errors[0]
+    assert not report.ok and "unchained" in report.errors[0]
 
 
 def test_sql_payloads_verify(tmp_path):
@@ -266,10 +266,10 @@ def test_rewriting_the_whole_file_is_caught_only_with_a_key(tmp_path):
         forged.append(json.dumps(data, ensure_ascii=False, sort_keys=True))
     path.write_text("\n".join(forged) + "\n", encoding="utf-8")
     with_key = _api()(path, key=KEY)
-    assert not with_key.ok and "rétrogradation" in with_key.errors[0]
+    assert not with_key.ok and "downgrade" in with_key.errors[0]
     without_key = _api()(path)  # limite documentée : non détectable sans clé
     assert without_key.ok
-    assert any("réécriture complète" in w for w in without_key.warnings)
+    assert any("complete rewrite" in w for w in without_key.warnings)
 
 
 def test_key_is_never_written_or_shown(tmp_path, monkeypatch):
@@ -335,7 +335,7 @@ def test_resume_extends_the_chain_and_the_file_verifies(tmp_path):
     assert report.ok, report.errors
     assert report.runs == {"r": "terminé"}
     assert report.interrupted.get("r", 0) >= 1  # pas interrompu signalé
-    assert any("interrompu" in w for w in report.warnings)
+    assert any("interrupted" in w for w in report.warnings)
 
 
 def test_resume_with_another_key_is_refused(tmp_path):
@@ -349,7 +349,7 @@ def test_resume_with_another_key_is_refused(tmp_path):
             COMPLEX, run_id="r"
         )
     for other in ({"audit_key": OTHER_KEY}, {}):
-        with pytest.raises(petri_decide.CheckpointError, match="clé d'audit") as info:
+        with pytest.raises(petri_decide.CheckpointError, match="audit key") as info:
             Orchestrator(TEMPLATE, checkpoints=store, **other).resume("r")
         assert KEY not in str(info.value) and OTHER_KEY not in str(info.value)
     result = Orchestrator(TEMPLATE, checkpoints=store, audit_key=KEY).resume("r")

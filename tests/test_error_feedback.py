@@ -23,12 +23,12 @@ def test_server_errors_are_reduced_to_their_status():
         "run_llm: ExecutionError: ModelHTTPError: status_code: 403, model_name: m, "
         "body: {'error': {'message': 'quota dépassé pour le compte interne 1234'}}"
     )
-    assert summarize_errors([raw]) == "- erreur du serveur (HTTP 403)"
+    assert summarize_errors([raw]) == "- server error (HTTP 403)"
     assert summarize_errors(["run_llm: ExecutionError: HTTP 502 depuis http://10.0.0.5/v1"]) == (
-        "- erreur du serveur (HTTP 502)"
+        "- server error (HTTP 502)"
     )
-    unreachable = "run_llm: ExecutionError: serveur injoignable (URLError: [Errno 111] refused)"
-    assert summarize_errors([unreachable]) == "- serveur injoignable"
+    unreachable = "run_llm: ExecutionError: unreachable server (URLError: [Errno 111] refused)"
+    assert summarize_errors([unreachable]) == "- unreachable server"
 
 
 def test_useful_errors_are_kept_but_cleaned_and_bounded():
@@ -56,7 +56,7 @@ def test_openai_compatible_retry_prompt_has_no_raw_error():
         executor = OpenAICompatible("m", base_url=server.base_url)
         Orchestrator(TEMPLATE, executors={"llm": executor}).run(COMPLEX)
     prompt = _second_user_message(server)
-    assert "erreur du serveur (HTTP 403)" in prompt
+    assert "server error (HTTP 403)" in prompt
     assert "127.0.0.1" not in prompt
 
 
@@ -68,5 +68,5 @@ def test_pydantic_ai_retry_prompt_has_no_raw_server_body():
         executor = PydanticAIExecutor("m", base_url=server.base_url)
         Orchestrator(TEMPLATE, executors={"llm": executor}).run(COMPLEX)
     prompt = _second_user_message(server)
-    assert "erreur du serveur (HTTP 500)" in prompt
+    assert "server error (HTTP 500)" in prompt
     assert "erreur serveur" not in prompt and "body" not in prompt

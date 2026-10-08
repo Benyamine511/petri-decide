@@ -12,7 +12,7 @@
     "states": 12,
     "violations": [],
     "warnings": [
-     "point 'decision' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+     "point 'decision' without an error transition: a malformed input (empty, control characters, too long, missing field) will stop the run (MalformedInput, outside the proof)"
     ]
    },
    "summary": {
@@ -674,7 +674,7 @@
     "states": 15,
     "violations": [],
     "warnings": [
-     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
     ]
    },
    "summary": {
@@ -692,13 +692,13 @@
      "llm": {
       "api_key_env": "SCW_SECRET_KEY",
       "base_url": "https://api.scaleway.ai/v1",
-      "instructions": "Réponds en français, de façon concise et argumentée.",
+      "instructions": "Answer in the language of the request, concisely, with reasons.",
       "model": "mistral-small-3.2-24b-instruct-2506",
       "timeout": 60,
       "type": "openai"
      }
     },
-    "fingerprint": "sha256:d6270347e97b5efbe9fecc37793513f70ed78dc80f815490cd68facda931ff25",
+    "fingerprint": "sha256:4dfbbc63d6779f6bdfc0fbec194e358639bcb8f8beac202c0a35caca42bc1a44",
     "humans": {
      "default": {
       "type": "approve_all"
@@ -1071,7 +1071,7 @@
     "states": 15,
     "violations": [],
     "warnings": [
-     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
     ]
    },
    "summary": {
@@ -1463,7 +1463,7 @@
     "states": 15,
     "violations": [],
     "warnings": [
-     "run_simple n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
     ]
    },
    "summary": {
@@ -1846,307 +1846,307 @@
  },
  "mutations": {
   "alternative_with_human": {
-   "error": "net.transitions.execute_failed : une route ou une issue ne peut pas avoir executor ou human"
+   "error": "net.transitions.execute_failed: a route or an outcome cannot have executor or human"
   },
   "budget_same_place": {
-   "error": "net.budgets[0] : pool et used doivent être deux places distinctes existantes"
+   "error": "net.budgets[0]: pool and used must be two distinct existing places"
   },
   "budget_unknown_key": {
-   "error": "net.budgets[0] : clé(s) inconnue(s) ['x']"
+   "error": "net.budgets[0]: unknown key(s) ['x']"
   },
   "budget_unknown_place": {
-   "error": "net.budgets[0] : pool et used doivent être deux places distinctes existantes"
+   "error": "net.budgets[0]: pool and used must be two distinct existing places"
   },
   "conformal_not_text": {
-   "error": "routing.tri.conformal : texte attendu"
+   "error": "routing.tri.conformal: text expected"
   },
   "conformal_unreadable": {
-   "error": "routing.tri.conformal : calibration illisible (FileNotFoundError)"
+   "error": "routing.tri.conformal: unreadable calibration (FileNotFoundError)"
   },
   "constraint_forbid_empty": {
-   "error": "routing.tri.constraints[0].forbid : liste non vide de labels existants attendue"
+   "error": "routing.tri.constraints[0].forbid: non-empty list of existing labels expected"
   },
   "constraint_forbid_unknown": {
-   "error": "routing.tri.constraints[0].forbid : liste non vide de labels existants attendue"
+   "error": "routing.tri.constraints[0].forbid: non-empty list of existing labels expected"
   },
   "constraint_not_mapping": {
-   "error": "routing.tri.constraints[0] : objet attendu"
+   "error": "routing.tri.constraints[0]: object expected"
   },
   "constraint_redirect_forbidden": {
-   "error": "routing.tri.constraints[0].redirect : 'manuel' est interdit par routing.tri.constraints[1] (when: 'pii') ; deux contraintes pouvant être actives en même temps, un redirect ne peut pas viser un label interdit"
+   "error": "routing.tri.constraints[0].redirect: 'manuel' is forbidden by routing.tri.constraints[1] (when: 'pii'); since two constraints can be active at the same time, a redirect cannot target a forbidden label"
   },
   "constraint_redirect_unknown": {
-   "error": "routing.tri.constraints[0].redirect : label inconnu 'zz'"
+   "error": "routing.tri.constraints[0].redirect: unknown label 'zz'"
   },
   "constraint_unknown_key": {
-   "error": "routing.tri.constraints[0] : clé(s) inconnue(s) ['x']"
+   "error": "routing.tri.constraints[0]: unknown key(s) ['x']"
   },
   "constraint_when_not_detector": {
-   "error": "routing.tri.constraints[0].when : 'secret' n'est pas dans detectors"
+   "error": "routing.tri.constraints[0].when: 'secret' is not in detectors"
   },
   "detector_unused": {
-   "error": "detectors.mine : déclaré mais utilisé par aucun point (ajoutez-le à routing.detectors)"
+   "error": "detectors.mine: declared but used by no point (add it to routing.detectors)"
   },
   "detectors_bad": {
-   "error": "routing.tri.detectors : identifiant invalide '9'"
+   "error": "routing.tri.detectors: invalid identifier '9'"
   },
   "error_unknown": {
-   "error": "routing.tri.error : transition inconnue 'nope'"
+   "error": "routing.tri.error: unknown transition 'nope'"
   },
   "example_expect_unknown": {
-   "error": "routing.tri.examples[0].expect : label inconnu 'zz' (ou 'fallback')"
+   "error": "routing.tri.examples[0].expect: unknown label 'zz' (or 'fallback')"
   },
   "example_not_mapping": {
-   "error": "routing.tri.examples[0] : objet attendu"
+   "error": "routing.tri.examples[0]: object expected"
   },
   "example_text_not_text": {
-   "error": "routing.tri.examples[0].text : texte attendu"
+   "error": "routing.tri.examples[0].text: text expected"
   },
   "example_unknown_key": {
-   "error": "routing.tri.examples[0] : clé(s) inconnue(s) ['x']"
+   "error": "routing.tri.examples[0]: unknown key(s) ['x']"
   },
   "executor_and_human": {
-   "error": "net.transitions.execute : executor et human sont exclusifs"
+   "error": "net.transitions.execute: executor and human are mutually exclusive"
   },
   "executor_bad_name": {
-   "error": "net.transitions.execute.executor : identifiant invalide '9'"
+   "error": "net.transitions.execute.executor: invalid identifier '9'"
   },
   "executor_spec_not_mapping": {
-   "error": "executors.worker : objet attendu"
+   "error": "executors.worker: object expected"
   },
   "executors_not_mapping": {
-   "error": "executors : objet attendu"
+   "error": "executors: object expected"
   },
   "fallback_missing": {
-   "error": "routing.tri.fallback : obligatoire"
+   "error": "routing.tri.fallback: required"
   },
   "fallback_pre_not_exact": {
-   "error": "net.transitions.to_review.pre : un repli doit valoir exactement {request: 1}"
+   "error": "net.transitions.to_review.pre: a fallback must be exactly {request: 1}"
   },
   "fallback_unknown": {
-   "error": "routing.tri.fallback : transition inconnue 'nope'"
+   "error": "routing.tri.fallback: unknown transition 'nope'"
   },
   "field_bad": {
-   "error": "routing.tri.field : identifiant invalide '9'"
+   "error": "routing.tri.field: invalid identifier '9'"
   },
   "hook_bad": {
-   "error": "net.transitions.go.hook : identifiant invalide '9'"
+   "error": "net.transitions.go.hook: invalid identifier '9'"
   },
   "hook_not_text": {
-   "error": "net.transitions.go.hook : texte attendu"
+   "error": "net.transitions.go.hook: text expected"
   },
   "human_and_humans": {
-   "error": "configuration : 'human' et 'humans' sont exclusifs"
+   "error": "configuration: 'human' and 'humans' are mutually exclusive"
   },
   "human_bad_value": {
-   "error": "net.transitions.approve.human : 'approve' ou 'reject' attendu"
+   "error": "net.transitions.approve.human: 'approve' or 'reject' expected"
   },
   "human_missing_reject": {
-   "error": "net.transitions : revue humaine ['approve'] (reviewer 'default', pre {'review': 1}) : il faut exactement une transition approve et une reject avec le même pre"
+   "error": "net.transitions: human review ['approve'] (reviewer 'default', pre {'review': 1}): exactly one approve and one reject transition with the same pre are needed"
   },
   "human_two_approves": {
-   "error": "net.transitions : revue humaine ['approve', 'approve2', 'reject'] (reviewer 'default', pre {'review': 1}) : il faut exactement une transition approve et une reject avec le même pre"
+   "error": "net.transitions: human review ['approve', 'approve2', 'reject'] (reviewer 'default', pre {'review': 1}): exactly one approve and one reject transition with the same pre are needed"
   },
   "humans_bad_name": {
-   "error": "humans : identifiant invalide '9'"
+   "error": "humans: invalid identifier '9'"
   },
   "initial_negative": {
-   "error": "net.initial.request : doit être ≥ 0"
+   "error": "net.initial.request: must be ≥ 0"
   },
   "initial_unknown_place": {
-   "error": "net.initial.nowhere : place inconnue"
+   "error": "net.initial.nowhere: unknown place"
   },
   "instruction_not_text": {
-   "error": "routing.tri.instruction : texte attendu"
+   "error": "routing.tri.instruction: text expected"
   },
   "label_bad_name": {
-   "error": "routing.tri.labels : identifiant invalide 'a(b'"
+   "error": "routing.tri.labels: invalid identifier 'a(b'"
   },
   "label_description_not_text": {
-   "error": "routing.tri.labels.auto.description : texte attendu"
+   "error": "routing.tri.labels.auto.description: text expected"
   },
   "label_description_parentheses": {
-   "error": "routing.tri.labels.auto.description : les caractères '(' et ')' sont interdits"
+   "error": "routing.tri.labels.auto.description: the characters '(' and ')' are forbidden"
   },
   "label_keyword_not_text": {
-   "error": "routing.tri.labels.auto.keywords : texte attendu"
+   "error": "routing.tri.labels.auto.keywords: text expected"
   },
   "label_keywords_not_list": {
-   "error": "routing.tri.labels.auto.keywords : liste attendue"
+   "error": "routing.tri.labels.auto.keywords: list expected"
   },
   "label_not_mapping": {
-   "error": "routing.tri.labels.auto : objet attendu"
+   "error": "routing.tri.labels.auto: object expected"
   },
   "label_tau_out_of_range": {
-   "error": "routing.tri.labels.auto.tau : nombre dans [0, 1] attendu"
+   "error": "routing.tri.labels.auto.tau: number in [0, 1] expected"
   },
   "label_transition_unknown": {
-   "error": "routing.tri.labels.auto.transition : transition inconnue 'nope'"
+   "error": "routing.tri.labels.auto.transition: unknown transition 'nope'"
   },
   "label_unknown_key": {
-   "error": "routing.tri.labels.auto : clé(s) inconnue(s) ['desc']"
+   "error": "routing.tri.labels.auto: unknown key(s) ['desc']"
   },
   "labels_empty": {
-   "error": "routing.tri.labels : au moins un label est requis"
+   "error": "routing.tri.labels: at least one label is required"
   },
   "labels_missing": {
-   "error": "routing.tri.labels : objet attendu"
+   "error": "routing.tri.labels: object expected"
   },
   "max_calls_bad": {
-   "error": "net.transitions.execute.max_calls : doit être ≥ 0"
+   "error": "net.transitions.execute.max_calls: must be ≥ 0"
   },
   "max_calls_negative": {
-   "error": "net.max_calls : doit être ≥ 0"
+   "error": "net.max_calls: must be ≥ 0"
   },
   "max_calls_without_executor": {
-   "error": "net.transitions.approve.max_calls : réservé aux transitions avec executor"
+   "error": "net.transitions.approve.max_calls: reserved for transitions with executor"
   },
   "max_chars_zero": {
-   "error": "routing.tri.max_chars : doit être ≥ 1"
+   "error": "routing.tri.max_chars: must be ≥ 1"
   },
   "max_fires_zero": {
-   "error": "net.max_fires : doit être ≥ 1"
+   "error": "net.max_fires: must be ≥ 1"
   },
   "net_not_mapping": {
-   "error": "net : objet attendu"
+   "error": "net: object expected"
   },
   "net_unknown_key": {
-   "error": "net : clé(s) inconnue(s) ['placess']"
+   "error": "net: unknown key(s) ['placess']"
   },
   "non_json_value": {
-   "error": "configuration : valeur non canonicalisable pour une empreinte : object (attendu : JSON, tuple, ensemble, modèle Pydantic ou dataclass) ; une configuration ne contient que des valeurs JSON/YAML (textes, nombres, listes, objets)"
+   "error": "configuration: value cannot be canonicalized for a fingerprint: object (expected: JSON, tuple, set, Pydantic model or dataclass); a configuration only contains JSON/YAML values (texts, numbers, lists, objects)"
   },
   "on_failure_bad_name": {
-   "error": "net.transitions.execute.on_failure : identifiant invalide '9'"
+   "error": "net.transitions.execute.on_failure: invalid identifier '9'"
   },
   "on_failure_other_pre": {
-   "error": "net.transitions.execute.on_failure : 'approve' doit avoir le même pre que 'execute'"
+   "error": "net.transitions.execute.on_failure: 'approve' must have the same pre as 'execute'"
   },
   "on_failure_self": {
-   "error": "net.transitions.execute.on_failure : une transition ne peut pas être sa propre issue"
+   "error": "net.transitions.execute.on_failure: a transition cannot be its own outcome"
   },
   "on_failure_unknown": {
-   "error": "net.transitions.execute.on_failure : transition inconnue 'nope'"
+   "error": "net.transitions.execute.on_failure: unknown transition 'nope'"
   },
   "on_failure_without_executor": {
-   "error": "net.transitions.go.on_failure : réservé aux transitions avec executor"
+   "error": "net.transitions.go.on_failure: reserved for transitions with executor"
   },
   "outcome_already_owned": {
-   "error": "net.transitions.execute2.outcomes.x : 'execute_failed' est déjà l'issue de 'execute'"
+   "error": "net.transitions.execute2.outcomes.x: 'execute_failed' is already the outcome of 'execute'"
   },
   "outcome_bad_name": {
-   "error": "net.transitions.execute.outcomes : identifiant invalide '9'"
+   "error": "net.transitions.execute.outcomes: invalid identifier '9'"
   },
   "outcomes_not_mapping": {
-   "error": "net.transitions.execute.outcomes : objet attendu"
+   "error": "net.transitions.execute.outcomes: object expected"
   },
   "outcomes_without_executor": {
-   "error": "net.transitions.approve.outcomes : réservé aux transitions avec executor"
+   "error": "net.transitions.approve.outcomes: reserved for transitions with executor"
   },
   "parallel_not_bool": {
-   "error": "net.parallel : booléen attendu"
+   "error": "net.parallel: boolean expected"
   },
   "places_bad_name": {
-   "error": "net.places : identifiant invalide '9x'"
+   "error": "net.places: invalid identifier '9x'"
   },
   "places_duplicate": {
-   "error": "net.places : place en double"
+   "error": "net.places: duplicate place"
   },
   "places_empty": {
-   "error": "net.places : au moins une place est requise"
+   "error": "net.places: at least one place is required"
   },
   "places_not_list": {
-   "error": "net.places : liste attendue"
+   "error": "net.places: list expected"
   },
   "point_bad_name": {
-   "error": "routing.name : identifiant invalide '9'"
+   "error": "routing.name: invalid identifier '9'"
   },
   "point_duplicate_name": {
-   "error": "routing : nom de point en double 'tri'"
+   "error": "routing: duplicate point name 'tri'"
   },
   "point_duplicate_source": {
-   "error": "routing.tri2.source : place déjà utilisée par un autre point"
+   "error": "routing.tri2.source: place already used by another point"
   },
   "point_not_mapping": {
-   "error": "routing[0] : objet attendu"
+   "error": "routing[0]: object expected"
   },
   "point_source_unknown": {
-   "error": "routing.tri.source : place inconnue 'zz'"
+   "error": "routing.tri.source: unknown place 'zz'"
   },
   "point_unknown_key": {
-   "error": "routing : clé(s) inconnue(s) ['labelz']"
+   "error": "routing: unknown key(s) ['labelz']"
   },
   "priority_bad": {
-   "error": "net.transitions.go.priority : entier attendu"
+   "error": "net.transitions.go.priority: integer expected"
   },
   "reviewer_bad": {
-   "error": "net.transitions.approve.reviewer : identifiant invalide '9'"
+   "error": "net.transitions.approve.reviewer: invalid identifier '9'"
   },
   "reviewer_without_human": {
-   "error": "net.transitions.execute.reviewer : réservé aux transitions human"
+   "error": "net.transitions.execute.reviewer: reserved for human transitions"
   },
   "route_and_alternative": {
-   "error": "net.transitions.execute.outcomes.x : 'go' doit avoir le même pre que 'execute'"
+   "error": "net.transitions.execute.outcomes.x: 'go' must have the same pre as 'execute'"
   },
   "route_and_alternative_same_pre": {
-   "error": "net.transitions.go : ne peut pas être à la fois une route et une issue d'exécutant"
+   "error": "net.transitions.go: cannot be both a route and an executor outcome"
   },
   "route_pre_wrong": {
-   "error": "net.transitions.go.pre : doit consommer 1 jeton de 'request'"
+   "error": "net.transitions.go.pre: must consume 1 token from 'request'"
   },
   "route_two_points": {
-   "error": "net.transitions.go : utilisée par deux points (tri, tri2)"
+   "error": "net.transitions.go: used by two points (tri, tri2)"
   },
   "route_with_executor": {
-   "error": "net.transitions.go : une route ou une issue ne peut pas avoir executor ou human"
+   "error": "net.transitions.go: a route or an outcome cannot have executor or human"
   },
   "router_not_mapping": {
-   "error": "routing.tri.router : objet attendu"
+   "error": "routing.tri.router: object expected"
   },
   "routing_not_list": {
-   "error": "routing : liste attendue"
+   "error": "routing: list expected"
   },
   "source_is_terminal": {
-   "error": "routing.tri.source : ne peut pas être une place terminale"
+   "error": "routing.tri.source: cannot be a terminal place"
   },
   "store_bad": {
-   "error": "net.transitions.execute.store : identifiant invalide '9'"
+   "error": "net.transitions.execute.store: invalid identifier '9'"
   },
   "store_conflict": {
-   "error": "store_conflict : run_a et run_b écrivent la même clé store 'a' et seront exécutées dans le même lot parallèle dès que split est tirée : la valeur gardée dépendrait de l'ordre du lot ; utilisez des clés distinctes (ou net.parallel: false)"
+   "error": "store_conflict: run_a and run_b write the same store key 'a' and will run in the same parallel batch as soon as split fires: the kept value would depend on the batch order; use distinct keys (or net.parallel: false)"
   },
   "store_without_executor": {
-   "error": "net.transitions.approve.store : réservé aux transitions avec executor"
+   "error": "net.transitions.approve.store: reserved for transitions with executor"
   },
   "tau_bad": {
-   "error": "routing.tri.tau : nombre dans [0, 1] attendu"
+   "error": "routing.tri.tau: number in [0, 1] expected"
   },
   "terminal_consumed": {
-   "error": "net.transitions : une place terminale ne peut pas être consommée ['done']"
+   "error": "net.transitions: a terminal place cannot be consumed ['done']"
   },
   "terminal_empty": {
-   "error": "net.terminal : au moins une place terminale est requise"
+   "error": "net.terminal: at least one terminal place is required"
   },
   "terminal_unknown": {
-   "error": "net.terminal : place(s) inconnue(s) ['aa', 'zz']"
+   "error": "net.terminal: unknown place(s) ['aa', 'zz']"
   },
   "top_unknown_key": {
-   "error": "configuration : clé(s) inconnue(s) ['nett']"
+   "error": "configuration: unknown key(s) ['nett']"
   },
   "transition_bad_name": {
-   "error": "net.transitions : identifiant invalide '9bad'"
+   "error": "net.transitions: invalid identifier '9bad'"
   },
   "transition_post_unknown_place": {
-   "error": "net.transitions.go.post.zz : place inconnue"
+   "error": "net.transitions.go.post.zz: unknown place"
   },
   "transition_pre_empty": {
-   "error": "net.transitions.go.pre : au moins une place d'entrée est requise"
+   "error": "net.transitions.go.pre: at least one input place is required"
   },
   "transition_unknown_key": {
-   "error": "net.transitions.go : clé(s) inconnue(s) ['prio']"
+   "error": "net.transitions.go: unknown key(s) ['prio']"
   },
   "transitions_empty": {
-   "error": "net.transitions : au moins une transition est requise"
+   "error": "net.transitions: at least one transition is required"
   },
   "valid": {
    "proof": {
@@ -2937,8 +2937,8 @@
     "states": 5,
     "violations": [],
     "warnings": [
-     "transition jamais tirable : bad_input",
-     "point 'tri' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+     "transition never fireable: bad_input",
+     "point 'tri' without an error transition: a malformed input (empty, control characters, too long, missing field) will stop the run (MalformedInput, outside the proof)"
     ]
    },
    "summary": {
@@ -3183,8 +3183,8 @@
     "states": 5,
     "violations": [],
     "warnings": [
-     "transition jamais tirable : to_review",
-     "transition jamais tirable : bad_input"
+     "transition never fireable: to_review",
+     "transition never fireable: bad_input"
     ]
    },
    "summary": {
@@ -3374,7 +3374,7 @@
     "violations": [
      {
       "kind": "deadlock",
-      "message": "run bloqué, jetons restants : {'done': 1, 'rejected': 1}",
+      "message": "run stuck, tokens left: {'done': 1, 'rejected': 1}",
       "witness": [
        "bad_input",
        "go2"
@@ -3382,7 +3382,7 @@
      },
      {
       "kind": "deadlock",
-      "message": "run bloqué, jetons restants : {'rejected': 2}",
+      "message": "run stuck, tokens left: {'rejected': 2}",
       "witness": [
        "bad_input",
        "hold2"
@@ -3390,7 +3390,7 @@
      },
      {
       "kind": "deadlock",
-      "message": "run bloqué, jetons restants : {'done': 2}",
+      "message": "run stuck, tokens left: {'done': 2}",
       "witness": [
        "go",
        "go2",
@@ -3399,9 +3399,9 @@
      }
     ],
     "warnings": [
-     "place terminale jamais atteinte : done",
-     "place terminale jamais atteinte : rejected",
-     "point 'tri2' sans transition error : une entrée malformée (vide, caractères de contrôle, trop longue, champ absent) arrêtera le run (MalformedInput, hors preuve)"
+     "terminal place never reached: done",
+     "terminal place never reached: rejected",
+     "point 'tri2' without an error transition: a malformed input (empty, control characters, too long, missing field) will stop the run (MalformedInput, outside the proof)"
     ]
    },
    "summary": {
@@ -3716,7 +3716,7 @@
    }
   },
   "whitespace_not_bool": {
-   "error": "routing.tri.whitespace_is_corruption : booléen attendu"
+   "error": "routing.tri.whitespace_is_corruption: boolean expected"
   }
  },
  "nets": {
@@ -3738,8 +3738,8 @@
     }
    ],
    "warnings": [
-    "transition jamais tirable : finish",
-    "place terminale jamais atteinte : done"
+    "transition never fireable: finish",
+    "terminal place never reached: done"
    ]
   },
   "fan_sequential": {
@@ -3752,8 +3752,8 @@
    "states": 5,
    "violations": [],
    "warnings": [
-    "run_a n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)",
-    "run_b n'a pas de on_failure : un échec de son exécutant arrêtera le run (RunError, hors preuve)"
+    "run_a has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)",
+    "run_b has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
    ]
   },
   "template_state_limit_3": {
@@ -3765,7 +3765,7 @@
    "violations": [
     {
      "kind": "state_limit",
-     "message": "plus de 3 états : réseau trop grand ou non borné",
+     "message": "more than 3 states: net too large or unbounded",
      "witness": []
     }
    ],

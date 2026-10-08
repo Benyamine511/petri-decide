@@ -124,7 +124,7 @@ def test_constraint_inactive_without_flag():
 
 
 def test_unknown_detector_is_rejected():
-    with pytest.raises(ConfigError, match="détecteur"):
+    with pytest.raises(ConfigError, match="detector"):
         DecisionGate(point(detectors=("nope",)), FixedRouter({}), BUILTIN_DETECTORS)
 
 

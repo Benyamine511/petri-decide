@@ -63,4 +63,4 @@ def test_relative_links_point_to_existing_files(page):
         if target.startswith(("http://", "https://", "#", "mailto:")):
             continue
         path = (page.parent / target.split("#", 1)[0]).resolve()
-        assert path.exists(), f"{page.name} : lien cassé {target}"
+        assert path.exists(), f"{page.name}: broken link {target}"

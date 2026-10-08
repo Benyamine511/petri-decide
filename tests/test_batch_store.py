@@ -36,8 +36,8 @@ def test_same_store_in_a_parallel_batch_is_a_violation():
     report = verify_net(net)
     conflicts = [v for v in report.violations if v.kind == "store_conflict"]
     assert len(conflicts) == 1
-    assert "run_a et run_b" in conflicts[0].message and "'meme_cle'" in conflicts[0].message
-    with pytest.raises(ConfigError, match="store_conflict : run_a et run_b"):
+    assert "run_a and run_b" in conflicts[0].message and "'meme_cle'" in conflicts[0].message
+    with pytest.raises(ConfigError, match="store_conflict: run_a and run_b"):
         Orchestrator(_shared_store(), executors={"ea": lambda t: "A", "eb": lambda t: "B"})
     with pytest.raises(ConfigError, match="store_conflict"):
         Orchestrator(_shared_store(), executors={"ea": str, "eb": str}, require_verified=False)

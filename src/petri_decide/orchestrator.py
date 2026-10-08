@@ -1,16 +1,16 @@
-"""Orchestrateur : point d'entrée unique du framework.
+"""Orchestrator: single entry point of the framework.
 
 .. code-block:: python
 
-    orch = Orchestrator("workflow.yaml", executors={"llm": mon_executant})
+    orch = Orchestrator("workflow.yaml", executors={"llm": my_executor})
     result = orch.run("Compare les offres A et B.")
     result.final_state, result.path, result.output
 
-À la construction, l'orchestrateur instancie routeurs, exécutants et politiques
-humaines, vérifie qu'il ne manque rien, puis **prouve** le réseau (désactivable
-avec ``require_verified=False``). Un run déroule ensuite les pas définis par
-:mod:`petri_decide.net.engine`, en traçant chaque événement et en sauvegardant un
-checkpoint après chaque pas si un stockage est fourni.
+At construction, the orchestrator instantiates routers, executors and human policies,
+checks that nothing is missing, then **proves** the net (can be disabled with
+``require_verified=False``). A run then plays the steps defined by
+:mod:`petri_decide.net.engine`, tracing each event and saving a checkpoint after each
+step if a store is given.
 """
 
 from __future__ import annotations
@@ -81,17 +81,17 @@ from .verify.report import SmokeResult, VerificationReport
 
 Hook = Callable[[Task], None]
 
-# Runs en cours dans ce processus, par stockage de checkpoints (None : sans stockage).
+# Runs in progress in this process, per checkpoint store (None: without store).
 _ACTIVE_RUNS: set[tuple[int | None, str]] = set()
 _ACTIVE_RUNS_LOCK = threading.Lock()
 _CHECKPOINT_FORMAT = "petri-decide/checkpoint@1"
 
 
 def normalize_whitespace(task: Task) -> None:
-    """Hook fourni : remplace toute suite d'espaces du texte par un seul espace.
+    """Provided hook: replaces any run of spaces in the text with a single space.
 
     Args:
-        task: tâche du run (son texte est modifié sur place).
+        task: task of the run (its text is modified in place).
     """
     task.text = " ".join(task.text.split())
 
@@ -101,7 +101,7 @@ BUILTIN_HOOKS: dict[str, Hook] = {"normalize_whitespace": normalize_whitespace}
 
 @dataclass(frozen=True)
 class Result:
-    """Résultat d'un run."""
+    """Result of a run."""
 
     run_id: str
     final_state: str | None
@@ -115,15 +115,15 @@ class Result:
     calls: int
     provenance: Mapping[str, Any]
     warnings: tuple[str, ...] = ()
-    """Points d'attention d'un run terminé (par exemple : dernière exécution en échec)."""
+    """Points of attention of a finished run (for example: last execution failed)."""
 
     @property
     def ok(self) -> bool:
-        """Vrai si le run a atteint une place terminale."""
+        """True if the run reached a terminal place."""
         return self.final_state is not None
 
     def to_dict(self) -> dict[str, Any]:
-        """Représentation JSON (sorties non sérialisables converties en texte)."""
+        """JSON representation (non-serializable outputs converted to text)."""
 
         def safe(value: Any) -> Any:
             try:
@@ -149,7 +149,7 @@ class Result:
 
 @dataclass
 class _RunState:
-    """État complet d'un run en cours ; c'est ce qui est sauvegardé en checkpoint."""
+    """Complete state of a run in progress; this is what is saved as a checkpoint."""
 
     task: Task
     marking: Marking
@@ -160,13 +160,13 @@ class _RunState:
     calls: int = 0
     seq: int = 0
     seq_reserved: int = 0
-    """Plus grand ``seq`` couvert par le dernier checkpoint : jamais réutilisé après reprise."""
+    """Largest ``seq`` covered by the last checkpoint: never reused after resumption."""
     last_hash: str | None = None
-    """``hash`` du dernier événement émis (chaînage de l'audit)."""
+    """``hash`` of the last emitted event (audit chaining)."""
     finished: bool = False
     final_state: str | None = None
     last_failure: str | None = None
-    """Exécutant dont la dernière exécution a échoué sans succès depuis (sinon ``None``)."""
+    """Executor whose last execution failed with no success since (otherwise ``None``)."""
 
     @property
     def run_id(self) -> str:
@@ -175,7 +175,7 @@ class _RunState:
 
 @dataclass(frozen=True)
 class _Execution:
-    """Issue de l'exécution d'un représentant de lot, avant validation dans le réseau."""
+    """Outcome of the execution of a batch representative, before validation in the net."""
 
     representative: Transition
     chosen: str
@@ -189,39 +189,41 @@ class _Execution:
 
 
 class Orchestrator:
-    """Exécute un workflow vérifié.
+    """Run a verified workflow.
 
     Args:
-        config: chemin d'un fichier YAML/JSON, dictionnaire, ou ``WorkflowConfig``.
-        router: un routeur pour tous les points, ou ``{point: routeur}`` ;
-            par défaut, celui décrit par la configuration.
-        executors: ``{nom: exécutant}`` ; remplacent ceux de la configuration.
-        human: une politique pour tous les relecteurs, ou ``{relecteur: politique}``.
-        detectors: détecteurs supplémentaires ou de remplacement (``{"pii": f}``).
-        hooks: hooks ``(Task) -> None`` référencés par la clé ``hook`` des transitions.
-        audit: destination(s) d'audit. Une erreur d'audit interrompt le run (*fail-closed*).
-            Les événements de chaque run sont toujours chaînés (``prev_hash``, ``hash``) ;
-            vérification : ``verify_audit`` ou ``petri-decide audit-verify``.
-        audit_key: clé d'audit (HMAC-SHA256 des empreintes et du chaînage). Par défaut, la
-            variable d'environnement ``audit_key_env`` si elle est définie, sinon aucune clé
-            (chaînage SHA-256 simple). La clé n'est jamais journalisée.
-        audit_key_env: variable lue pour la clé d'audit (``PETRI_AUDIT_KEY`` ; ``None`` : aucune).
-        checkpoints: stockage de checkpoints pour la reprise après crash.
-        keep_finished_data: si ``False``, le checkpoint d'un run **terminé** ne garde ni le
-            texte, ni ``data``, ni les sorties, ni les messages d'erreur (seulement le
-            chemin, les décisions sans contenu et l'état final) ; ``resume`` d'un tel run
-            renvoie un résultat sans ces champs. Défaut ``True`` (comportement 0.3.0).
-        retention: rétention automatique des checkpoints de runs **terminés** : ``"30d"``,
-            ``"12h"``, un nombre de secondes ou un ``timedelta``. Après chaque run (au plus
-            une fois par minute), les checkpoints terminés plus vieux sont supprimés ; un
-            run en cours ou interrompu n'est jamais touché. Défaut ``None`` : aucune purge.
-        checkpoint_models: classes Pydantic supplémentaires que la reprise peut restaurer
-            depuis un checkpoint. Les classes ``output_model`` / ``output_type`` des
-            exécutants sont autorisées d'office ; un checkpoint n'importe jamais de code.
-        require_verified: refuse de démarrer si la preuve formelle échoue (défaut).
-        max_workers: parallélisme maximal d'un lot d'exécutants indépendants.
-        clock: horloge (secondes depuis l'époque Unix) qui date les événements d'audit
-            (``ts``) ; à remplacer dans les tests.
+        config: path of a YAML/JSON file, dictionary, or ``WorkflowConfig``.
+        router: one router for all points, or ``{point: router}``; by default, the one
+            described by the configuration.
+        executors: ``{name: executor}``; they replace those of the configuration.
+        human: one policy for all reviewers, or ``{reviewer: policy}``.
+        detectors: additional or replacement detectors (``{"pii": f}``).
+        hooks: ``(Task) -> None`` hooks referenced by the ``hook`` key of transitions.
+        audit: audit destination(s). An audit error stops the run (*fail-closed*). The
+            events of each run are always chained (``prev_hash``, ``hash``);
+            verification: ``verify_audit`` or ``petri-decide audit-verify``.
+        audit_key: audit key (HMAC-SHA256 of fingerprints and chaining). By default, the
+            ``audit_key_env`` environment variable if set, otherwise no key (plain
+            SHA-256 chaining). The key is never logged.
+        audit_key_env: variable read for the audit key (``PETRI_AUDIT_KEY``; ``None``:
+            none).
+        checkpoints: checkpoint store for resumption after a crash.
+        keep_finished_data: if ``False``, the checkpoint of a **finished** run keeps
+            neither the text, nor ``data``, nor the outputs, nor the error messages (only
+            the path, the decisions without content and the final state); ``resume`` of
+            such a run returns a result without these fields. Default ``True`` (0.3.0
+            behavior).
+        retention: automatic retention of the checkpoints of **finished** runs:
+            ``"30d"``, ``"12h"``, a number of seconds or a ``timedelta``. After each run
+            (at most once per minute), older finished checkpoints are deleted; a run in
+            progress or interrupted is never touched. Default ``None``: no purge.
+        checkpoint_models: additional Pydantic classes that resumption can restore from a
+            checkpoint. The ``output_model`` / ``output_type`` classes of the executors
+            are allowed automatically; a checkpoint never imports code.
+        require_verified: refuse to start if the formal proof fails (default).
+        max_workers: maximal parallelism of a batch of independent executors.
+        clock: clock (seconds since the Unix epoch) that dates the audit events
+            (``ts``); to replace in tests.
     """
 
     def __init__(
@@ -258,24 +260,24 @@ class Orchestrator:
             try:
                 self._retention = parse_duration(retention)
             except ValueError as exc:
-                raise ConfigError(f"retention : {exc}") from None
+                raise ConfigError(f"retention: {exc}") from None
             if not isinstance(checkpoints, SupportsPurge):
                 raise ConfigError(
-                    "retention demande un stockage de checkpoints qui sait purger "
-                    "(checkpoints=FileCheckpointStore(...) ou MemoryCheckpointStore())"
+                    "retention requires a checkpoint store able to purge "
+                    "(checkpoints=FileCheckpointStore(...) or MemoryCheckpointStore())"
                 )
         self._last_purge = float("-inf")
         self._purge_lock = threading.Lock()
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
-        # Taille d'un bloc de seq réservé à chaque checkpoint : au moins tous les
-        # événements d'un pas (au plus 4 par transition du lot : début, échec ou revue,
-        # tir, échec de hook) plus fin et reprise.
+        # Size of the seq block reserved at each checkpoint: at least all the events of a
+        # step (at most 4 per transition of the batch: start, failure or review, firing,
+        # hook failure) plus end and resumption.
         self._seq_block = 5 * len(self.config.net.transitions) + 4
 
         self.gates = self._build_gates(router, detectors)
         self.executors = self._build_executors(executors)
-        # Classes restaurables depuis un checkpoint : sorties déclarées ou annotées des
-        # exécutants (enregistrement automatique), plus checkpoint_models.
+        # Classes restorable from a checkpoint: declared or annotated outputs of the
+        # executors (automatic registration), plus checkpoint_models.
         self._models = model_registry(
             [
                 *(cls for e in self.executors.values() for cls in executor_models(e)),
@@ -314,24 +316,24 @@ class Orchestrator:
     def _build_gates(
         self, router: Router | Mapping[str, Router] | None, detectors: Mapping[str, Detector] | None
     ) -> dict[str, DecisionGate]:
-        """Une porte par point : routeur fourni en Python, sinon celui de la configuration.
+        """One gate per point: router given in Python, otherwise the configuration's.
 
-        Détecteurs : intégrés, puis déclarés dans la configuration, puis fournis en Python
-        (prioritaires).
+        Detectors: built-in, then declared in the configuration, then given in Python
+        (take precedence).
         """
         points = {p.name: p for p in self.config.points}
         if isinstance(router, Mapping):
             unknown = sorted(set(router) - set(points))
             if unknown:
-                raise ConfigError(f"router : point(s) de décision inconnu(s) {unknown}")
+                raise ConfigError(f"router: unknown decision point(s) {unknown}")
             provided: dict[str, Router] = dict(router)
         elif router is not None:
             provided = dict.fromkeys(points, router)
         else:
             provided = {}
         provided_detectors = dict(detectors or {})
-        # Détecteurs maison déclarés dans la configuration : importés seulement s'ils ne
-        # sont pas fournis par l'API Python (qui a priorité, comme pour les exécutants).
+        # Custom detectors declared in the configuration: imported only if they are not
+        # provided by the Python API (which takes precedence, as for executors).
         declared = {
             name: build_detector(name, spec, self.config.base_dir)
             for name, spec in self.config.detectors.items()
@@ -342,40 +344,40 @@ class Orchestrator:
         for name, point in points.items():
             chosen = provided.get(name) or build_router(point, self.config.base_dir)
             if not isinstance(chosen, Router):
-                raise ConfigError(f"router du point {name!r} : méthode probabilities() absente")
+                raise ConfigError(f"router of point {name!r}: probabilities() method missing")
             gates[name] = DecisionGate(point, chosen, registry)
         return gates
 
     def _build_executors(self, executors: Mapping[str, Executor] | None) -> dict[str, Executor]:
-        """Exécutants du réseau : fournis en Python, sinon construits depuis la configuration."""
+        """Executors of the net: given in Python, otherwise built from the configuration."""
         provided = dict(executors or {})
         needed = self.config.executor_names
         unused = sorted(set(provided) - needed)
         if unused:
-            raise ConfigError(f"executors : exécutant(s) fourni(s) mais non référencé(s) {unused}")
+            raise ConfigError(f"executors: executor(s) given but not referenced {unused}")
         built: dict[str, Executor] = {}
         for name in sorted(needed):
             if name in provided:
                 if not callable(provided[name]):
-                    raise ConfigError(f"executors.{name} : un appelable est attendu")
+                    raise ConfigError(f"executors.{name}: a callable is expected")
                 built[name] = provided[name]
             elif name in self.config.executors:
                 built[name] = build_executor(
                     name, self.config.executors[name], self.config.base_dir
                 )
             else:
-                raise ConfigError(f"executors.{name} : référencé par le réseau mais non défini")
+                raise ConfigError(f"executors.{name}: referenced by the net but not defined")
         return built
 
     def _build_humans(
         self, human: HumanPolicy | Mapping[str, HumanPolicy] | None
     ) -> dict[str, HumanPolicy]:
-        """Politiques de revue par relecteur ; un relecteur nommé sans politique est refusé."""
+        """Review policies per reviewer; a named reviewer without policy is refused."""
         reviewers = self.config.reviewers
         if isinstance(human, Mapping):
             unknown = sorted(set(human) - reviewers)
             if unknown:
-                raise ConfigError(f"human : relecteur(s) inconnu(s) {unknown}")
+                raise ConfigError(f"human: unknown reviewer(s) {unknown}")
             provided: dict[str, HumanPolicy] = dict(human)
         elif human is not None:
             provided = dict.fromkeys(reviewers, human)
@@ -392,12 +394,12 @@ class Orchestrator:
                 policies[reviewer] = ApproveAll()
                 self._implicit_reviewers.add(reviewer)
             else:
-                # Pas d'approbation silencieuse pour un relecteur nommé.
-                raise ConfigError(f"humans.{reviewer} : politique manquante pour ce relecteur")
+                # No silent approval for a named reviewer.
+                raise ConfigError(f"humans.{reviewer}: missing policy for this reviewer")
         return policies
 
     def _build_hooks(self, hooks: Mapping[str, Hook] | None) -> dict[str, Hook]:
-        """Hooks des transitions : fournis en Python, intégrés ou ``module:fonction``."""
+        """Hooks of the transitions: given in Python, built-in or ``module:function``."""
         provided = {**BUILTIN_HOOKS, **(hooks or {})}
         resolved: dict[str, Hook] = {}
         for name in sorted(self.config.hooks):
@@ -406,13 +408,13 @@ class Orchestrator:
             elif ":" in name:
                 resolved[name] = import_callable(name, self.config.base_dir)
             else:
-                raise ConfigError(f"hook inconnu {name!r} (intégrés : {', '.join(BUILTIN_HOOKS)})")
+                raise ConfigError(f"unknown hook {name!r} (built-in: {', '.join(BUILTIN_HOOKS)})")
         return resolved
 
-    # -- vérification et essai -----------------------------------------------------
+    # -- verification and trial ------------------------------------------------------
 
     def verify(self, *, smoke: bool = True) -> VerificationReport:
-        """Preuve formelle du réseau, plus les exemples de contrôle de chaque point."""
+        """Formal proof of the net, plus the control examples of each point."""
         if self._report is None:
             report = verify_net(self.net)
             extra = self._reviewer_warnings() + self._length_warnings()
@@ -437,25 +439,25 @@ class Orchestrator:
         return tuple(warning for warning in found if warning is not None)
 
     def _reviewer_warnings(self) -> tuple[str, ...]:
-        """Avertissements de ``verify`` pour chaque relecteur en approbation automatique."""
+        """``verify`` warnings for each reviewer in automatic approval."""
         warnings = []
         for name, policy in sorted(self.humans.items()):
             if not isinstance(policy, ApproveAll):
                 continue
             origin = (
-                "politique par défaut, faute de configuration"
+                "default policy, for lack of configuration"
                 if name in self._implicit_reviewers
                 else "approve_all"
             )
             warnings.append(
-                f"relecteur {name!r} : approuve automatiquement toutes les revues ({origin}) ; "
-                "ce n'est pas une relecture humaine. Configurez humans."
-                f"{name} (interactive, reject_if_matches...) ou Orchestrator(human=...)"
+                f"reviewer {name!r}: automatically approves every review ({origin}); "
+                "this is not a human review. Configure humans."
+                f"{name} (interactive, reject_if_matches...) or Orchestrator(human=...)"
             )
         return tuple(warnings)
 
     def decide(self, text: str, point: str | None = None) -> Decision:
-        """Décision d'un point (le premier par défaut) sans rien exécuter.
+        """Decision of a point (the first one by default) without executing anything.
 
         Example:
             >>> import petri_decide
@@ -465,20 +467,20 @@ class Orchestrator:
             ('complexe', 'route_llm', 'confident')
         """
         if not self.gates:
-            raise ConfigError("aucun point de décision configuré")
+            raise ConfigError("no decision point configured")
         name = point or next(iter(self.gates))
         if name not in self.gates:
-            raise ConfigError(f"point de décision inconnu {name!r}")
+            raise ConfigError(f"unknown decision point {name!r}")
         return self.gates[name].decide(text)
 
-    # -- exécution ------------------------------------------------------------------
+    # -- execution -------------------------------------------------------------------
 
     def run(
         self, text: str, *, data: Mapping[str, Any] | None = None, run_id: str | None = None
     ) -> Result:
-        """Exécute un run complet pour ``text`` (``data`` : données métier optionnelles)."""
+        """Run a complete run for ``text`` (``data``: optional business data)."""
         if not isinstance(text, str):
-            raise TypeError("text doit être une chaîne")
+            raise TypeError("text must be a string")
         run_id = check_run_id(run_id or uuid.uuid4().hex)
         with self._claim(run_id):
             result = self._run(run_id, text, data)
@@ -486,7 +488,7 @@ class Orchestrator:
         return result
 
     def _apply_retention(self) -> None:
-        """Purge des vieux checkpoints terminés (option ``retention``), au plus 1 fois/min."""
+        """Purge of old finished checkpoints (``retention`` option), at most once a minute."""
         if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
             return
         with self._purge_lock:
@@ -496,24 +498,24 @@ class Orchestrator:
             self._last_purge = now
         try:
             self._checkpoints.purge(self._retention, finished_only=True)
-        except Exception as exc:  # noqa: BLE001 (la rétention ne doit jamais faire échouer un run)
+        except Exception as exc:  # noqa: BLE001 (retention must never make a run fail)
             warnings.warn(
-                f"rétention : purge des checkpoints impossible ({type(exc).__name__}: {exc})",
+                f"retention: cannot purge the checkpoints ({type(exc).__name__}: {exc})",
                 RuntimeWarning,
                 stacklevel=2,
             )
 
     def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
-        """Démarre un nouveau run : premier checkpoint (réservation), ``run_started``, boucle."""
+        """Start a new run: first checkpoint (claim), ``run_started``, loop."""
         if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
-            raise CheckpointError(f"run {run_id!r} déjà enregistré : utilisez resume()")
+            raise CheckpointError(f"run {run_id!r} already saved: use resume()")
         state = _RunState(
             task=Task(run_id=run_id, text=text, data=dict(data or {})),
             marking=self.net.initial_marking(),
             input_hash=self._hasher.text(text),
         )
-        # Le premier checkpoint (réservation de seq) précède tout événement : si la
-        # sauvegarde échoue, rien n'a été émis et le même run_id peut être relancé.
+        # The first checkpoint (seq reservation) precedes any event: if saving fails,
+        # nothing was emitted and the same run_id can be run again.
         self._save(state)
         self._emit(state, RUN_STARTED)
         self._save(state)
@@ -526,10 +528,10 @@ class Orchestrator:
         concurrency: int = 4,
         return_exceptions: bool = False,
     ) -> list[Result | Exception]:
-        """Exécute plusieurs runs en parallèle, dans l'ordre des entrées.
+        """Run several runs in parallel, in the order of the inputs.
 
-        Chaque entrée est un texte ou ``{"text": ..., "data": {...}, "run_id": ...}``.
-        Avec ``return_exceptions=True``, une erreur est renvoyée à sa place au lieu d'être levée.
+        Each input is a text or ``{"text": ..., "data": {...}, "run_id": ...}``. With
+        ``return_exceptions=True``, an error is returned in its place instead of raised.
         """
 
         def one(item: str | Mapping[str, Any]) -> Result | Exception:
@@ -546,13 +548,13 @@ class Orchestrator:
             return list(pool.map(one, list(items)))
 
     def resume(self, run_id: str, *, force: bool = False) -> Result:
-        """Reprend un run interrompu depuis son dernier checkpoint.
+        """Resume an interrupted run from its last checkpoint.
 
-        Le pas en cours au moment de l'interruption est rejoué (*au moins une fois*).
-        ``force=True`` accepte un checkpoint créé avec une configuration différente.
+        The step in progress at the time of the interruption is replayed (*at least
+        once*). ``force=True`` accepts a checkpoint created with a different configuration.
         """
         if self._checkpoints is None:
-            raise CheckpointError("aucun stockage de checkpoints configuré")
+            raise CheckpointError("no checkpoint store configured")
         with self._claim(check_run_id(run_id)):
             result = self._resume(run_id, force)
         self._apply_retention()
@@ -560,15 +562,15 @@ class Orchestrator:
 
     @contextmanager
     def _claim(self, run_id: str) -> Iterator[None]:
-        """Réserve ``run_id`` pendant le run.
+        """Claim ``run_id`` during the run.
 
-        Une seconde exécution simultanée échoue (``RunLockedError``) avant tout traitement.
+        A second simultaneous execution fails (``RunLockedError``) before any processing.
         """
         store = self._checkpoints
         key = (None if store is None else id(store), run_id)
         with _ACTIVE_RUNS_LOCK:
             if key in _ACTIVE_RUNS:
-                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+                raise RunLockedError(locked_message(run_id, "in this process"))
             _ACTIVE_RUNS.add(key)
         try:
             claims = store if isinstance(store, SupportsClaims) else None
@@ -584,34 +586,34 @@ class Orchestrator:
                 _ACTIVE_RUNS.discard(key)
 
     def _resume(self, run_id: str, force: bool) -> Result:
-        """Reprend un run depuis son checkpoint (configuration et clé d'audit contrôlées)."""
+        """Resume a run from its checkpoint (configuration and audit key checked)."""
         assert self._checkpoints is not None
         saved = self._checkpoints.load(run_id)
         if saved is None:
-            raise CheckpointError(f"run inconnu {run_id!r}")
+            raise CheckpointError(f"unknown run {run_id!r}")
         if saved.get("format") != _CHECKPOINT_FORMAT:
-            raise CheckpointError("format de checkpoint inconnu")
+            raise CheckpointError("unknown checkpoint format")
         if saved["config_hash"] != self.config.fingerprint and not force:
             raise CheckpointError(
-                "la configuration a changé depuis ce checkpoint (force=True pour passer outre)"
+                "the configuration changed since this checkpoint (force=True to override)"
             )
         self._check_audit_key(saved)
         state = self._restore(saved)
         if state.finished:
             return self._result(state)
-        # Des événements ont pu être émis après ce checkpoint (jusqu'à seq_reserved) :
-        # on repart au-delà, et le premier emit sauvegarde une nouvelle réservation.
+        # Events may have been emitted after this checkpoint (up to seq_reserved): start
+        # beyond it, and the first emit saves a new reservation.
         state.seq = state.seq_reserved
-        self._save(state)  # nouvelle réservation avant d'émettre quoi que ce soit
+        self._save(state)  # new reservation before emitting anything
         self._emit(state, RUN_RESUMED)
         return self._loop(state)
 
     # -- boucle ------------------------------------------------------------------
 
     def _loop(self, state: _RunState) -> Result:
-        """Joue les pas jusqu'à ce que rien ne soit franchissable, puis clôt le run.
+        """Play the steps until nothing is enabled, then close the run.
 
-        Un checkpoint est écrit après chaque pas. Un marquage final invalide lève
+        A checkpoint is written after each step. An invalid final marking raises
         :class:`RunError`.
         """
         while True:
@@ -620,7 +622,7 @@ class Orchestrator:
                 break
             size = len(step.batch) or 1
             if state.fires + size > self.net.max_fires:
-                raise RunError(f"max_fires ({self.net.max_fires}) atteint : réseau non vérifié ?")
+                raise RunError(f"max_fires ({self.net.max_fires}) reached: net not verified?")
             if step.site is not None:
                 self._decide_step(state, step.site)
             else:
@@ -629,7 +631,7 @@ class Orchestrator:
 
         if not self.net.is_final(state.marking):
             left = {p: n for p, n in state.marking.items() if n and p not in self.net.resources}
-            raise RunError(f"run bloqué, jetons restants : {left} (réseau non vérifié ?)")
+            raise RunError(f"run stuck, tokens left: {left} (net not verified?)")
         state.finished = True
         state.final_state = self.net.final_state(state.marking)
         self._emit(
@@ -643,10 +645,10 @@ class Orchestrator:
         return self._result(state)
 
     def _decide_step(self, state: _RunState, site: DecisionSite) -> None:
-        """Pas de décision : la porte choisit la route, l'événement ``decision`` est émis.
+        """Decision step: the gate chooses the route, the ``decision`` event is emitted.
 
-        Un routeur en panne envoie au repli (raison ``router_error``) ; une entrée malformée
-        sans transition ``error`` lève :class:`MalformedInput`.
+        A failing router sends to the fallback (reason ``router_error``); a malformed input
+        without ``error`` transition raises :class:`MalformedInput`.
         """
         gate = self.gates[site.name]
         point = gate.point
@@ -656,15 +658,15 @@ class Orchestrator:
         try:
             decision = gate.decide(value)
         except MalformedInput:
-            raise  # pas de transition error : signalé par verify
-        except Exception as exc:  # noqa: BLE001 (routeur en panne ou hors contrat : repli, tracé)
+            raise  # no error transition: reported by verify
+        except Exception as exc:  # noqa: BLE001 (failing or out-of-contract router: fallback, traced)
             failure = exc
             decision = Decision(
                 point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
             )
-            state.task.errors.append(f"{point.name}: routeur : {type(exc).__name__}: {exc}")
+            state.task.errors.append(f"{point.name}: router: {type(exc).__name__}: {exc}")
         if self._hasher.keyed or failure is not None:
-            # Empreinte HMAC avec une clé (pas d'attaque par dictionnaire).
+            # HMAC fingerprint with a key (no dictionary attack).
             decision = replace(decision, content_hash=self._hasher.text(routed))
         transition = self.net.transitions[decision.transition]
         if not self.net.enabled(state.marking, transition):
@@ -688,16 +690,16 @@ class Orchestrator:
         self._commit(state, _Execution(transition, transition.name))
 
     def _batch_step(self, state: _RunState, batch: tuple[Transition, ...]) -> None:
-        """Pas d'exécution : trace, joue le lot, puis applique les issues dans l'ordre.
+        """Execution step: trace, play the batch, then apply the outcomes in order.
 
-        Chaque début d'appel est tracé avant l'appel ; un lot de plusieurs exécutants
-        indépendants est joué en parallèle.
+        Each call start is traced before the call; a batch of several independent
+        executors is played in parallel.
         """
         for representative in batch:
             state.marking = consume(state.marking, representative.pre)
         budgets = self._allocate_calls(state, batch)
-        # « Aucun traitement sans trace » : le début de chaque exécution (exécutant ou
-        # relecteur) est tracé AVANT l'appel ; si l'audit échoue, rien n'est exécuté.
+        # "No processing without trace": the start of each execution (executor or
+        # reviewer) is traced BEFORE the call; if the audit fails, nothing is executed.
         for transition, budget in zip(batch, budgets, strict=True):
             if self._will_call(transition, budget):
                 self._emit(
@@ -715,29 +717,29 @@ class Orchestrator:
                 )
         if len(batch) == 1:
             outcomes = [self._play(state, batch[0], budgets[0])]
-        else:  # uniquement des exécutants indépendants : exécution parallèle
+        else:  # only independent executors: parallel execution
             with ThreadPoolExecutor(max_workers=min(len(batch), self._max_workers)) as pool:
                 outcomes = list(pool.map(lambda t, b: self._play(state, t, b), batch, budgets))
         fatal = next((o for o in outcomes if o.failed and not o.representative.on_failure), None)
         if fatal is not None:
             raise RunError(
-                f"{fatal.representative.name} : échec sans on_failure ({fatal.error_type})"
+                f"{fatal.representative.name}: failure without on_failure ({fatal.error_type})"
             )
         for outcome in outcomes:
             self._commit(state, outcome)
 
     @staticmethod
     def _will_call(transition: Transition, budget: int) -> bool:
-        """Vrai si jouer la transition appelle du code externe (exécutant, relecteur)."""
+        """True if playing the transition calls external code (executor, reviewer)."""
         if transition.kind is Kind.APPROVE:
             return True
         return transition.kind is Kind.EXECUTE and not (budget == 0 and transition.max_calls > 0)
 
     def _allocate_calls(self, state: _RunState, batch: tuple[Transition, ...]) -> list[int]:
-        """Budget d'appels de chaque exécution du lot.
+        """Call budget of each execution of the batch.
 
-        ``max_calls`` de la transition, dans la limite de ce qui reste de
-        ``net.max_calls`` (dans l'ordre du lot).
+        The transition's ``max_calls``, within what remains of ``net.max_calls`` (in the
+        order of the batch).
         """
         remaining = None if self.net.max_calls is None else self.net.max_calls - state.calls
         budgets: list[int] = []
@@ -750,7 +752,7 @@ class Orchestrator:
         return budgets
 
     def _play(self, state: _RunState, transition: Transition, budget: int) -> _Execution:
-        """Joue un représentant de lot ; ne modifie pas l'état (exécutable en parallèle)."""
+        """Play a batch representative; does not modify the state (runnable in parallel)."""
         if transition.kind is Kind.APPROVE:
             view, _ = state.task.view(transition.name, 0)
             assert transition.reviewer is not None
@@ -763,15 +765,15 @@ class Orchestrator:
             return _Execution(transition, transition.name)
 
         assert transition.executor is not None
-        if budget == 0 and transition.max_calls > 0:  # budget du run épuisé : on n'appelle pas
+        if budget == 0 and transition.max_calls > 0:  # run budget exhausted: no call
             return _Execution(
                 transition,
                 transition.on_failure or transition.name,
                 failed=True,
                 error_type=BudgetExceeded.__name__,
                 error_message=(
-                    f"budget d'appels du run épuisé (net.max_calls = {self.net.max_calls}) : "
-                    "exécutant non appelé"
+                    f"run call budget exhausted (net.max_calls = {self.net.max_calls}): "
+                    "executor not called"
                 ),
             )
         executor = self.executors[transition.executor]
@@ -781,7 +783,7 @@ class Orchestrator:
             output = executor(view)
             if isinstance(output, Outcome):
                 if output.name not in transition.outcomes:
-                    raise ExecutionError(f"issue {output.name!r} non déclarée dans outcomes")
+                    raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
                 chosen, output = transition.outcomes[output.name], output.output
             else:
                 chosen = transition.name
@@ -792,7 +794,7 @@ class Orchestrator:
                 calls=counter.used,
                 latency_ms=(time.perf_counter() - started) * 1000,
             )
-        except Exception as exc:  # noqa: BLE001 (le réseau décide de la suite via on_failure)
+        except Exception as exc:  # noqa: BLE001 (the net decides what comes next via on_failure)
             return _Execution(
                 transition,
                 transition.on_failure or transition.name,
@@ -804,7 +806,7 @@ class Orchestrator:
             )
 
     def _commit(self, state: _RunState, outcome: _Execution) -> None:
-        """Applique une issue au réseau et à la tâche, trace, puis lance le hook."""
+        """Apply an outcome to the net and the task, trace, then run the hook."""
         chosen = self.net.transitions[outcome.chosen]
         representative = outcome.representative
         state.marking = produce(state.marking, chosen.post)
@@ -845,7 +847,7 @@ class Orchestrator:
         if representative.kind is Kind.EXECUTE and not outcome.failed:
             try:
                 output_hash = self._hasher.value(outcome.output)
-            except TypeError:  # sortie sans forme canonique : signalée, pas de faux hash
+            except TypeError:  # output without canonical form: reported, no fake hash
                 unhashable = {"output_unhashable": type(outcome.output).__name__}
         self._emit(
             state,
@@ -861,18 +863,18 @@ class Orchestrator:
             },
         )
         if self.net.max_calls is not None and state.calls > self.net.max_calls:
-            # Un exécutant a fait plus d'appels que son budget (compte après coup) : on
-            # arrête le run avant tout nouvel appel.
+            # An executor made more calls than its budget (counted afterwards): the run is
+            # stopped before any new call.
             raise RunError(
-                f"net.max_calls ({self.net.max_calls}) dépassé : {state.calls} appels "
-                f"(dont {outcome.calls} par {representative.name}, au-delà de son budget)"
+                f"net.max_calls ({self.net.max_calls}) exceeded: {state.calls} calls "
+                f"({outcome.calls} of them by {representative.name}, beyond its budget)"
             )
         if chosen.hook:
             try:
                 self.hooks[chosen.hook](task)
-            except Exception as exc:  # noqa: BLE001 (hook : le run continue, l'échec est tracé)
+            except Exception as exc:  # noqa: BLE001 (hook: the run continues, the failure is traced)
                 task.errors.append(
-                    f"{chosen.name}: hook {chosen.hook} : {type(exc).__name__}: {exc}"
+                    f"{chosen.name}: hook {chosen.hook}: {type(exc).__name__}: {exc}"
                 )
                 self._emit(
                     state,
@@ -883,13 +885,13 @@ class Orchestrator:
                     extra={"hook": chosen.hook},
                 )
 
-    # -- audit, checkpoints, résultat ------------------------------------------------
+    # -- audit, checkpoints, result --------------------------------------------------
 
     def _emit(self, state: _RunState, kind: str, **fields: Any) -> None:
-        """Scelle un événement d'audit (chaînage, HMAC éventuel) et l'envoie aux destinations."""
+        """Seal an audit event (chaining, optional HMAC) and send it to the destinations."""
         if self._checkpoints is not None and state.seq >= state.seq_reserved:
-            # Impossible par construction : chaque checkpoint réserve un bloc couvrant un pas.
-            raise RunError("réserve de numéros d'audit épuisée")  # pragma: no cover
+            # Impossible by construction: each checkpoint reserves a block covering a step.
+            raise RunError("audit number reserve exhausted")  # pragma: no cover
         state.seq += 1
         event = self._hasher.seal(
             AuditEvent(
@@ -908,14 +910,14 @@ class Orchestrator:
             sink.emit(event)
 
     def _save(self, state: _RunState) -> None:
-        """Écrit le checkpoint du run (rien sans stockage) et réserve un bloc de ``seq``."""
+        """Write the run's checkpoint (nothing without store) and reserve a block of ``seq``."""
         if self._checkpoints is None:
             return
-        # Chaque checkpoint réserve un bloc de seq couvrant au moins un pas complet.
+        # Each checkpoint reserves a block of seq covering at least a complete step.
         state.seq_reserved = max(state.seq_reserved, state.seq + self._seq_block)
         task = state.task
         redact = state.finished and not self._keep_finished_data
-        if redact:  # données brutes non conservées une fois le run terminé
+        if redact:  # raw data not kept once the run is finished
             task = Task(run_id=task.run_id, text="")
         self._checkpoints.save(
             state.run_id,
@@ -948,28 +950,28 @@ class Orchestrator:
         )
 
     def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
-        """Refuse de prolonger une chaîne d'audit avec une autre clé (invérifiable ensuite)."""
-        if "audit_chain" not in saved:  # checkpoint 0.3.0 : pas de chaînage à prolonger
+        """Refuse to extend an audit chain with another key (unverifiable afterwards)."""
+        if "audit_chain" not in saved:  # 0.3.0 checkpoint: no chaining to extend
             return
         before, now = saved.get("audit_key_id"), self._hasher.key_id
         if before == now:
             return
         if now is None:
             hint = (
-                "ce run a été démarré avec une clé d'audit, mais aucune n'est configurée : "
-                f"définissez la même clé ({DEFAULT_AUDIT_KEY_ENV} ou audit_key=) avant de reprendre"
+                "this run was started with an audit key, but none is configured: "
+                f"set the same key ({DEFAULT_AUDIT_KEY_ENV} or audit_key=) before resuming"
             )
         elif before is None:
             hint = (
-                "ce run a été démarré sans clé d'audit : reprenez-le sans clé "
-                f"({DEFAULT_AUDIT_KEY_ENV} non définie, ou audit_key_env=None)"
+                "this run was started without an audit key: resume it without a key "
+                f"({DEFAULT_AUDIT_KEY_ENV} not set, or audit_key_env=None)"
             )
         else:
-            hint = "ce run a été démarré avec une autre clé d'audit : reprenez-le avec la même clé"
+            hint = "this run was started with another audit key: resume it with the same key"
         raise CheckpointError(hint)
 
     def _restore(self, saved: Mapping[str, Any]) -> _RunState:
-        """Reconstruit l'état d'un run depuis un checkpoint (``CheckpointError`` si incomplet)."""
+        """Rebuild the state of a run from a checkpoint (``CheckpointError`` if incomplete)."""
         try:
             decisions = [
                 Decision(
@@ -1005,8 +1007,8 @@ class Orchestrator:
                 fires=int(saved["fires"]),
                 calls=int(saved["calls"]),
                 seq=int(saved["seq"]),
-                # Checkpoint 0.3.0 (sans réservation) : au plus un pas d'événements a pu
-                # être émis après la sauvegarde ; on saute d'un bloc pour ne rien réutiliser.
+                # 0.3.0 checkpoint (without reservation): at most one step of events may have
+                # been emitted after the save; skip a block so that nothing is reused.
                 seq_reserved=int(saved.get("seq_reserved", int(saved["seq"]) + self._seq_block)),
                 last_hash=saved.get("last_hash"),
                 finished=bool(saved["finished"]),
@@ -1017,7 +1019,7 @@ class Orchestrator:
             raise CheckpointError(f"checkpoint incomplet ({type(exc).__name__}: {exc})") from None
 
     def _result(self, state: _RunState) -> Result:
-        """Résultat public (:class:`Result`) d'un état de run."""
+        """Public result (:class:`Result`) of a run state."""
         task = state.task
         return Result(
             run_id=state.run_id,
@@ -1036,11 +1038,11 @@ class Orchestrator:
 
     @staticmethod
     def _run_warnings(state: _RunState) -> tuple[str, ...]:
-        """Avertissement d'abandon après échec, si la dernière exécution a échoué."""
+        """Abandonment warning after failure, if the last execution failed."""
         if not (state.finished and state.last_failure):
             return ()
         return (
-            f"run terminé dans {state.final_state!r} alors que la dernière exécution de "
-            f"{state.last_failure} a échoué (abandon après échec) : aucune sortie ne la "
-            "remplace, vérifiez result.errors",
+            f"run finished in {state.final_state!r} although the last execution of "
+            f"{state.last_failure} failed (abandonment after failure): no output replaces "
+            "it, check result.errors",
         )

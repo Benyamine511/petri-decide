@@ -21,9 +21,9 @@ def test_sweep_says_auto_routing_and_counts_usable_examples(tmp_path):
     labeled.write_text("\n".join([*lines, extra]) + "\n", encoding="utf-8")
     code, out, _ = call("calibrate", TEMPLATE, labeled)
     assert code == 0
-    assert f"{len(lines)} exemples exploitables (1 entrée(s) malformée(s) ignorée(s)" in out
+    assert f"{len(lines)} usable examples (1 malformed input(s) ignored" in out
     header = out.splitlines()[1]
-    assert "routage auto" in header and "couverture" not in header
+    assert "auto routing" in header and "coverage" not in header
 
 
 def test_conformal_eval_labels_and_disjointness_warning(tmp_path):
@@ -41,8 +41,8 @@ def test_conformal_eval_labels_and_disjointness_warning(tmp_path):
         EXAMPLES / "labeled.jsonl",  # même jeu : à signaler
     )
     assert code == 0
-    assert "couverture conforme" in out and "label vrai dans l'ensemble prédit" in out
-    assert "figurent aussi dans le jeu de calibration" in out
+    assert "conformal coverage" in out and "true label in the predicted set" in out
+    assert "also appear in the calibration set" in out
 
 
 def test_disjoint_sets_have_no_warning(tmp_path):
@@ -58,7 +58,7 @@ def test_disjoint_sets_have_no_warning(tmp_path):
         "--eval",
         EXAMPLES / "labeled_eval.jsonl",
     )
-    assert code == 0 and "figurent aussi" not in out
+    assert code == 0 and "also appear" not in out
 
 
 def test_shared_examples_helper():

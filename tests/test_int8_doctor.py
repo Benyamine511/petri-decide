@@ -70,7 +70,7 @@ def _workflow(tmp_path: Path, export: Path, examples: bool = True, **router) -> 
 
 
 def _router_checks(report):
-    return [(c.status, c.message) for c in report.checks if c.name == "routeur tri"]
+    return [(c.status, c.message) for c in report.checks if c.name == "router tri"]
 
 
 def _compare(report):

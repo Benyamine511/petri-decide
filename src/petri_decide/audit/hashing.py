@@ -1,18 +1,18 @@
-"""Empreintes SHA-256 : l'audit référence les données sans jamais les contenir.
+"""SHA-256 fingerprints: the audit references data without ever containing it.
 
-Une empreinte doit être **déterministe** : même valeur → même empreinte, d'un processus
-à l'autre. :func:`canonical` ramène donc une valeur à du JSON pur avant hachage :
+A fingerprint must be **deterministic**: same value → same fingerprint, from one process
+to another. :func:`canonical` therefore reduces a value to pure JSON before hashing:
 
-* JSON natif (``dict`` à clés textuelles, ``list``, ``str``, nombres, ``None``) :
-  inchangé (les empreintes de configuration sont identiques à celles de 0.3.0) ;
-* ``tuple`` → liste ; ``set`` / ``frozenset`` → liste **triée** (l'ordre d'itération d'un
-  ensemble de textes change d'un processus à l'autre) ;
-* modèle Pydantic → ``model_dump(mode="json")`` ; dataclass → ses champs (``asdict``) ;
-  chemin (``pathlib.Path``) → texte ;
-* clés ``int`` / ``float`` / ``bool`` / ``None`` → texte, comme ``json.dumps`` (une
-  collision, par exemple ``{1: …, "1": …}``, est refusée) ;
-* toute autre valeur lève ``TypeError`` (en 0.3.0 : ``repr``, qui contient souvent
-  une adresse mémoire, donc une empreinte différente à chaque exécution).
+* native JSON (``dict`` with text keys, ``list``, ``str``, numbers, ``None``):
+  unchanged (configuration fingerprints are identical to those of 0.3.0);
+* ``tuple`` → list; ``set`` / ``frozenset`` → **sorted** list (the iteration order of a
+  set of texts changes from one process to another);
+* Pydantic model → ``model_dump(mode="json")``; dataclass → its fields (``asdict``);
+  path (``pathlib.Path``) → text;
+* ``int`` / ``float`` / ``bool`` / ``None`` keys → text, like ``json.dumps`` (a
+  collision, for example ``{1: ..., "1": ...}``, is refused);
+* any other value raises ``TypeError`` (in 0.3.0: ``repr``, which often contains a
+  memory address, hence a different fingerprint at every execution).
 """
 
 from __future__ import annotations
@@ -26,10 +26,10 @@ from typing import Any
 
 
 def sha256_text(text: str) -> str:
-    """Empreinte ``sha256:<hex>`` d'un texte.
+    """``sha256:<hex>`` fingerprint of a text.
 
     Args:
-        text: texte à hacher (UTF-8).
+        text: text to hash (UTF-8).
 
     Example:
         >>> sha256_text("abc")[:20]
@@ -42,14 +42,14 @@ def _key(key: Any) -> str:
     if isinstance(key, str):
         return key
     if key is None or isinstance(key, bool | int | float):
-        return json.dumps(key)  # même conversion que json.dumps : 1 → "1", True → "true"
+        return json.dumps(key)  # same conversion as json.dumps: 1 → "1", True → "true"
     if isinstance(key, tuple | frozenset):
         return json.dumps(canonical(key), sort_keys=True, ensure_ascii=False)
-    raise TypeError(f"clé non canonicalisable pour une empreinte : {type(key).__name__}")
+    raise TypeError(f"key cannot be canonicalized for a fingerprint: {type(key).__name__}")
 
 
 def canonical(value: Any) -> Any:
-    """Forme JSON canonique de ``value`` (voir le module) ; ``TypeError`` si impossible."""
+    """Canonical JSON form of ``value`` (see the module); ``TypeError`` if impossible."""
     if value is None or isinstance(value, str | bool | int | float):
         return value
     if isinstance(value, Mapping):
@@ -57,7 +57,7 @@ def canonical(value: Any) -> Any:
         for key, item in value.items():
             text = _key(key)
             if text in result:
-                raise TypeError(f"clés en collision pour une empreinte : {text!r}")
+                raise TypeError(f"colliding keys for a fingerprint: {text!r}")
             result[text] = canonical(item)
         return result
     if isinstance(value, list | tuple):
@@ -73,20 +73,20 @@ def canonical(value: Any) -> Any:
     if isinstance(value, os.PathLike):
         return os.fspath(value)
     raise TypeError(
-        f"valeur non canonicalisable pour une empreinte : {type(value).__name__} "
-        "(attendu : JSON, tuple, ensemble, modèle Pydantic ou dataclass)"
+        f"value cannot be canonicalized for a fingerprint: {type(value).__name__} "
+        "(expected: JSON, tuple, set, Pydantic model or dataclass)"
     )
 
 
 def canonical_payload(value: Any) -> str:
-    """Texte haché par :func:`stable_hash` (format 0.3.0 pour le JSON natif)."""
+    """Text hashed by :func:`stable_hash` (0.3.0 format for native JSON)."""
     return json.dumps(canonical(value), sort_keys=True, ensure_ascii=False)
 
 
 def stable_hash(value: Any) -> str:
-    """Empreinte déterministe d'une valeur (voir le module) ; ``TypeError`` si impossible.
+    """Deterministic fingerprint of a value (see the module); ``TypeError`` if impossible.
 
     Args:
-        value: valeur JSON, ensemble, modèle Pydantic ou dataclass.
+        value: JSON value, set, Pydantic model or dataclass.
     """
     return sha256_text(canonical_payload(value))

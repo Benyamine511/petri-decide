@@ -50,7 +50,7 @@ def test_parse_duration(value, seconds):
 
 @pytest.mark.parametrize("bad", ["-1d", "trente", "", True, None])
 def test_parse_duration_errors(bad):
-    with pytest.raises(ValueError, match="durée invalide"):
+    with pytest.raises(ValueError, match="invalid duration"):
         parse_duration(bad)
 
 
@@ -84,9 +84,9 @@ def test_retention_zero_with_memory_store():
 
 
 def test_retention_errors_are_clear(tmp_path):
-    with pytest.raises(ConfigError, match="retention demande un stockage"):
+    with pytest.raises(ConfigError, match="retention requires a checkpoint store"):
         Orchestrator(TEMPLATE, executors={"llm": _ok}, retention="30d")
-    with pytest.raises(ConfigError, match="retention : durée invalide"):
+    with pytest.raises(ConfigError, match="retention: invalid duration"):
         Orchestrator(
             TEMPLATE,
             executors={"llm": _ok},
@@ -101,14 +101,14 @@ def test_purge_failure_never_fails_the_run(tmp_path):
             raise OSError("disque en lecture seule")
 
     orch = Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=Broken(), retention="1d")
-    with pytest.warns(RuntimeWarning, match="rétention : purge des checkpoints impossible"):
+    with pytest.warns(RuntimeWarning, match="retention: cannot purge the checkpoints"):
         result = orch.run(COMPLEX)
     assert result.final_state == "deployed"
 
 
 def test_cli_retention(tmp_path):
     code, _, err = call("run", TEMPLATE, "Résume ce texte.", "--retention", "30d")
-    assert code == 2 and "--retention demande --checkpoints" in err
+    assert code == 2 and "--retention requires --checkpoints" in err
     code, _, _ = call(
         "run",
         TEMPLATE,

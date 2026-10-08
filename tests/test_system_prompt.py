@@ -23,16 +23,16 @@ def system_of(executor):
 def test_user_system_and_json_instruction_are_separate_paragraphs():
     executor = OpenAICompatible("m", system="Sois bref.", output_model=Sortie)
     content = system_of(executor)
-    assert content.startswith("Sois bref.\n\nRéponds uniquement par un objet JSON")
-    assert "bref.Réponds" not in content
+    assert content.startswith("Sois bref.\n\nAnswer only with a valid JSON object")
+    assert "bref.Answer" not in content
 
 
 def test_trailing_newlines_are_not_doubled():
     content = system_of(OpenAICompatible("m", system="Sois bref.\n\n", output_model=Sortie))
-    assert content.startswith("Sois bref.\n\nRéponds")
+    assert content.startswith("Sois bref.\n\nAnswer")
 
 
 def test_json_instruction_alone_and_system_alone_unchanged():
-    assert system_of(OpenAICompatible("m", output_model=Sortie)).startswith("Réponds uniquement")
+    assert system_of(OpenAICompatible("m", output_model=Sortie)).startswith("Answer only")
     assert system_of(OpenAICompatible("m", system="Sois bref.")) == "Sois bref."
     assert system_of(OpenAICompatible("m")) is None

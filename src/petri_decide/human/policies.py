@@ -1,11 +1,11 @@
-"""Politiques de revue humaine.
+"""Human review policies.
 
-Chaque paire de transitions ``human: approve`` / ``human: reject`` désigne un
-``reviewer`` (par défaut ``default``). Chaque relecteur a sa propre politique :
-un expert sinistres et un manager ne valident pas les mêmes choses.
+Each pair of ``human: approve`` / ``human: reject`` transitions designates a
+``reviewer`` (``default`` by default). Each reviewer has its own policy: a claims expert
+and a manager do not approve the same things.
 
-Une politique est un appelable ``(TaskView) -> bool`` : ``True`` = approuvé.
-En production, branchez votre outil de workflow (ticket, file de validation...).
+A policy is a callable ``(TaskView) -> bool``: ``True`` = approved. In production, plug
+in your workflow tool (ticket, approval queue...).
 """
 
 from __future__ import annotations
@@ -23,55 +23,55 @@ HUMAN_TYPES = ("approve_all", "reject_all", "reject_if_matches", "interactive")
 
 @runtime_checkable
 class HumanPolicy(Protocol):
-    """Contrat d'une politique humaine."""
+    """Contract of a human policy."""
 
     def __call__(self, task: TaskView) -> bool:
-        """``True`` pour approuver, ``False`` pour rejeter."""
+        """``True`` to approve, ``False`` to reject."""
         ...
 
 
 class ApproveAll:
-    """Approuve tout (valeur par défaut, pratique pour les essais)."""
+    """Approve everything (default value, handy for trials)."""
 
     def __call__(self, task: TaskView) -> bool:  # noqa: ARG002 (protocole HumanPolicy)
-        """Toujours ``True``."""
+        """Always ``True``."""
         return True
 
 
 class RejectAll:
-    """Rejette tout."""
+    """Reject everything."""
 
     def __call__(self, task: TaskView) -> bool:  # noqa: ARG002 (protocole HumanPolicy)
-        """Toujours ``False``."""
+        """Always ``False``."""
         return False
 
 
 class RejectIfMatches:
-    """Rejette si l'expression régulière apparaît dans le texte ou la dernière sortie.
+    """Reject if the regular expression appears in the text or the last output.
 
     Args:
-        pattern: expression régulière (``re.search``).
+        pattern: regular expression (``re.search``).
     """
 
     def __init__(self, pattern: str) -> None:
         try:
             self._pattern = re.compile(pattern)
         except re.error as exc:
-            raise ConfigError(f"expression régulière invalide : {exc}") from None
+            raise ConfigError(f"invalid regular expression: {exc}") from None
 
     def __call__(self, task: TaskView) -> bool:
-        """``False`` si le motif est trouvé."""
+        """``False`` if the pattern is found."""
         haystack = f"{task.text}\n{task.output if task.output is not None else ''}"
         return self._pattern.search(haystack) is None
 
 
 class Interactive:
-    """Demande la validation dans le terminal (``o``, ``oui``, ``y``, ``yes`` : approuver).
+    """Ask for approval in the terminal (``y``, ``yes``, ``o``, ``oui``: approve).
 
     Args:
-        ask: fonction qui pose la question et renvoie la réponse (défaut ``input``) ; ``o``,
-            ``oui``, ``y`` ou ``yes`` approuvent.
-        show: fonction d'affichage de la tâche (défaut ``print``).
+        ask: function that asks the question and returns the answer (default ``input``);
+            ``y``, ``yes``, ``o`` or ``oui`` approve.
+        show: function that displays the task (default ``print``).
     """
 
     def __init__(
@@ -83,21 +83,21 @@ class Interactive:
         self._show = show
 
     def __call__(self, task: TaskView) -> bool:
-        """Affiche la tâche et attend une réponse."""
-        self._show(f"[revue {task.transition}] {task.text}")
+        """Display the task and wait for an answer."""
+        self._show(f"[review {task.transition}] {task.text}")
         if task.output is not None:
-            self._show(f"Sortie : {task.output}")
-        return self._ask("Approuver ? [o/N] ").strip().casefold() in {"o", "oui", "y", "yes"}
+            self._show(f"Output: {task.output}")
+        return self._ask("Approve? [y/N] ").strip().casefold() in {"o", "oui", "y", "yes"}
 
 
 def build_policy(name: str, spec: Mapping[str, Any]) -> HumanPolicy:
-    """Instancie la politique du relecteur ``name`` décrite par ``spec``."""
+    """Instantiate the policy of the reviewer ``name`` described by ``spec``."""
     where = f"humans.{name}"
     kind = spec.get("type", "approve_all")
     allowed = {"type", "pattern"} if kind == "reject_if_matches" else {"type"}
     unknown = sorted(set(spec) - allowed)
     if unknown:
-        raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
+        raise ConfigError(f"{where}: unknown key(s) {unknown}")
     if kind == "approve_all":
         return ApproveAll()
     if kind == "reject_all":
@@ -106,6 +106,6 @@ def build_policy(name: str, spec: Mapping[str, Any]) -> HumanPolicy:
         return Interactive()
     if kind == "reject_if_matches":
         if "pattern" not in spec:
-            raise ConfigError(f"{where}.pattern : obligatoire")
+            raise ConfigError(f"{where}.pattern: required")
         return RejectIfMatches(str(spec["pattern"]))
-    raise ConfigError(f"{where}.type : {kind!r} inconnu (attendu : {', '.join(HUMAN_TYPES)})")
+    raise ConfigError(f"{where}.type: unknown {kind!r} (expected: {', '.join(HUMAN_TYPES)})")

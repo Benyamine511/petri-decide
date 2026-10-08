@@ -1,4 +1,4 @@
-"""Points d'entrée les plus courts : ``load`` et ``example_config``."""
+"""Shortest entry points: ``load`` and ``example_config``."""
 
 from __future__ import annotations
 
@@ -11,10 +11,10 @@ from .orchestrator import Orchestrator
 
 
 def load(config: str | Path | dict[str, Any] | WorkflowConfig, **options: Any) -> Orchestrator:
-    """Charge un workflow, le **prouve**, et renvoie l'orchestrateur prêt à ``run``.
+    """Load a workflow, **prove** it, and return the orchestrator ready to ``run``.
 
-    Équivaut à ``Orchestrator(config, **options)`` ; ``options`` reprend les mêmes
-    paramètres (``executors``, ``checkpoints``, ``audit``, ``retention``...).
+    Same as ``Orchestrator(config, **options)``; ``options`` takes the same parameters
+    (``executors``, ``checkpoints``, ``audit``, ``retention``...).
 
     >>> import petri_decide
     >>> workflow = petri_decide.load(petri_decide.example_config())
@@ -25,11 +25,10 @@ def load(config: str | Path | dict[str, Any] | WorkflowConfig, **options: Any) -
 
 
 def example_config() -> Path:
-    """Chemin du workflow de référence fourni avec le paquet (sans clé ni modèle).
+    """Path of the reference workflow shipped with the package (no key, no model).
 
-    Routeur par mots-clés, exécutants ``echo`` et relecteur ``approve_all`` déclaré : il
-    tourne tel quel, pour essayer l'API. ``petri-decide init`` en écrit une copie
-    commentée à modifier.
+    Keyword router, ``echo`` executors and a declared ``approve_all`` reviewer: it runs
+    as is, to try the API. ``petri-decide init`` writes a commented copy to edit.
 
     Example:
         >>> from petri_decide import example_config, load_config

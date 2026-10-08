@@ -1,20 +1,19 @@
-"""Stockage des checkpoints de runs.
+"""Storage of run checkpoints.
 
-Le **marquage** du réseau, plus les données de la tâche, constitue l'état complet
-d'un run : c'est exactement ce que l'on sauvegarde après chaque pas. Un run
-interrompu (crash, redémarrage) reprend au dernier pas validé avec
-``Orchestrator.resume(run_id)``.
+The net's **marking**, plus the task's data, is the complete state of a run: exactly
+what is saved after each step. An interrupted run (crash, restart) resumes at the last
+validated step with ``Orchestrator.resume(run_id)``.
 
-Sémantique *au moins une fois* : le pas en cours au moment du crash est rejoué ;
-un exécutant qui produit un effet de bord externe doit donc être idempotent.
+*At least once* semantics: the step in progress at the time of the crash is replayed; an
+executor that produces an external side effect must therefore be idempotent.
 
-**Exclusivité.** Un même ``run_id`` ne s'exécute qu'une fois à la fois : l'orchestrateur
-le *réserve* (``claim``) avant tout traitement et le libère (``release``) à la fin.
-``FileCheckpointStore`` utilise un verrou de fichier du système (``<run_id>.lock``),
-libéré automatiquement par le système si le processus meurt : pas de verrou orphelin
-après un crash, la reprise reste possible. Un stockage maison peut implémenter
-``claim``/``release`` (:class:`SupportsClaims`) pour une exclusivité entre machines ;
-sinon, l'exclusivité est garantie dans le processus seulement.
+**Exclusivity.** A given ``run_id`` only runs once at a time: the orchestrator
+*claims* it (``claim``) before any processing and releases it (``release``) at the end.
+``FileCheckpointStore`` uses an OS file lock (``<run_id>.lock``), released automatically
+by the OS if the process dies: no orphan lock after a crash, resumption stays possible.
+A custom store can implement ``claim``/``release`` (:class:`SupportsClaims`) for
+exclusivity across machines; otherwise, exclusivity is guaranteed within the process
+only.
 """
 
 from __future__ import annotations
@@ -38,16 +37,16 @@ from typing import IO, Any, Protocol, runtime_checkable
 from .._fs import fsync_directory
 from ..errors import CheckpointError, RunLockedError
 
-# Plateforme lue à l'exécution (et non à l'import) : les tests simulent Windows en
-# remplaçant ce drapeau et le module ``msvcrt``.
+# Platform read at run time (not at import): tests simulate Windows by replacing this
+# flag and the ``msvcrt`` module.
 _WINDOWS = sys.platform == "win32"
-# Octet verrouillé sous Windows : loin du contenu, pour que les autres processus puissent
-# lire le détenteur (msvcrt.locking interdit la lecture de la zone verrouillée).
+# Byte locked on Windows: far from the content, so that other processes can read the
+# holder (msvcrt.locking forbids reading the locked region).
 _LOCK_OFFSET = 1 << 30
 _REPLACE_ATTEMPTS = 5
 
 _RUN_ID = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")
-# Noms de périphériques réservés par Windows, même suivis d'une extension (CON.json...).
+# Device names reserved by Windows, even followed by an extension (CON.json...).
 _RESERVED = frozenset(
     {"CON", "PRN", "AUX", "NUL"}
     | {f"COM{i}" for i in range(1, 10)}
@@ -56,18 +55,18 @@ _RESERVED = frozenset(
 
 
 def check_run_id(run_id: str) -> str:
-    """Valide un identifiant de run (sûr comme nom de fichier).
+    """Validate a run identifier (safe as a file name).
 
     Args:
-        run_id: identifiant à valider (1 à 128 caractères parmi lettres, chiffres, ``_``,
-            ``-``, ``.`` ; pas de nom réservé par Windows).
+        run_id: identifier to validate (1 to 128 characters among letters, digits, ``_``,
+            ``-``, ``.``; no name reserved by Windows).
     """
     if not _RUN_ID.match(run_id):
-        raise CheckpointError(f"identifiant de run invalide : {run_id!r}")
+        raise CheckpointError(f"invalid run identifier: {run_id!r}")
     if run_id.split(".", 1)[0].upper() in _RESERVED:
         raise CheckpointError(
-            f"identifiant de run invalide : {run_id!r} (nom réservé par Windows, "
-            "refusé partout pour que les checkpoints restent portables)"
+            f"invalid run identifier: {run_id!r} (name reserved by Windows, refused "
+            "everywhere so that checkpoints stay portable)"
         )
     return run_id
 
@@ -76,10 +75,10 @@ _DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
 
 
 def parse_duration(value: str | float | timedelta) -> float:
-    """Convertit une durée en secondes.
+    """Convert a duration to seconds.
 
-    Accepte un ``timedelta``, un nombre de secondes, ou ``"30d"``, ``"12h"``, ``"45m"``,
-    ``"3600s"`` ; lève une ``ValueError`` claire sinon (durée négative comprise).
+    Accepts a ``timedelta``, a number of seconds, or ``"30d"``, ``"12h"``, ``"45m"``,
+    ``"3600s"``; raises a clear ``ValueError`` otherwise (negative duration included).
 
     Example:
         >>> parse_duration("30d"), parse_duration("12h"), parse_duration(90)
@@ -88,7 +87,7 @@ def parse_duration(value: str | float | timedelta) -> float:
     if isinstance(value, timedelta):
         seconds = value.total_seconds()
     elif isinstance(value, bool):
-        raise ValueError(f"durée invalide {value!r}")
+        raise ValueError(f"invalid duration {value!r}")
     elif isinstance(value, int | float):
         seconds = float(value)
     elif isinstance(value, str):
@@ -99,19 +98,19 @@ def parse_duration(value: str | float | timedelta) -> float:
             seconds = float(number) * _DURATION_UNITS[unit]
         except ValueError:
             raise ValueError(
-                f"durée invalide {value!r} (exemples : 30d, 12h, 45m, 3600s)"
+                f"invalid duration {value!r} (examples: 30d, 12h, 45m, 3600s)"
             ) from None
     else:
-        raise ValueError(f"durée invalide {value!r}")
+        raise ValueError(f"invalid duration {value!r}")
     if seconds < 0 or math.isnan(seconds):
-        raise ValueError(f"durée invalide {value!r} : négative")
+        raise ValueError(f"invalid duration {value!r}: negative")
     return seconds
 
 
 def _seconds(older_than: float | timedelta) -> float:
     seconds = older_than.total_seconds() if isinstance(older_than, timedelta) else older_than
     if seconds < 0:
-        raise ValueError("older_than doit être positif ou nul")
+        raise ValueError("older_than must be positive or zero")
     return float(seconds)
 
 
@@ -121,10 +120,10 @@ def _purgeable(state: dict[str, Any] | None, finished_only: bool) -> bool:
 
 @runtime_checkable
 class SupportsPurge(Protocol):
-    """Stockage capable de supprimer les vieux checkpoints (rétention)."""
+    """Store able to delete old checkpoints (retention)."""
 
     def purge(self, older_than: float | timedelta = 0, *, finished_only: bool = True) -> list[str]:
-        """Supprime les checkpoints plus vieux que ``older_than`` ; renvoie leurs run_id."""
+        """Delete the checkpoints older than ``older_than``; return their run_id."""
         ...
 
 
@@ -133,53 +132,53 @@ class CheckpointStore(Protocol):
     """Contrat d'un stockage de checkpoints."""
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
-        """Enregistre (ou remplace) l'état du run."""
+        """Save (or replace) the state of the run."""
         ...
 
     def load(self, run_id: str) -> dict[str, Any] | None:
-        """État du run, ou ``None`` s'il est inconnu."""
+        """State of the run, or ``None`` if it is unknown."""
         ...
 
     def delete(self, run_id: str) -> None:
-        """Supprime l'état du run (sans erreur s'il n'existe pas)."""
+        """Delete the state of the run (no error if it does not exist)."""
         ...
 
     def list_runs(self) -> list[str]:
-        """Identifiants des runs enregistrés."""
+        """Identifiers of the saved runs."""
         ...
 
 
 @runtime_checkable
 class SupportsClaims(Protocol):
-    """Réservation exclusive d'un ``run_id`` (facultative pour un stockage maison)."""
+    """Exclusive claim of a ``run_id`` (optional for a custom store)."""
 
     def claim(self, run_id: str) -> None:
-        """Réserve le run ou lève :class:`~petri_decide.errors.RunLockedError` s'il est pris.
+        """Claim the run or raise :class:`~petri_decide.errors.RunLockedError` if it is taken.
 
-        Une réservation dont le détenteur a disparu (processus arrêté) doit être reprise.
+        A claim whose holder has disappeared (stopped process) must be taken over.
         """
         ...
 
     def release(self, run_id: str) -> None:
-        """Libère la réservation (sans erreur si elle n'est pas détenue)."""
+        """Release the claim (no error if it is not held)."""
         ...
 
 
 def locked_message(run_id: str, holder: str = "") -> str:
-    """Message d'erreur d'un run déjà en cours, avec la marche à suivre."""
+    """Error message of a run already in progress, with what to do."""
     where = f" ({holder})" if holder else ""
     return (
-        f"run {run_id!r} déjà en cours d'exécution{where} : rien n'a été exécuté. "
-        "Attendez la fin de l'autre exécution ; si elle a été interrompue, reprenez le run "
-        "avec resume() (ou `petri-decide resume`)"
+        f"run {run_id!r} already running{where}: nothing was executed. "
+        "Wait for the other execution to finish; if it was interrupted, resume the run "
+        "with resume() (or `petri-decide resume`)"
     )
 
 
 class MemoryCheckpointStore:
-    """Checkpoints en mémoire (tests).
+    """In-memory checkpoints (tests).
 
     Args:
-        clock: horloge (secondes) qui date les sauvegardes, utilisée par la purge.
+        clock: clock (seconds) that dates the saves, used by the purge.
     """
 
     def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
@@ -190,40 +189,40 @@ class MemoryCheckpointStore:
         self._clock = clock
 
     def claim(self, run_id: str) -> None:
-        """Réserve le run dans ce stockage (exclusif entre threads)."""
+        """Claim the run in this store (exclusive across threads)."""
         with self._lock:
             if check_run_id(run_id) in self._claims:
-                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+                raise RunLockedError(locked_message(run_id, "in this process"))
             self._claims.add(run_id)
 
     def release(self, run_id: str) -> None:
-        """Libère la réservation."""
+        """Release the claim."""
         with self._lock:
             self._claims.discard(run_id)
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
-        """Copie profonde via JSON : l'état stocké ne bouge plus ensuite."""
+        """Deep copy through JSON: the stored state no longer moves afterwards."""
         payload = json.dumps(state)
         with self._lock:
             self._states[check_run_id(run_id)] = payload
             self._saved_at[run_id] = self._clock()
 
     def load(self, run_id: str) -> dict[str, Any] | None:
-        """Relit l'état."""
+        """Read the state back."""
         with self._lock:
             payload = self._states.get(check_run_id(run_id))
         return None if payload is None else dict(json.loads(payload))
 
     def delete(self, run_id: str) -> None:
-        """Supprime l'état."""
+        """Delete the state."""
         with self._lock:
             self._states.pop(check_run_id(run_id), None)
             self._saved_at.pop(run_id, None)
 
     def purge(self, older_than: float | timedelta = 0, *, finished_only: bool = True) -> list[str]:
-        """Supprime les runs (terminés, par défaut) sauvegardés il y a plus de ``older_than``.
+        """Delete the runs (finished ones, by default) saved more than ``older_than`` ago.
 
-        Les runs en cours d'exécution (réservés) ne sont jamais supprimés.
+        Runs in progress (claimed) are never deleted.
         """
         limit = self._clock() - _seconds(older_than)
         purged: list[str] = []
@@ -238,16 +237,16 @@ class MemoryCheckpointStore:
         return purged
 
     def list_runs(self) -> list[str]:
-        """Identifiants triés."""
+        """Sorted identifiers."""
         with self._lock:
             return sorted(self._states)
 
 
 class FileCheckpointStore:
-    """Un fichier JSON par run, écrit de façon atomique (fichier temporaire puis renommage).
+    """One JSON file per run, written atomically (temporary file then rename).
 
     Args:
-        directory: dossier des checkpoints (créé au besoin) ; de préférence sur un disque local.
+        directory: checkpoint directory (created if needed); preferably on a local disk.
     """
 
     def __init__(self, directory: str | Path) -> None:
@@ -259,22 +258,22 @@ class FileCheckpointStore:
     def _path(self, run_id: str) -> Path:
         return self.directory / f"{check_run_id(run_id)}.json"
 
-    # -- réservation exclusive -------------------------------------------------------
+    # -- exclusive claim -------------------------------------------------------------
 
     def _lock_path(self, run_id: str) -> Path:
         return self.directory / f"{check_run_id(run_id)}.lock"
 
     def claim(self, run_id: str) -> None:
-        """Réserve le run par un verrou de fichier du système (``<run_id>.lock``).
+        """Claim the run with an OS file lock (``<run_id>.lock``).
 
-        Exclusif entre threads et entre processus partageant le dossier. Le système
-        libère le verrou si le processus meurt : un fichier ``.lock`` restant après un
-        crash n'empêche donc pas la reprise.
+        Exclusive across threads and across processes sharing the directory. The OS
+        releases the lock if the process dies: a ``.lock`` file left after a crash
+        therefore does not prevent resumption.
         """
         path = self._lock_path(run_id)
         with self._held_lock:
             if run_id in self._held:
-                raise RunLockedError(locked_message(run_id, "dans ce processus"))
+                raise RunLockedError(locked_message(run_id, "in this process"))
             while True:
                 stream = path.open("a+", encoding="utf-8")
                 try:
@@ -286,7 +285,7 @@ class FileCheckpointStore:
                 except BaseException:
                     stream.close()
                     raise
-                # Le fichier a pu être supprimé (libération) entre l'ouverture et le verrou.
+                # The file may have been deleted (release) between opening and locking.
                 try:
                     same = os.fstat(stream.fileno()).st_ino == path.stat().st_ino
                 except FileNotFoundError:
@@ -309,28 +308,28 @@ class FileCheckpointStore:
             self._held[run_id] = stream
 
     def release(self, run_id: str) -> None:
-        """Libère la réservation (supprime le fichier ``.lock`` puis rend le verrou)."""
+        """Release the claim (deletes the ``.lock`` file then gives the lock back)."""
         with self._held_lock:
             stream = self._held.pop(run_id, None)
             if stream is None:
                 return
             if _WINDOWS:
-                # Windows refuse de supprimer un fichier ouvert : on rend d'abord le
-                # verrou ; si un autre processus a rouvert le fichier entre-temps, la
-                # suppression échoue sans dommage (il le réutilise).
+                # Windows refuses to delete an open file: the lock is given back first; if
+                # another process reopened the file in the meantime, the deletion fails
+                # harmlessly (it reuses it).
                 stream.close()
                 with contextlib.suppress(OSError):
                     self._lock_path(run_id).unlink()
                 return
             with contextlib.suppress(OSError):
                 self._lock_path(run_id).unlink()
-            stream.close()  # rend le verrou du système
+            stream.close()  # gives the OS lock back
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
-        """Écrit l'état sans jamais laisser un fichier à moitié écrit.
+        """Write the state without ever leaving a half-written file.
 
-        Fichier temporaire synchronisé (``fsync``), renommage atomique (``os.replace``),
-        puis ``fsync`` du dossier : après le retour, l'état survit à une coupure de courant.
+        Synced temporary file (``fsync``), atomic rename (``os.replace``), then ``fsync``
+        of the directory: after returning, the state survives a power cut.
         """
         target = self._path(run_id)
         handle, temporary = tempfile.mkstemp(dir=self.directory, prefix=".tmp-", suffix=".json")
@@ -340,13 +339,13 @@ class FileCheckpointStore:
                 stream.flush()
                 os.fsync(stream.fileno())
             _replace(temporary, target)
-            fsync_directory(self.directory)  # le renommage lui-même survit à une coupure
+            fsync_directory(self.directory)  # the rename itself survives a power cut
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
 
     def load(self, run_id: str) -> dict[str, Any] | None:
-        """Relit l'état ; lève :class:`CheckpointError` si le fichier est illisible."""
+        """Read the state back; raises :class:`CheckpointError` if the file is unreadable."""
         path = self._path(run_id)
         if not path.exists():
             return None
@@ -354,15 +353,15 @@ class FileCheckpointStore:
             return dict(json.loads(path.read_text(encoding="utf-8")))
         except (json.JSONDecodeError, OSError) as exc:
             raise CheckpointError(
-                f"checkpoint illisible pour {run_id!r} : {type(exc).__name__}"
+                f"unreadable checkpoint for {run_id!r}: {type(exc).__name__}"
             ) from None
 
     def delete(self, run_id: str) -> None:
-        """Supprime le fichier du run."""
+        """Delete the run's file."""
         self._path(run_id).unlink(missing_ok=True)
 
     def list_runs(self) -> list[str]:
-        """Identifiants triés."""
+        """Sorted identifiers."""
         return sorted(
             p.stem for p in self.directory.glob("*.json") if not p.name.startswith(".tmp-")
         )
@@ -374,11 +373,11 @@ class FileCheckpointStore:
         finished_only: bool = True,
         now: float | None = None,
     ) -> list[str]:
-        """Supprime les checkpoints (de runs terminés, par défaut) plus vieux que ``older_than``.
+        """Delete the checkpoints (of finished runs, by default) older than ``older_than``.
 
-        L'âge est celui de la dernière sauvegarde (date du fichier). Un run en cours
-        d'exécution (verrou ``.lock`` tenu) n'est jamais supprimé ; un checkpoint illisible
-        n'est supprimé qu'avec ``finished_only=False``. Renvoie les ``run_id`` supprimés.
+        The age is that of the last save (file date). A run in progress (``.lock`` lock
+        held) is never deleted; an unreadable checkpoint is only deleted with
+        ``finished_only=False``. Returns the deleted ``run_id``.
         """
         limit = (time.time() if now is None else now) - _seconds(older_than)
         purged: list[str] = []
@@ -392,7 +391,7 @@ class FileCheckpointStore:
             try:
                 self.claim(run_id)
             except RunLockedError:
-                continue  # en cours d'exécution
+                continue  # in progress
             try:
                 try:
                     state = self.load(run_id)
@@ -409,11 +408,11 @@ class FileCheckpointStore:
 
 
 def _try_lock(stream: IO[str]) -> None:
-    """Verrou exclusif non bloquant ; ``BlockingIOError`` s'il est déjà pris.
+    """Non-blocking exclusive lock; ``BlockingIOError`` if it is already taken.
 
-    POSIX : ``fcntl.flock`` sur tout le fichier. Windows : ``msvcrt.locking`` sur un
-    octet situé à ``_LOCK_OFFSET`` (au-delà du contenu) ; le système rend le verrou à la
-    fermeture du fichier ou à la mort du processus, comme ``flock``.
+    POSIX: ``fcntl.flock`` on the whole file. Windows: ``msvcrt.locking`` on a byte at
+    ``_LOCK_OFFSET`` (beyond the content); the OS gives the lock back when the file is
+    closed or the process dies, like ``flock``.
     """
     if _WINDOWS:
         msvcrt: Any = importlib.import_module("msvcrt")
@@ -431,10 +430,10 @@ def _try_lock(stream: IO[str]) -> None:
 
 
 def _replace(source: str, target: Path) -> None:
-    """Renomme atomiquement ``source`` en ``target`` (``os.replace``).
+    """Atomically rename ``source`` to ``target`` (``os.replace``).
 
-    Sous Windows, réessaie brièvement si la cible est ouverte ailleurs (lecteur
-    concurrent, antivirus, indexation), ce qui y lève ``PermissionError``.
+    On Windows, retries briefly if the target is open elsewhere (concurrent reader,
+    antivirus, indexing), which raises ``PermissionError`` there.
     """
     for attempt in range(_REPLACE_ATTEMPTS):
         try:
@@ -447,9 +446,9 @@ def _replace(source: str, target: Path) -> None:
 
 
 def _read_holder(path: Path) -> str:
-    """Détenteur d'un verrou, d'après le contenu du fichier (diagnostic seulement)."""
+    """Holder of a lock, from the file's content (diagnosis only)."""
     try:
         info = json.loads(path.read_text(encoding="utf-8"))
-        return f"processus {info['pid']} sur l'hôte {info['host']}, depuis {info['since']}"
+        return f"process {info['pid']} on host {info['host']}, since {info['since']}"
     except (OSError, ValueError, KeyError, TypeError):
         return ""

@@ -1,23 +1,23 @@
-"""Routeurs GLiNER2.5-Decide, exécutés **localement** sur CPU.
+"""GLiNER2.5-Decide routers, run **locally** on CPU.
 
-Les poids sont téléchargés depuis Hugging Face au premier lancement puis mis en
-cache ; aucun service distant n'est appelé à l'inférence. Aucun entraînement n'est
-nécessaire : le modèle lit le nom et la description de chaque label.
+The weights are downloaded from Hugging Face on the first launch then cached; no remote
+service is called at inference. No training is needed: the model reads the name and the
+description of each label.
 
-* :class:`GlinerRouter` : paquet ``gliner2`` + PyTorch (extra ``[gliner]``).
-* :class:`GlinerOnnxRouter` : export ONNX du chemin de classification, avec
-  onnxruntime, sans PyTorch (extra ``[onnx]``) ; la version INT8 est environ deux
-  fois plus rapide sur CPU mais déplace les probabilités : **recalibrez** ensuite.
+* :class:`GlinerRouter`: ``gliner2`` package + PyTorch (``[gliner]`` extra).
+* :class:`GlinerOnnxRouter`: ONNX export of the classification path, with onnxruntime,
+  without PyTorch (``[onnx]`` extra); the INT8 version is about twice as fast on CPU but
+  shifts the probabilities: **recalibrate** afterwards.
 
-Pour le français, utilisez ``fastino/GLiNER2.5-multi-Decide``.
+For French, use ``fastino/GLiNER2.5-multi-Decide``.
 
-**Chargement paresseux et partagé.** La construction d'un routeur vérifie seulement les
-dépendances et les fichiers (rapide, erreurs claires au démarrage) ; le modèle lui-même
-(plusieurs secondes) est chargé au **premier** appel, ou par :meth:`load`. Les routeurs
-qui désignent le même modèle (même export et même fichier ONNX, ou même dépôt et même
-device) **partagent** une seule instance dans le processus, y compris entre plusieurs
-orchestrateurs ; l'inférence sur une instance partagée est sérialisée par un verrou.
-``shared=False`` donne une instance propre ; :func:`clear_shared_models` libère le cache.
+**Lazy, shared loading.** Building a router only checks the dependencies and the files
+(fast, clear errors at startup); the model itself (several seconds) is loaded on the
+**first** call, or by :meth:`load`. Routers that designate the same model (same export
+and same ONNX file, or same repository and same device) **share** a single instance in
+the process, including across several orchestrators; inference on a shared instance is
+serialized by a lock. ``shared=False`` gives an own instance; :func:`clear_shared_models`
+releases the cache.
 """
 
 from __future__ import annotations
@@ -73,13 +73,13 @@ def is_quantized(model_file: str) -> bool:
 
 
 class _SharedModel:
-    """Modèle chargé une seule fois, à la demande (thread-safe)."""
+    """Model loaded only once, on demand (thread-safe)."""
 
     def __init__(self, factory: Callable[[], Any]) -> None:
         self._factory = factory
         self._value: Any = None
         self._load_lock = threading.Lock()
-        self.lock = threading.Lock()  # sérialise l'inférence sur l'instance partagée
+        self.lock = threading.Lock()  # serializes inference on the shared instance
 
     @property
     def loaded(self) -> bool:
@@ -108,7 +108,7 @@ def _shared_model(key: tuple[str, ...], factory: Callable[[], Any], share: bool)
 
 
 def clear_shared_models() -> None:
-    """Oublie les modèles GLiNER partagés (ils seront rechargés au prochain usage)."""
+    """Forget the shared GLiNER models (they are reloaded on next use)."""
     with _SHARED_LOCK:
         _SHARED.clear()
 
@@ -136,7 +136,7 @@ def check_prompt_text(value: str, where: str) -> str:
     marker = reserved_marker(value)
     if marker is not None:
         raise ConfigError(
-            f"{where} : {marker!r} is reserved by the GLiNER2 prompt syntax (reserved: "
+            f"{where}: {marker!r} is reserved by the GLiNER2 prompt syntax (reserved: "
             f"{' '.join(RESERVED_MARKERS)}); gliner2 refuses it because it would corrupt the "
             "alignment between scores and labels"
         )
@@ -152,23 +152,24 @@ def check_task_name(value: Any, where: str) -> str:
     """
     if not isinstance(value, str) or not _TASK_NAME.match(value):
         raise ConfigError(
-            f"{where} : invalid task name {value!r} (an identifier such as 'route' or 'intent')"
+            f"{where}: invalid task name {value!r} (an identifier such as 'route' or 'intent')"
         )
     return value
 
 
 class GlinerRouter:
-    """GLiNER2 via l'API ``gliner2.classification`` (tâche mono-label, softmax).
+    """GLiNER2 through the ``gliner2.classification`` API (single-label task, softmax).
 
     Args:
-        model: dépôt Hugging Face du modèle (défaut ``fastino/GLiNER2.5-multi-Decide``).
-        device: périphérique PyTorch (``"cpu"``, ``"cuda"``…).
-        threads: nombre de threads PyTorch (``torch.set_num_threads``, réglage global du
-            processus) ; ``None`` : inchangé.
-        examples: paires ``(texte, label)`` placées dans le prompt (few-shot) ; vide par défaut
-            (clé YAML ``few_shot: true`` pour y mettre les ``examples`` du point).
-        shared: partage le modèle chargé avec les autres routeurs du même dépôt et du même
-            ``device`` (``False`` : instance propre).
+        model: Hugging Face repository of the model (default
+            ``fastino/GLiNER2.5-multi-Decide``).
+        device: PyTorch device (``"cpu"``, ``"cuda"``…).
+        threads: number of PyTorch threads (``torch.set_num_threads``, a process-wide
+            setting); ``None``: unchanged.
+        examples: ``(text, label)`` pairs placed in the prompt (few-shot); empty by default
+            (YAML key ``few_shot: true`` to put the point's ``examples`` there).
+        shared: share the loaded model with the other routers of the same repository and
+            the same ``device`` (``False``: own instance).
         task: task name at the start of the prompt (default ``"route"``); part of what the
             model reads, so it can be tuned like the instruction (recalibrate after a change).
         default_instruction: instruction sent when the point's instruction is empty
@@ -196,7 +197,7 @@ class GlinerRouter:
                 torch.set_num_threads(threads)
             classification: Any = importlib.import_module("gliner2.classification")
         except ModuleNotFoundError as exc:
-            raise _missing(exc, "gliner", "gliner2[local] : PyTorch, transformers") from None
+            raise _missing(exc, "gliner", "gliner2[local]: PyTorch, transformers") from None
         self._schema_cls = classification.ClassificationSchema
         classifier_cls = classification.Classifier
         self._shared = _shared_model(
@@ -208,7 +209,7 @@ class GlinerRouter:
         self.device = device
         self._examples = tuple(examples)
         self.examples = self._examples
-        """Exemples few-shot transmis au modèle (vide : aucun)."""
+        """Few-shot examples passed to the model (empty: none)."""
         self._schemas: dict[tuple[Any, ...], Any] = {}
         self._lock = threading.Lock()
 
@@ -228,7 +229,7 @@ class GlinerRouter:
     def probabilities(
         self, text: str, labels: Sequence[LabelSpec], instruction: str
     ) -> Mapping[str, float]:
-        """Probabilités softmax des labels pour ``text`` (charge le modèle au premier appel)."""
+        """Softmax probabilities of the labels for ``text`` (loads the model on first call)."""
         schema = self._schema(labels, instruction)
         classifier = self._shared.get()
         with self._shared.lock:
@@ -236,26 +237,26 @@ class GlinerRouter:
         return {str(k): float(v) for k, v in dict(result.probabilities(self.task)).items()}
 
     def load(self) -> GlinerRouter:
-        """Charge le modèle maintenant (sinon : au premier appel) ; renvoie le routeur."""
+        """Load the model now (otherwise: on the first call); returns the router."""
         self._shared.get()
         return self
 
     @property
     def loaded(self) -> bool:
-        """Vrai si le modèle est déjà en mémoire."""
+        """True if the model is already in memory."""
         return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance."""
+        """Description for the provenance."""
         return {"type": "gliner", "model": self.model, "device": self.device}
 
 
 def _missing(exc: ModuleNotFoundError, extra: str, content: str) -> ConfigError:
-    """Dépendance optionnelle absente → message qui dit quoi installer."""
+    """Missing optional dependency → message that says what to install."""
     name = exc.name or str(exc)
     return ConfigError(
-        f"routeur {'gliner-onnx' if extra == 'onnx' else 'gliner'} : module {name!r} "
-        f'introuvable ; installez l\'extra : pip install "petri-decide[{extra}]" ({content})'
+        f"router {'gliner-onnx' if extra == 'onnx' else 'gliner'}: module {name!r} "
+        f'not found; install the extra: pip install "petri-decide[{extra}]" ({content})'
     )
 
 
@@ -271,36 +272,36 @@ def _accepts(callable_: Any, name: str) -> bool:
 
 
 def _accepts_examples(task_cls: Any) -> bool:
-    """Vrai si le ``Task`` du runtime ONNX accepte l'argument ``examples``."""
+    """True if the ONNX runtime's ``Task`` accepts the ``examples`` argument."""
     return _accepts(task_cls, "examples")
 
 
 class GlinerOnnxRouter:
-    """GLiNER2 exporté en ONNX, sans PyTorch (optimisé CPU).
+    """GLiNER2 exported to ONNX, without PyTorch (CPU-optimized).
 
-    ``export_dir`` contient ``model.onnx`` (ou ``model_int8.onnx``),
-    ``tokenizer.json`` et le runtime de référence ``gliner_onnx.py`` fourni avec
-    l'export (par exemple ``nishparadox/gliner2.5-decide-onnx``).
+    ``export_dir`` contains ``model.onnx`` (or ``model_int8.onnx``), ``tokenizer.json``
+    and the reference runtime ``gliner_onnx.py`` shipped with the export (for example
+    ``nishparadox/gliner2.5-decide-onnx``).
 
-    ``examples`` (paires ``(texte, label)``, few-shot) sont transmis au runtime comme le
-    fait :class:`GlinerRouter` : le ``Task`` du runtime de référence les place dans le
-    prompt exactement comme gliner2 (``[EXAMPLE] texte [OUTPUT] label`` ; probabilités
-    identiques à PyTorch à 2e-6 près, mesuré). Un runtime dont le ``Task`` n'accepte pas
-    ``examples`` est **refusé** (``ConfigError``) quand des exemples sont demandés, au lieu
-    de les ignorer en silence (0.4.0).
+    ``examples`` (``(text, label)`` pairs, few-shot) are passed to the runtime as
+    :class:`GlinerRouter` does: the reference runtime's ``Task`` places them in the prompt
+    exactly like gliner2 (``[EXAMPLE] text [OUTPUT] label``; probabilities identical to
+    PyTorch within 2e-6, measured). A runtime whose ``Task`` does not accept ``examples``
+    is **refused** (``ConfigError``) when examples are requested, instead of silently
+    ignoring them (0.4.0).
 
-    ``gliner_onnx.py`` est chargé depuis ce fichier précis, sous un nom de module propre
-    à l'export (``sys.path`` n'est pas modifié durablement). C'est du code exécuté :
-    n'utilisez qu'un export de confiance.
+    ``gliner_onnx.py`` is loaded from this exact file, under a module name specific to the
+    export (``sys.path`` is not modified permanently). It is executed code: only use a
+    trusted export.
 
     Args:
-        export_dir: dossier de l'export (``model.onnx``, ``tokenizer.json``, ``gliner_onnx.py``).
-        model_file: fichier du modèle dans l'export (``model_int8.onnx`` pour l'INT8).
+        export_dir: export directory (``model.onnx``, ``tokenizer.json``, ``gliner_onnx.py``).
+        model_file: model file in the export (``model_int8.onnx`` for INT8).
         instruction: legacy name of the default instruction; an empty value means
             ``"Which label fits?"``. Prefer ``default_instruction``.
-        examples: paires ``(texte, label)`` placées dans le prompt (few-shot).
-        shared: partage la session ONNX avec les autres routeurs du même export et du même
-            ``model_file`` (``False`` : instance propre).
+        examples: ``(text, label)`` pairs placed in the prompt (few-shot).
+        shared: share the ONNX session with the other routers of the same export and the
+            same ``model_file`` (``False``: own instance).
         threads: onnxruntime intra-op threads (``SessionOptions.intra_op_num_threads``) for
             this session; ``None``: onnxruntime's default (all cores). The export's
             ``GlinerOnnx`` must accept ``threads`` (the reference runtime does), otherwise
@@ -327,13 +328,13 @@ class GlinerOnnxRouter:
         if threads is not None and (
             isinstance(threads, bool) or not isinstance(threads, int) or threads < 1
         ):
-            raise ConfigError(f"gliner-onnx.threads : positive integer expected, got {threads!r}")
+            raise ConfigError(f"gliner-onnx.threads: positive integer expected, got {threads!r}")
         directory = Path(export_dir)
         runtime_file = directory / "gliner_onnx.py"
         if not runtime_file.is_file():
             raise ConfigError(
-                f"export GLiNER ONNX incomplet : {runtime_file} introuvable (le runtime "
-                "gliner_onnx.py est fourni avec l'export)"
+                f"incomplete GLiNER ONNX export: {runtime_file} not found (the "
+                "gliner_onnx.py runtime is shipped with the export)"
             )
         try:
             runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
@@ -343,8 +344,8 @@ class GlinerOnnxRouter:
         missing = [p.name for p in (model_path, tokenizer_path) if not p.is_file()]
         if missing:
             raise ConfigError(
-                f"export GLiNER ONNX incomplet dans {directory} : {', '.join(missing)} "
-                "introuvable(s) (vérifiez export_dir et model_file)"
+                f"incomplete GLiNER ONNX export in {directory}: {', '.join(missing)} "
+                "not found (check export_dir and model_file)"
             )
         self._task_cls = runtime.Task
         engine = runtime.GlinerOnnx
@@ -352,7 +353,7 @@ class GlinerOnnxRouter:
         if threads is not None:
             if not _accepts(engine, "threads"):
                 raise ConfigError(
-                    f"gliner-onnx : threads={threads} requested, but the GlinerOnnx of "
+                    f"gliner-onnx: threads={threads} requested, but the GlinerOnnx of "
                     f"{runtime_file} does not accept threads; use the reference gliner_onnx.py "
                     "shipped with the export, or remove threads"
                 )
@@ -378,12 +379,12 @@ class GlinerOnnxRouter:
         )
         """Instruction sent when the point's is empty (``""``: none)."""
         self.examples = tuple((str(text), str(label)) for text, label in examples)
-        """Exemples few-shot transmis au modèle (vide : aucun)."""
+        """Few-shot examples passed to the model (empty: none)."""
         if self.examples and not _accepts_examples(self._task_cls):
             raise ConfigError(
-                f"gliner-onnx : {len(self.examples)} exemple(s) few-shot demandé(s), mais le "
-                f"Task de {runtime_file} n'accepte pas examples ; utilisez le gliner_onnx.py "
-                "de référence fourni avec l'export, ou retirez few_shot: true"
+                f"gliner-onnx: {len(self.examples)} few-shot example(s) requested, but the "
+                f"Task of {runtime_file} does not accept examples; use the reference "
+                "gliner_onnx.py shipped with the export, or remove few_shot: true"
             )
         self._task_options: dict[str, Any] = (
             {"examples": list(self.examples)} if self.examples else {}
@@ -392,7 +393,7 @@ class GlinerOnnxRouter:
     def probabilities(
         self, text: str, labels: Sequence[LabelSpec], instruction: str
     ) -> Mapping[str, float]:
-        """Probabilités des labels pour ``text`` via onnxruntime."""
+        """Probabilities of the labels for ``text`` through onnxruntime."""
         task = self._task_cls(
             self.task,
             _label_map(labels),
@@ -409,15 +410,15 @@ class GlinerOnnxRouter:
         return self._shared.get()
 
     def load(self) -> GlinerOnnxRouter:
-        """Charge le modèle maintenant (sinon : au premier appel) ; renvoie le routeur."""
+        """Load the model now (otherwise: on the first call); returns the router."""
         self._shared.get()
         return self
 
     @property
     def loaded(self) -> bool:
-        """Vrai si le modèle est déjà en mémoire."""
+        """True if the model is already in memory."""
         return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
-        """Description pour la provenance."""
+        """Description for the provenance."""
         return {"type": "gliner-onnx", "model_file": self.model_file}

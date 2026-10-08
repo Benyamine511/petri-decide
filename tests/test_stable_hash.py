@@ -85,14 +85,14 @@ def test_dataclasses_and_models_are_hashed_by_content():
 
 def test_non_text_keys_like_json():
     assert stable_hash({1: "a", "b": 2}) == stable_hash({"1": "a", "b": 2})
-    with pytest.raises(TypeError, match="collision"):
+    with pytest.raises(TypeError, match="colliding"):
         stable_hash({1: "a", "1": "b"})
 
 
 def test_values_without_canonical_form_are_refused():
-    with pytest.raises(TypeError, match="non canonicalisable"):
+    with pytest.raises(TypeError, match="cannot be canonicalized"):
         stable_hash(object())
-    with pytest.raises(TypeError, match="non canonicalisable"):
+    with pytest.raises(TypeError, match="cannot be canonicalized"):
         stable_hash({"f": lambda: None})
 
 
@@ -116,7 +116,7 @@ def test_config_with_a_non_json_value_is_a_clear_error():
 
     config = load_yaml(TEMPLATE)
     config["description"] = object()
-    with pytest.raises(ConfigError, match="non canonicalisable"):
+    with pytest.raises(ConfigError, match="cannot be canonicalized"):
         load_config(config)
     config["description"] = Path("chemin")  # un chemin reste accepté
     assert load_config(config).fingerprint

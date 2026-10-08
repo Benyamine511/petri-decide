@@ -1,4 +1,4 @@
-"""Configuration déclarative : chargement et validation stricte."""
+"""Declarative configuration: loading and strict validation."""
 
 from .loader import WorkflowConfig, load_config, read_config_file
 

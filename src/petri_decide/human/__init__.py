@@ -1,4 +1,4 @@
-"""Revue humaine : une politique par relecteur."""
+"""Human review: one policy per reviewer."""
 
 from .policies import (
     DEFAULT_REVIEWER,

@@ -69,7 +69,7 @@ def test_same_module_name_in_two_folders_is_reported(tmp_path, clean_modules):
         (tmp_path / name).mkdir()
         (tmp_path / name / "p3_tools.py").write_text(f"def f(t):\n    return {value}\n")
     assert import_callable("p3_tools:f", tmp_path / "un")(None) == 1
-    with pytest.raises(ConfigError, match="conflit de nom"):
+    with pytest.raises(ConfigError, match="name conflict"):
         import_callable("p3_tools:f", tmp_path / "deux")
 
 
@@ -92,5 +92,5 @@ def test_gliner_onnx_runtime_is_loaded_from_its_own_file(tmp_path, clean_modules
 
 
 def test_gliner_onnx_missing_runtime_is_a_clear_error(tmp_path):
-    with pytest.raises(ConfigError, match=r"gliner_onnx\.py introuvable"):
+    with pytest.raises(ConfigError, match=r"gliner_onnx\.py not found"):
         GlinerOnnxRouter(tmp_path)

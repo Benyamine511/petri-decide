@@ -1,17 +1,17 @@
-"""État d'un run et vue immuable transmise aux exécutants.
+"""State of a run and immutable view passed to the executors.
 
-* :class:`Task` est l'état **mutable** d'un run, détenu par le moteur. Seuls les
-  hooks (exécutés séquentiellement) le reçoivent.
-* :class:`TaskView` est une **copie en lecture seule** donnée à chaque exécutant.
-  Plusieurs exécutants pouvant tourner en parallèle (fan-out), aucun ne peut
-  modifier l'état partagé : un exécutant renvoie une valeur, et c'est le réseau
-  (clé ``store``) qui l'écrit dans ``task.data`` après le lot.
+* :class:`Task` is the **mutable** state of a run, held by the engine. Only hooks (run
+  sequentially) receive it.
+* :class:`TaskView` is a **read-only copy** given to each executor. Since several
+  executors may run in parallel (fan-out), none can modify the shared state: an
+  executor returns a value, and the net (``store`` key) writes it to ``task.data``
+  after the batch.
 
-La lecture seule est **profonde** : les dictionnaires et listes imbriqués de la vue
-sont des :class:`FrozenDict` / :class:`FrozenList` (sous-classes de ``dict`` / ``list``,
-donc ``json.dumps``, ``isinstance`` et ``dict(...)`` fonctionnent, mais toute
-modification lève ``TypeError``), les ensembles deviennent des ``frozenset`` et les
-autres objets (modèles Pydantic...) sont des **copies** propres à la vue.
+The read-only view is **deep**: the nested dictionaries and lists of the view are
+:class:`FrozenDict` / :class:`FrozenList` (subclasses of ``dict`` / ``list``, so
+``json.dumps``, ``isinstance`` and ``dict(...)`` work, but any modification raises
+``TypeError``), sets become ``frozenset`` and other objects (Pydantic models...) are
+**copies** owned by the view.
 """
 
 from __future__ import annotations
@@ -25,29 +25,29 @@ from typing import Any
 from ..errors import BudgetExceeded
 
 _READONLY = (
-    "vue en lecture seule (TaskView) : un exécutant ne modifie pas l'état du run, il "
-    "renvoie une valeur ; déclarez `store: cle` sur la transition pour l'écrire dans "
-    "task.data (copie modifiable : dict(valeur), list(valeur) ou copy.deepcopy(valeur))"
+    "read-only view (TaskView): an executor does not modify the run's state, it returns "
+    "a value; declare `store: key` on the transition to write it to task.data "
+    "(modifiable copy: dict(value), list(value) or copy.deepcopy(value))"
 )
 
 
-def _readonly(self: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG001 (toute signature)
+def _readonly(self: Any, *args: Any, **kwargs: Any) -> Any:  # noqa: ARG001 (any signature)
     raise TypeError(_READONLY)
 
 
 class FrozenDict(dict[Any, Any]):
-    """``dict`` en lecture seule (vue d'exécutant) ; ``dict(d)`` : copie modifiable."""
+    """Read-only ``dict`` (executor view); ``dict(d)``: modifiable copy."""
 
     __slots__ = ()
     __setitem__ = __delitem__ = __ior__ = _readonly
     clear = pop = popitem = setdefault = update = _readonly
 
-    def __reduce__(self) -> Any:  # copy / deepcopy / pickle : un dict ordinaire
+    def __reduce__(self) -> Any:  # copy / deepcopy / pickle: an ordinary dict
         return (dict, (dict(self),))
 
 
 class FrozenList(list[Any]):
-    """``list`` en lecture seule (vue d'exécutant) ; ``list(l)`` : copie modifiable."""
+    """Read-only ``list`` (executor view); ``list(l)``: modifiable copy."""
 
     __slots__ = ()
     __setitem__ = __delitem__ = __iadd__ = __imul__ = _readonly
@@ -61,7 +61,7 @@ _IMMUTABLE = (str, bytes, int, float, complex, bool, type(None), frozenset)
 
 
 def freeze(value: Any) -> Any:
-    """Copie profondément immuable de ``value`` (voir le module)."""
+    """Deeply immutable copy of ``value`` (see the module)."""
     if isinstance(value, _IMMUTABLE):
         return value
     if isinstance(value, Mapping):
@@ -72,25 +72,25 @@ def freeze(value: Any) -> Any:
         return tuple(freeze(v) for v in value)
     if isinstance(value, set):
         return frozenset(value)
-    try:  # objet quelconque (modèle Pydantic, dataclass...) : copie propre à la vue
+    try:  # any object (Pydantic model, dataclass...): copy owned by the view
         return copy.deepcopy(value)
-    except Exception:  # noqa: BLE001 (objet non copiable, verrou, connexion... : partagé tel quel)
+    except Exception:  # noqa: BLE001 (object not copyable, lock, connection...: shared as is)
         return value
 
 
 @dataclass(frozen=True)
 class Outcome:
-    """Issue métier typée renvoyée par un exécutant.
+    """Typed business outcome returned by an executor.
 
-    ``Outcome("refuse", details)`` tire la transition déclarée dans
-    ``outcomes: {refuse: ...}``. C'est la façon d'exprimer une **décision métier**
-    (refus, montant hors plafond...) sans la déguiser en échec technique.
+    ``Outcome("refuse", details)`` fires the transition declared in
+    ``outcomes: {refuse: ...}``. It is the way to express a **business decision**
+    (refusal, amount above the cap...) without disguising it as a technical failure.
 
     Example:
-        >>> def payer(task):
-        ...     if task.data["montant"] > 1000:
-        ...         return Outcome("plafond", {"montant": task.data["montant"]})
-        ...     return {"virement": task.data["montant"]}
+        >>> def pay(task):
+        ...     if task.data["amount"] > 1000:
+        ...         return Outcome("cap", {"amount": task.data["amount"]})
+        ...     return {"transfer": task.data["amount"]}
     """
 
     name: str
@@ -98,10 +98,10 @@ class Outcome:
 
 
 class CallCounter:
-    """Compte les appels d'un exécutant pendant une transition et applique ``max_calls``.
+    """Count the calls of an executor during a transition and enforce ``max_calls``.
 
     Args:
-        limit: nombre maximal d'appels (``max_calls`` de l'exécution).
+        limit: maximal number of calls (``max_calls`` of the execution).
     """
 
     def __init__(self, limit: int) -> None:
@@ -109,30 +109,30 @@ class CallCounter:
         self.used = 0
 
     def charge(self, n: int = 1) -> None:
-        """Déclare ``n`` appels ; lève :class:`BudgetExceeded` au-delà de la limite."""
+        """Declare ``n`` calls; raises :class:`BudgetExceeded` beyond the limit."""
         if n < 0:
-            raise ValueError("n doit être positif")
+            raise ValueError("n must be positive")
         if self.used + n > self.limit:
-            raise BudgetExceeded(f"budget d'appels dépassé ({self.used + n} > {self.limit})")
+            raise BudgetExceeded(f"call budget exceeded ({self.used + n} > {self.limit})")
         self.used += n
 
     def record(self, n: int) -> None:
-        """Enregistre ``n`` appels **déjà effectués**, même au-delà de la limite.
+        """Record ``n`` calls **already made**, even beyond the limit.
 
-        Pour un exécutant qui ne peut compter qu'après coup (bibliothèque tierce,
-        échec en cours d'appel) : le compte reste exact, puis :class:`BudgetExceeded`
-        est levée si la limite est dépassée.
+        For an executor that can only count afterwards (third-party library, failure
+        during a call): the count stays exact, then :class:`BudgetExceeded` is raised if
+        the limit is exceeded.
         """
         if n < 0:
-            raise ValueError("n doit être positif")
+            raise ValueError("n must be positive")
         self.used += n
         if self.used > self.limit:
-            raise BudgetExceeded(f"budget d'appels dépassé ({self.used} > {self.limit})")
+            raise BudgetExceeded(f"call budget exceeded ({self.used} > {self.limit})")
 
 
 @dataclass(frozen=True)
 class TaskView:
-    """Vue en lecture seule d'un run, donnée à un exécutant ou à une politique humaine."""
+    """Read-only view of a run, given to an executor or a human policy."""
 
     run_id: str
     transition: str
@@ -145,30 +145,30 @@ class TaskView:
     _counter: CallCounter = field(repr=False, compare=False)
 
     def charge(self, n: int = 1) -> None:
-        """À appeler avant chaque appel de modèle : fait respecter ``max_calls``.
+        """Call before each model call: enforces ``max_calls``.
 
-        Les exécutants fournis l'appellent eux-mêmes. Un exécutant maison qui
-        l'appelle bénéficie de la même borne prouvée par ``verify``.
+        The provided executors call it themselves. A custom executor that calls it gets
+        the same bound proven by ``verify``.
         """
         self._counter.charge(n)
 
     def record(self, n: int) -> None:
-        """Enregistre ``n`` appels déjà effectués.
+        """Record ``n`` calls already made.
 
-        Ils sont comptés même en cas d'échec ou de dépassement ; lève
-        :class:`BudgetExceeded` si ``max_calls`` est dépassé.
+        They are counted even on failure or overrun; raises :class:`BudgetExceeded` if
+        ``max_calls`` is exceeded.
         """
         self._counter.record(n)
 
     @property
     def calls_used(self) -> int:
-        """Appels déjà déclarés pendant cette transition."""
+        """Calls already declared during this transition."""
         return self._counter.used
 
 
 @dataclass
 class Task:
-    """État mutable d'un run (détenu par le moteur ; reçu par les hooks)."""
+    """Mutable state of a run (held by the engine; received by the hooks)."""
 
     run_id: str
     text: str
@@ -178,7 +178,7 @@ class Task:
     errors: list[str] = field(default_factory=list)
 
     def view(self, transition: str, max_calls: int) -> tuple[TaskView, CallCounter]:
-        """Vue immuable pour un exécutant, avec son compteur d'appels."""
+        """Immutable view for an executor, with its call counter."""
         counter = CallCounter(max_calls)
         snapshot = TaskView(
             run_id=self.run_id,

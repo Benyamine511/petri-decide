@@ -43,7 +43,7 @@ def test_state_limit_stops_the_enumeration_of_a_large_batch():
     kinds = [v.kind for v in report.violations]
     assert kinds == ["state_limit"]
     assert report.states <= 101
-    assert "lot de 18 transitions" in report.violations[0].message
+    assert "batch of 18 transitions" in report.violations[0].message
     assert elapsed < 1.0
 
 

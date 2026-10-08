@@ -1,4 +1,4 @@
-"""Écritures durables sur disque (utilitaires internes)."""
+"""Durable writes to disk (internal helpers)."""
 
 from __future__ import annotations
 
@@ -6,23 +6,23 @@ import errno
 import os
 from pathlib import Path
 
-# Systèmes de fichiers qui ne savent pas synchroniser un dossier : rien à faire.
+# File systems that cannot synchronize a directory: nothing to do.
 _UNSUPPORTED = {errno.EINVAL, errno.ENOTSUP, errno.EBADF}
 
 
 def fsync_directory(directory: str | Path) -> None:
-    """Force l'écriture sur disque des entrées du dossier (création, renommage).
+    """Force the directory entries (creation, rename) to be written to disk.
 
-    Après ``os.replace`` ou la création d'un fichier, ``fsync`` du fichier ne suffit pas :
-    sans ``fsync`` du dossier, une coupure de courant peut faire perdre le renommage ou
-    l'existence même du fichier. Sans effet sous Windows (non pris en charge).
+    After ``os.replace`` or the creation of a file, ``fsync`` of the file is not enough:
+    without ``fsync`` of the directory, a power cut can lose the rename or even the
+    existence of the file. No effect on Windows (not supported).
     """
     if os.name == "nt":  # pragma: no cover - POSIX seulement
         return
     fd = os.open(str(directory), os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
     try:
         os.fsync(fd)
-    except OSError as exc:  # pragma: no cover - dépend du système de fichiers
+    except OSError as exc:  # pragma: no cover - depends on the file system
         if exc.errno not in _UNSUPPORTED:
             raise
     finally:

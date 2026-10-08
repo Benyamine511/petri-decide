@@ -90,7 +90,7 @@ def test_concurrent_first_use_loads_once(tmp_path):
 def test_incomplete_export_is_reported_at_construction(tmp_path, missing):
     present = [n for n in ("model.onnx", "tokenizer.json") if n != missing]
     export = make_export(tmp_path / "e", *present)
-    with pytest.raises(ConfigError, match=rf"{missing.replace('.', '[.]')} introuvable"):
+    with pytest.raises(ConfigError, match=rf"{missing.replace('.', '[.]')} not found"):
         GlinerOnnxRouter(export)
 
 

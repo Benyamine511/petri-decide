@@ -58,9 +58,9 @@ def test_missing_variable_fails_clearly_without_sending(monkeypatch, value):
         if value is not None:
             monkeypatch.setenv("MY_KEY", value)
         executor = PydanticAIExecutor("m", base_url=server.base_url, api_key_env="MY_KEY")
-        with pytest.raises(ExecutionError, match="MY_KEY absente ou vide") as info:
+        with pytest.raises(ExecutionError, match="MY_KEY absent or empty") as info:
             executor(view())
-        assert "définissez" in str(info.value)
+        assert "set it" in str(info.value)
     assert server.requests == []  # aucune clé « none » envoyée
 
 
@@ -95,7 +95,7 @@ def test_static_key_and_keyless_local_server():
 
 
 def test_key_options_that_cannot_apply_are_refused():
-    with pytest.raises(ConfigError, match="OpenAI ou compatibles"):
+    with pytest.raises(ConfigError, match="OpenAI or compatible"):
         PydanticAIExecutor("anthropic:claude-x", api_key_env="MY_KEY")
-    with pytest.raises(ConfigError, match="objet modèle"):
+    with pytest.raises(ConfigError, match="model object"):
         PydanticAIExecutor(FunctionModel(lambda m, i: None), api_key_env="MY_KEY")

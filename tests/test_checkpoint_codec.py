@@ -63,7 +63,7 @@ def test_plain_json_stays_readable():
 
 def test_models_need_the_registry():
     encoded = json.loads(json.dumps(codec.encode({"m": Reco(reco="A")})))
-    with pytest.raises(CheckpointError, match="non autorisé"):
+    with pytest.raises(CheckpointError, match="not allowed"):
         codec.decode(encoded)
     assert codec.decode(encoded, models=codec.model_registry([Reco])) == {"m": Reco(reco="A")}
 

@@ -28,14 +28,14 @@ def test_duplicate_yaml_key_is_refused_with_its_position(tmp_path):
     with pytest.raises(ConfigError) as info:
         load_config(path)
     message = str(info.value)
-    assert "clé en double 'finish'" in message
-    assert "ligne 7, colonne 5" in message and "première occurrence ligne 6" in message
+    assert "duplicate key 'finish'" in message
+    assert "line 7, column 5" in message and "first occurrence line 6" in message
 
 
 def test_duplicate_nested_yaml_key(tmp_path):
     path = tmp_path / "wf.yml"
     path.write_text("a:\n  b: 1\n  c: 2\n  b: 3\n")
-    with pytest.raises(ConfigError, match=r"clé en double 'b' \(ligne 4"):
+    with pytest.raises(ConfigError, match=r"duplicate key 'b' \(line 4"):
         read_config_file(path)
 
 
@@ -50,12 +50,12 @@ def test_same_key_in_different_mappings_and_merge_keys_are_fine(tmp_path):
 def test_duplicate_json_key_is_refused(tmp_path):
     path = tmp_path / "wf.json"
     path.write_text('{"net": {"places": ["a"], "places": ["b"]}}')
-    with pytest.raises(ConfigError, match="clé en double 'places'"):
+    with pytest.raises(ConfigError, match="duplicate key 'places'"):
         read_config_file(path)
 
 
 def test_invalid_yaml_reports_line_and_column(tmp_path):
     path = tmp_path / "bad.yaml"
     path.write_text("a: 1\nb: [1, 2\nc: 3\n")
-    with pytest.raises(ConfigError, match=r"YAML invalide .*ligne \d+, colonne \d+"):
+    with pytest.raises(ConfigError, match=r"invalid YAML .*line \d+, column \d+"):
         read_config_file(path)

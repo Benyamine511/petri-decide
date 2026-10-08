@@ -1,4 +1,4 @@
-"""Destinations d'audit fournies : mémoire, fichier JSON Lines, base SQL (DB-API 2.0)."""
+"""Provided audit sinks: memory, JSON Lines file, SQL database (DB-API 2.0)."""
 
 from __future__ import annotations
 
@@ -21,31 +21,31 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class MemoryAuditSink:
-    """Garde les événements en mémoire (tests, inspection interactive)."""
+    """Keep the events in memory (tests, interactive inspection)."""
 
     def __init__(self) -> None:
         self.events: list[AuditEvent] = []
         self._lock = threading.Lock()
 
     def emit(self, event: AuditEvent) -> None:
-        """Ajoute l'événement à :attr:`events`."""
+        """Append the event to :attr:`events`."""
         with self._lock:
             self.events.append(event)
 
 
 class JsonlAuditSink:
-    """Ajoute un événement par ligne dans un fichier JSON Lines (thread-safe).
+    """Append one event per line to a JSON Lines file (thread-safe).
 
-    Avec ``fsync=True`` (défaut), ``emit`` ne rend la main qu'une fois la ligne écrite
-    **sur le disque** (``flush`` puis ``os.fsync`` ; le dossier est aussi synchronisé à la
-    création du fichier) : un événement émis survit à un arrêt brutal du processus comme
-    à une coupure de courant. ``fsync=False`` se contente de ``flush`` (la ligne est
-    transmise au système, qui l'écrira plus tard) : plus rapide, survit à un arrêt du
-    processus mais **pas** à une coupure de courant ou à un plantage du système.
+    With ``fsync=True`` (default), ``emit`` returns only once the line is written **to
+    disk** (``flush`` then ``os.fsync``; the directory is also synchronized when the file
+    is created): an emitted event survives an abrupt stop of the process as well as a
+    power cut. ``fsync=False`` only does ``flush`` (the line is handed to the system,
+    which will write it later): faster, survives a process stop but **not** a power cut
+    or a system crash.
 
     Args:
-        path: fichier JSON Lines (créé au besoin, complété sinon).
-        fsync: attend l'écriture sur disque à chaque ``emit`` (défaut ``True``).
+        path: JSON Lines file (created if needed, appended otherwise).
+        fsync: wait for the write to disk at every ``emit`` (default ``True``).
     """
 
     def __init__(self, path: str | Path, *, fsync: bool = True) -> None:
@@ -55,7 +55,7 @@ class JsonlAuditSink:
         self._lock = threading.Lock()
 
     def emit(self, event: AuditEvent) -> None:
-        """Écrit l'événement (sur disque si ``fsync``, voir la classe)."""
+        """Write the event (to disk if ``fsync``, see the class)."""
         line = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
         with self._lock:
             created = not self.path.exists()
@@ -69,17 +69,17 @@ class JsonlAuditSink:
 
 
 class DbApiAuditSink:
-    """Écrit les événements dans une table SQL via n'importe quel pilote DB-API 2.0.
+    """Write the events to a SQL table through any DB-API 2.0 driver.
 
-    ``connect`` est une fabrique de connexions (``lambda: sqlite3.connect("audit.db")``,
-    ``lambda: psycopg.connect(dsn)``...). ``paramstyle`` : ``"qmark"`` (``?``, SQLite)
-    ou ``"format"`` (``%s``, psycopg/PostgreSQL). La table est créée si besoin.
+    ``connect`` is a connection factory (``lambda: sqlite3.connect("audit.db")``,
+    ``lambda: psycopg.connect(dsn)``...). ``paramstyle``: ``"qmark"`` (``?``, SQLite) or
+    ``"format"`` (``%s``, psycopg/PostgreSQL). The table is created if needed.
 
-    Utilisable depuis plusieurs threads (``run_many``, fan-out parallèle) : toutes les
-    écritures passent par **un thread d'écriture dédié**, propriétaire de l'unique
-    connexion. Une connexion SQLite créée sans ``check_same_thread=False`` fonctionne
-    donc aussi. ``emit`` reste synchrone : il rend la main une fois la transaction
-    validée et relève l'erreur du pilote dans le thread appelant (audit *fail-closed*).
+    Usable from several threads (``run_many``, parallel fan-out): all writes go through
+    **one dedicated writer thread**, owner of the single connection. A SQLite connection
+    created without ``check_same_thread=False`` therefore works too. ``emit`` stays
+    synchronous: it returns once the transaction is committed and re-raises the driver's
+    error in the calling thread (*fail-closed* audit).
     """
 
     def __init__(
@@ -90,9 +90,9 @@ class DbApiAuditSink:
         paramstyle: str = "qmark",
     ) -> None:
         if not _IDENTIFIER.match(table):
-            raise ValueError("nom de table invalide")
+            raise ValueError("invalid table name")
         if paramstyle not in ("qmark", "format"):
-            raise ValueError("paramstyle doit être 'qmark' ou 'format'")
+            raise ValueError("paramstyle must be 'qmark' or 'format'")
         self._connect = connect
         self._table = table
         marker = "?" if paramstyle == "qmark" else "%s"
@@ -104,7 +104,7 @@ class DbApiAuditSink:
         self._queue: queue.SimpleQueue[_Job | None] | None = None
         self._writer: threading.Thread | None = None
 
-    # -- thread d'écriture ------------------------------------------------------
+    # -- writer thread ----------------------------------------------------------
 
     def _submit(self, job: _Job) -> None:
         with self._lock:
@@ -135,7 +135,7 @@ class DbApiAuditSink:
         conn: Any = None
         while True:
             job = jobs.get()
-            if job is None:  # fermeture demandée
+            if job is None:  # close requested
                 if conn is not None:
                     conn.close()
                 return
@@ -145,9 +145,9 @@ class DbApiAuditSink:
                 cursor = conn.cursor()
                 cursor.execute(self._insert, job.params)
                 conn.commit()
-            except BaseException as exc:  # noqa: BLE001 (relevée dans le thread de l'emit)
+            except BaseException as exc:  # noqa: BLE001 (re-raised in the emit thread)
                 if conn is not None and not _rollback(conn):
-                    conn = None  # connexion inutilisable : on en rouvrira une au prochain emit
+                    conn = None  # unusable connection: a new one is opened at the next emit
                 job.result.set_exception(exc)
             else:
                 job.result.set_result(None)
@@ -155,14 +155,14 @@ class DbApiAuditSink:
     # -- API -----------------------------------------------------------------------
 
     def emit(self, event: AuditEvent) -> None:
-        """Insère l'événement et valide la transaction (bloquant, depuis n'importe quel thread)."""
+        """Insert the event and commit the transaction (blocking, from any thread)."""
         payload = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
         job = _Job((event.run_id, event.seq, event.ts, event.kind, payload), Future())
         self._submit(job)
         job.result.result()
 
     def close(self) -> None:
-        """Ferme la connexion (dans le thread d'écriture) ; un ``emit`` ultérieur la rouvre."""
+        """Close the connection (in the writer thread); a later ``emit`` reopens it."""
         with self._lock:
             writer, jobs = self._writer, self._queue
             self._writer = self._queue = None
@@ -178,10 +178,10 @@ class _Job:
 
 
 def _rollback(conn: Any) -> bool:
-    """Annule la transaction en cours ; ``False`` si la connexion est inutilisable."""
+    """Roll back the current transaction; ``False`` if the connection is unusable."""
     try:
         conn.rollback()
-    except Exception:  # noqa: BLE001 (rollback impossible : connexion à rouvrir)
+    except Exception:  # noqa: BLE001 (rollback impossible: connection to reopen)
         with contextlib.suppress(Exception):
             conn.close()
         return False

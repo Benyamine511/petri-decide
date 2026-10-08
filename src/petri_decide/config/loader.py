@@ -1,12 +1,11 @@
-"""Chargement et validation de la configuration déclarative.
+"""Loading and validation of the declarative configuration.
 
-Formats acceptés : ``dict`` Python, fichier ``.json``, fichier ``.yaml``/``.yml``
-(PyYAML, dépendance du cœur). Toute incohérence lève :class:`~petri_decide.errors.ConfigError`
-**au chargement**, avec le chemin exact de la clé fautive : une configuration qui
-se charge est structurellement cohérente (la preuve dynamique est faite par ``verify``).
+Accepted formats: Python ``dict``, ``.json`` file, ``.yaml``/``.yml`` file (PyYAML, a
+core dependency). Any inconsistency raises :class:`~petri_decide.errors.ConfigError`
+**at load time**, with the exact path of the faulty key: a configuration that loads is
+structurally consistent (the dynamic proof is done by ``verify``).
 
-Les clés inconnues sont refusées : une faute de frappe (``on_failur``) ne passe
-jamais silencieusement.
+Unknown keys are refused: a typo (``on_failur``) never passes silently.
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ from ..routing.point import (
     Example,
 )
 
-# Identifiant : lettre (y compris accentuée) ou « _ », puis lettres, chiffres, « _ » ou « - ».
+# Identifier: a letter (accented ones included) or "_", then letters, digits, "_" or "-".
 _NAME = re.compile(r"^[^\W\d][\w-]*$")
 
 _TOP_KEYS = {
@@ -100,7 +99,7 @@ _LABEL_KEYS = {"transition", "description", "keywords", "tau"}
 
 @dataclass(frozen=True)
 class WorkflowConfig:
-    """Configuration validée, prête à être instanciée par l'``Orchestrator``."""
+    """Validated configuration, ready to be instantiated by the ``Orchestrator``."""
 
     net: Net
     points: tuple[DecisionPoint, ...]
@@ -110,33 +109,33 @@ class WorkflowConfig:
     fingerprint: str
     raw: Mapping[str, Any]
     detectors: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
-    """Détecteurs maison déclarés (clé racine ``detectors``), importés par l'orchestrateur."""
+    """Declared custom detectors (root key ``detectors``), imported by the orchestrator."""
 
     @property
     def executor_names(self) -> frozenset[str]:
-        """Exécutants référencés par le réseau."""
+        """Executors referenced by the net."""
         return frozenset(
             t.executor for t in self.net.transitions.values() if t.executor is not None
         )
 
     @property
     def reviewers(self) -> frozenset[str]:
-        """Relecteurs référencés par les revues humaines."""
+        """Reviewers referenced by the human reviews."""
         return frozenset(
             t.reviewer for t in self.net.transitions.values() if t.reviewer is not None
         )
 
     @property
     def hooks(self) -> frozenset[str]:
-        """Hooks référencés par les transitions."""
+        """Hooks referenced by the transitions."""
         return frozenset(t.hook for t in self.net.transitions.values() if t.hook is not None)
 
 
-# -- lecture de fichier ---------------------------------------------------------
+# -- file reading ---------------------------------------------------------------
 
 
 class _DuplicateKeyError(ValueError):
-    """Clé présente deux fois dans un même objet (la seconde écrasait la première)."""
+    """Key present twice in the same object (the second one overwrote the first)."""
 
 
 def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -144,7 +143,8 @@ def _unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     for key, value in pairs:
         if key in data:
             raise _DuplicateKeyError(
-                f"clé en double {key!r} dans un même objet JSON (la seconde écraserait la première)"
+                f"duplicate key {key!r} in the same JSON object (the second would overwrite "
+                "the first)"
             )
         data[key] = value
     return data
@@ -154,7 +154,7 @@ _LOADERS: dict[int, Any] = {}
 
 
 def _unique_key_loader(yaml: Any) -> Any:
-    """``SafeLoader`` qui refuse une clé en double dans un même mapping (hors fusion ``<<``)."""
+    """``SafeLoader`` that refuses a duplicate key in the same mapping (except ``<<`` merge)."""
     cached = _LOADERS.get(id(yaml))
     if cached is not None:
         return cached
@@ -170,14 +170,14 @@ def _unique_key_loader(yaml: Any) -> Any:
             key = loader.construct_object(key_node, deep=True)
             try:
                 first = seen.get(key)
-            except TypeError:  # clé non hachable : refusée plus loin par PyYAML
+            except TypeError:  # unhashable key: refused later by PyYAML
                 continue
             mark = key_node.start_mark
             if first is not None:
                 raise _DuplicateKeyError(
-                    f"clé en double {key!r} (ligne {mark.line + 1}, colonne {mark.column + 1} ; "
-                    f"première occurrence ligne {first.line + 1}) : la seconde écraserait "
-                    "la première"
+                    f"duplicate key {key!r} (line {mark.line + 1}, column {mark.column + 1}; "
+                    f"first occurrence line {first.line + 1}): the second would overwrite "
+                    "the first"
                 )
             seen[key] = mark
         return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
@@ -190,99 +190,99 @@ def _unique_key_loader(yaml: Any) -> Any:
 
 
 def read_config_file(path: str | Path) -> dict[str, Any]:
-    """Lit un fichier JSON ou YAML et renvoie le dictionnaire brut.
+    """Read a JSON or YAML file and return the raw dictionary.
 
     Args:
-        path: fichier ``.json``, ``.yaml`` ou ``.yml``.
+        path: ``.json``, ``.yaml`` or ``.yml`` file.
     """
     path = Path(path)
     if not path.exists():
-        raise ConfigError(f"fichier introuvable : {path}")
+        raise ConfigError(f"file not found: {path}")
     text = path.read_text(encoding="utf-8")
     suffix = path.suffix.lower()
     if suffix == ".json":
         try:
             data = json.loads(text, object_pairs_hook=_unique_pairs)
         except _DuplicateKeyError as exc:
-            raise ConfigError(f"{path} : {exc}") from None
+            raise ConfigError(f"{path}: {exc}") from None
         except json.JSONDecodeError as exc:
             raise ConfigError(
-                f"{path} : JSON invalide ligne {exc.lineno}, colonne {exc.colno}"
+                f"{path}: invalid JSON line {exc.lineno}, column {exc.colno}"
             ) from None
     elif suffix in (".yaml", ".yml"):
         try:
             import yaml
         except ImportError:
             raise ConfigError(
-                "les fichiers YAML nécessitent PyYAML (dépendance de petri-decide, absente de cet "
-                "environnement) : pip install pyyaml"
+                "YAML files require PyYAML (a petri-decide dependency, missing from this "
+                "environment): pip install pyyaml"
             ) from None
         try:
-            # Sous-classe de SafeLoader : aucune construction d'objet Python.
+            # SafeLoader subclass: no Python object construction.
             data = yaml.load(text, Loader=_unique_key_loader(yaml))
         except _DuplicateKeyError as exc:
-            raise ConfigError(f"{path} : {exc}") from None
+            raise ConfigError(f"{path}: {exc}") from None
         except yaml.YAMLError as exc:
             mark = getattr(exc, "problem_mark", None)
-            where = f", ligne {mark.line + 1}, colonne {mark.column + 1}" if mark else ""
-            raise ConfigError(f"{path} : YAML invalide ({exc.__class__.__name__}{where})") from None
+            where = f", line {mark.line + 1}, column {mark.column + 1}" if mark else ""
+            raise ConfigError(f"{path}: invalid YAML ({exc.__class__.__name__}{where})") from None
     else:
-        raise ConfigError(f"{path} : extension non prise en charge (attendu .json, .yaml, .yml)")
+        raise ConfigError(f"{path}: unsupported extension (expected .json, .yaml, .yml)")
     if not isinstance(data, dict):
-        raise ConfigError(f"{path} : la racine doit être un objet")
+        raise ConfigError(f"{path}: the root must be an object")
     return data
 
 
-# -- validateurs élémentaires -------------------------------------------------------
+# -- elementary validators ----------------------------------------------------------
 
 
 def _mapping(value: Any, where: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping):
-        raise ConfigError(f"{where} : objet attendu")
+        raise ConfigError(f"{where}: object expected")
     return value
 
 
 def _sequence(value: Any, where: str) -> list[Any]:
     if not isinstance(value, list | tuple):
-        raise ConfigError(f"{where} : liste attendue")
+        raise ConfigError(f"{where}: list expected")
     return list(value)
 
 
 def _keys(value: Mapping[str, Any], allowed: set[str], where: str) -> None:
     unknown = sorted(set(value) - allowed)
     if unknown:
-        raise ConfigError(f"{where} : clé(s) inconnue(s) {unknown}")
+        raise ConfigError(f"{where}: unknown key(s) {unknown}")
 
 
 def _name(value: Any, where: str) -> str:
     if not isinstance(value, str) or not _NAME.match(value):
-        raise ConfigError(f"{where} : identifiant invalide {value!r}")
+        raise ConfigError(f"{where}: invalid identifier {value!r}")
     return value
 
 
 def _int(value: Any, where: str, minimum: int | None = None) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ConfigError(f"{where} : entier attendu")
+        raise ConfigError(f"{where}: integer expected")
     if minimum is not None and value < minimum:
-        raise ConfigError(f"{where} : doit être ≥ {minimum}")
+        raise ConfigError(f"{where}: must be ≥ {minimum}")
     return value
 
 
 def _unit(value: Any, where: str) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0.0 <= value <= 1.0:
-        raise ConfigError(f"{where} : nombre dans [0, 1] attendu")
+        raise ConfigError(f"{where}: number in [0, 1] expected")
     return float(value)
 
 
 def _bool(value: Any, where: str) -> bool:
     if not isinstance(value, bool):
-        raise ConfigError(f"{where} : booléen attendu")
+        raise ConfigError(f"{where}: boolean expected")
     return value
 
 
 def _text(value: Any, where: str) -> str:
     if not isinstance(value, str):
-        raise ConfigError(f"{where} : texte attendu")
+        raise ConfigError(f"{where}: text expected")
     return value
 
 
@@ -292,13 +292,13 @@ def _weights(
     result: dict[str, int] = {}
     for place, weight in _mapping(value, where).items():
         if place not in places:
-            raise ConfigError(f"{where}.{place} : place inconnue")
+            raise ConfigError(f"{where}.{place}: unknown place")
         result[place] = _int(weight, f"{where}.{place}", 0 if allow_zero else 1)
     return result
 
 
 def _hook(value: Any, where: str) -> str | None:
-    """Nom de hook intégré, ou chemin ``module:fonction``."""
+    """Built-in hook name, or ``module:function`` path."""
     if value is None:
         return None
     text = _text(value, where)
@@ -306,12 +306,12 @@ def _hook(value: Any, where: str) -> str | None:
 
 
 def _no_parentheses(value: str, where: str) -> None:
-    # Les parenthèses sont réservées par la syntaxe de GLiNER2.
+    # Parentheses are reserved by the GLiNER2 syntax.
     if "(" in value or ")" in value:
-        raise ConfigError(f"{where} : les caractères '(' et ')' sont interdits")
+        raise ConfigError(f"{where}: the characters '(' and ')' are forbidden")
 
 
-# -- réseau ---------------------------------------------------------------------------
+# -- net ------------------------------------------------------------------------------
 
 
 @dataclass
@@ -327,7 +327,7 @@ def _parse_transitions(net: Mapping[str, Any], places: set[str]) -> list[_RawTra
     where = "net.transitions"
     specs = _mapping(net.get("transitions"), where)
     if not specs:
-        raise ConfigError(f"{where} : au moins une transition est requise")
+        raise ConfigError(f"{where}: at least one transition is required")
     raws: list[_RawTransition] = []
     for order, (name, raw_spec) in enumerate(specs.items()):
         at = f"{where}.{_name(name, where)}"
@@ -335,22 +335,22 @@ def _parse_transitions(net: Mapping[str, Any], places: set[str]) -> list[_RawTra
         _keys(spec, _TRANSITION_KEYS, at)
         pre = _weights(spec.get("pre"), f"{at}.pre", places)
         if not pre:
-            raise ConfigError(f"{at}.pre : au moins une place d'entrée est requise")
+            raise ConfigError(f"{at}.pre: at least one input place is required")
         post = _weights(spec.get("post", {}), f"{at}.post", places)
         raws.append(_RawTransition(name, order, spec, pre, post))
     return raws
 
 
 def _check_redirects(constraints: list[Constraint], where: str) -> None:
-    """Refuse un ``redirect`` vers un label qu'une contrainte du point peut interdire.
+    """Refuse a ``redirect`` to a label that a constraint of the point can forbid.
 
-    Règle : le ``redirect`` d'une contrainte ne peut viser **aucun** label interdit par
-    une contrainte du même point, elle-même comprise, **quel que soit son drapeau**.
-    Les détecteurs sont des fonctions arbitraires du texte : rien ne garantit que deux
-    drapeaux différents (``pii`` et ``secret`` par exemple) ne se lèvent pas sur le même
-    texte, donc deux contraintes quelconques peuvent être actives en même temps. La porte
-    reste sûre si cette règle est contournée (configuration construite en Python) : la
-    masse destinée à un label interdit est alors retirée.
+    Rule: the ``redirect`` of a constraint cannot target **any** label forbidden by a
+    constraint of the same point, itself included, **whatever its flag**. Detectors are
+    arbitrary functions of the text: nothing guarantees that two different flags (``pii``
+    and ``secret`` for example) are not raised on the same text, so any two constraints
+    can be active at the same time. The gate stays safe if this rule is bypassed
+    (configuration built in Python): the mass meant for a forbidden label is then
+    removed.
     """
     for i, constraint in enumerate(constraints):
         if constraint.redirect is None:
@@ -358,9 +358,9 @@ def _check_redirects(constraints: list[Constraint], where: str) -> None:
         for j, other in enumerate(constraints):
             if constraint.redirect in other.forbid:
                 raise ConfigError(
-                    f"{where}[{i}].redirect : {constraint.redirect!r} est interdit par "
-                    f"{where}[{j}] (when: {other.when!r}) ; deux contraintes pouvant être "
-                    "actives en même temps, un redirect ne peut pas viser un label interdit"
+                    f"{where}[{i}].redirect: {constraint.redirect!r} is forbidden by "
+                    f"{where}[{j}] (when: {other.when!r}); since two constraints can be "
+                    "active at the same time, a redirect cannot target a forbidden label"
                 )
 
 
@@ -390,7 +390,7 @@ def _parse_point(
 
     source = _name(entry.get("source", "request"), f"{where}.source")
     if source not in places:
-        raise ConfigError(f"{where}.source : place inconnue {source!r}")
+        raise ConfigError(f"{where}.source: unknown place {source!r}")
     labels = _parse_labels(entry, where, names)
     label_names = {label.name for label in labels}
     fallback, error = _parse_backups(entry, where, names)
@@ -457,7 +457,7 @@ def _parse_labels(entry: Mapping[str, Any], where: str, names: set[str]) -> list
         _keys(label_spec, _LABEL_KEYS, at)
         transition = _name(label_spec.get("transition"), f"{at}.transition")
         if transition not in names:
-            raise ConfigError(f"{at}.transition : transition inconnue {transition!r}")
+            raise ConfigError(f"{at}.transition: unknown transition {transition!r}")
         description = _text(label_spec.get("description", ""), f"{at}.description")
         _no_parentheses(label_name, at)
         _no_parentheses(description, f"{at}.description")
@@ -468,19 +468,19 @@ def _parse_labels(entry: Mapping[str, Any], where: str, names: set[str]) -> list
         tau = _unit(label_spec["tau"], f"{at}.tau") if "tau" in label_spec else None
         labels.append(LabelSpec(label_name, transition, description, keywords, tau))
     if not labels:
-        raise ConfigError(f"{where}.labels : au moins un label est requis")
+        raise ConfigError(f"{where}.labels: at least one label is required")
     return labels
 
 
 def _parse_backups(entry: Mapping[str, Any], where: str, names: set[str]) -> tuple[str, str | None]:
     """``fallback`` (required) and ``error`` (optional) transitions of a point."""
     if "fallback" not in entry:
-        raise ConfigError(f"{where}.fallback : obligatoire")
+        raise ConfigError(f"{where}.fallback: required")
     fallback = _name(entry["fallback"], f"{where}.fallback")
     error = _name(entry["error"], f"{where}.error") if entry.get("error") is not None else None
     for key, value in (("fallback", fallback), ("error", error)):
         if value is not None and value not in names:
-            raise ConfigError(f"{where}.{key} : transition inconnue {value!r}")
+            raise ConfigError(f"{where}.{key}: unknown transition {value!r}")
     return fallback, error
 
 
@@ -496,15 +496,15 @@ def _parse_constraints(
         _keys(raw, {"when", "forbid", "redirect"}, at)
         when = _name(raw.get("when"), f"{at}.when")
         if when not in detectors:
-            raise ConfigError(f"{at}.when : {when!r} n'est pas dans detectors")
+            raise ConfigError(f"{at}.when: {when!r} is not in detectors")
         forbid = tuple(
             _name(f, f"{at}.forbid") for f in _sequence(raw.get("forbid"), f"{at}.forbid")
         )
         if not forbid or not set(forbid) <= label_names:
-            raise ConfigError(f"{at}.forbid : liste non vide de labels existants attendue")
+            raise ConfigError(f"{at}.forbid: non-empty list of existing labels expected")
         redirect = raw.get("redirect")
         if redirect is not None and redirect not in label_names:
-            raise ConfigError(f"{at}.redirect : label inconnu {redirect!r}")
+            raise ConfigError(f"{at}.redirect: unknown label {redirect!r}")
         constraints.append(Constraint(when, forbid, redirect))
     _check_redirects(constraints, f"{where}.constraints")
     return constraints
@@ -518,7 +518,7 @@ def _parse_examples(entry: Mapping[str, Any], where: str, label_names: set[str])
         _keys(raw, {"text", "expect"}, at)
         expect = _text(raw.get("expect"), f"{at}.expect")
         if expect not in label_names and expect != FALLBACK:
-            raise ConfigError(f"{at}.expect : label inconnu {expect!r} (ou 'fallback')")
+            raise ConfigError(f"{at}.expect: unknown label {expect!r} (or 'fallback')")
         examples.append(Example(_text(raw.get("text"), f"{at}.text"), expect))
     return examples
 
@@ -534,12 +534,12 @@ def _load_conformal(
         conformal = ConformalCalibration.load(path)
     except (OSError, ValueError, KeyError) as exc:
         raise ConfigError(
-            f"{where}.conformal : calibration illisible ({type(exc).__name__})"
+            f"{where}.conformal: unreadable calibration ({type(exc).__name__})"
         ) from None
     if set(conformal.labels) != label_names:
-        raise ConfigError(f"{where}.conformal : les labels calibrés ne correspondent pas")
+        raise ConfigError(f"{where}.conformal: the calibrated labels do not match")
     if conformal.point and conformal.point != name:
-        raise ConfigError(f"{where}.conformal : calibration du point {conformal.point!r}")
+        raise ConfigError(f"{where}.conformal: calibration of point {conformal.point!r}")
     return conformal
 
 
@@ -567,10 +567,10 @@ def _load_bias(
             bias = LabelBias.load(path)
         except (OSError, ValueError, KeyError, TypeError) as exc:
             raise ConfigError(
-                f"{where}.bias : unreadable label bias file ({type(exc).__name__}: {exc})"
+                f"{where}.bias: unreadable label bias file ({type(exc).__name__}: {exc})"
             ) from None
         if bias.point and bias.point != name:
-            raise ConfigError(f"{where}.bias : label bias fitted for point {bias.point!r}")
+            raise ConfigError(f"{where}.bias: label bias fitted for point {bias.point!r}")
         values = bias.offsets
     try:
         return check_bias(values, names, f"{where}.bias")
@@ -583,19 +583,17 @@ def _check_unique_points(points: list[DecisionPoint]) -> None:
     seen_sources: set[str] = set()
     for point in points:
         if point.name in seen_names:
-            raise ConfigError(f"routing : nom de point en double {point.name!r}")
+            raise ConfigError(f"routing: duplicate point name {point.name!r}")
         if point.source in seen_sources:
-            raise ConfigError(
-                f"routing.{point.name}.source : place déjà utilisée par un autre point"
-            )
+            raise ConfigError(f"routing.{point.name}.source: place already used by another point")
         seen_names.add(point.name)
         seen_sources.add(point.source)
 
 
 def _parse_detectors(value: Any, points: list[DecisionPoint]) -> dict[str, Mapping[str, Any]]:
-    """Détecteurs maison déclarés : ``nom: {class, options} | {callable}`` (sans import).
+    """Declared custom detectors: ``name: {class, options} | {callable}`` (no import).
 
-    Un détecteur déclaré mais utilisé par aucun point est refusé (faute de frappe probable).
+    A detector declared but used by no point is refused (probable typo).
     """
     used = {name for point in points for name in point.detectors}
     detectors: dict[str, Mapping[str, Any]] = {}
@@ -603,9 +601,7 @@ def _parse_detectors(value: Any, points: list[DecisionPoint]) -> dict[str, Mappi
         at = f"detectors.{_name(name, 'detectors')}"
         detectors[name] = parse_detector_spec(spec, at)
         if name not in used:
-            raise ConfigError(
-                f"{at} : déclaré mais utilisé par aucun point (ajoutez-le à routing.detectors)"
-            )
+            raise ConfigError(f"{at}: declared but used by no point (add it to routing.detectors)")
     return detectors
 
 
@@ -613,7 +609,7 @@ _HumanGroups = dict[tuple[tuple[tuple[str, int], ...], str], dict[str, list[str]
 
 
 def _classify(raws: list[_RawTransition], points: list[DecisionPoint]) -> list[Transition]:
-    """Déduit le rôle de chaque transition et vérifie les règles structurelles."""
+    """Deduce the role of each transition and check the structural rules."""
     by_name = {raw.name: raw for raw in raws}
     route_owner = _route_owners(points, by_name)
     alternative_owner = _alternative_owners(raws, by_name)
@@ -640,17 +636,13 @@ def _route_owners(
         for name in (*site.routes, site.fallback, *([site.error] if site.error else [])):
             owner = route_owner.setdefault(name, point.name)
             if owner != point.name:
-                raise ConfigError(
-                    f"{where}.{name} : utilisée par deux points ({owner}, {point.name})"
-                )
+                raise ConfigError(f"{where}.{name}: used by two points ({owner}, {point.name})")
             if by_name[name].pre.get(point.source) != 1:
-                raise ConfigError(
-                    f"{where}.{name}.pre : doit consommer 1 jeton de {point.source!r}"
-                )
+                raise ConfigError(f"{where}.{name}.pre: must consume 1 token from {point.source!r}")
         for backup in (point.fallback, point.error):
             if backup is not None and by_name[backup].pre != {point.source: 1}:
                 raise ConfigError(
-                    f"{where}.{backup}.pre : un repli doit valoir exactement {{{point.source}: 1}}"
+                    f"{where}.{backup}.pre: a fallback must be exactly {{{point.source}: 1}}"
                 )
     return route_owner
 
@@ -679,33 +671,33 @@ def _alternative_owners(
             for key in ("on_failure", "outcomes", "max_calls", "store"):
                 if key in raw.spec:
                     raise ConfigError(
-                        f"{where}.{raw.name}.{key} : réservé aux transitions avec executor"
+                        f"{where}.{raw.name}.{key}: reserved for transitions with executor"
                     )
             continue
         for key, target in _executor_targets(raw):
             at = f"{where}.{raw.name}.{key}"
             if target not in by_name:
-                raise ConfigError(f"{at} : transition inconnue {target!r}")
+                raise ConfigError(f"{at}: unknown transition {target!r}")
             if target == raw.name:
-                raise ConfigError(f"{at} : une transition ne peut pas être sa propre issue")
+                raise ConfigError(f"{at}: a transition cannot be its own outcome")
             if by_name[target].pre != raw.pre:
-                raise ConfigError(f"{at} : {target!r} doit avoir le même pre que {raw.name!r}")
+                raise ConfigError(f"{at}: {target!r} must have the same pre as {raw.name!r}")
             owner = alternative_owner.setdefault(target, raw.name)
             if owner != raw.name:
-                raise ConfigError(f"{at} : {target!r} est déjà l'issue de {owner!r}")
+                raise ConfigError(f"{at}: {target!r} is already the outcome of {owner!r}")
     return alternative_owner
 
 
 def _check_role(at: str, spec: Mapping[str, Any], is_route: bool, is_alternative: bool) -> None:
     human = spec.get("human")
     if is_route and is_alternative:
-        raise ConfigError(f"{at} : ne peut pas être à la fois une route et une issue d'exécutant")
+        raise ConfigError(f"{at}: cannot be both a route and an executor outcome")
     if (is_route or is_alternative) and ("executor" in spec or human is not None):
-        raise ConfigError(f"{at} : une route ou une issue ne peut pas avoir executor ou human")
+        raise ConfigError(f"{at}: a route or an outcome cannot have executor or human")
     if "executor" in spec and human is not None:
-        raise ConfigError(f"{at} : executor et human sont exclusifs")
+        raise ConfigError(f"{at}: executor and human are mutually exclusive")
     if "reviewer" in spec and human is None:
-        raise ConfigError(f"{at}.reviewer : réservé aux transitions human")
+        raise ConfigError(f"{at}.reviewer: reserved for human transitions")
 
 
 def _build_transition(
@@ -740,7 +732,7 @@ def _build_transition(
     if human is None:
         return Transition(kind=Kind.PLAIN, **common)
     if human not in ("approve", "reject"):
-        raise ConfigError(f"{at}.human : 'approve' ou 'reject' attendu")
+        raise ConfigError(f"{at}.human: 'approve' or 'reject' expected")
     reviewer = _name(spec.get("reviewer", DEFAULT_REVIEWER), f"{at}.reviewer")
     human_groups[(tuple(sorted(raw.pre.items())), reviewer)][human].append(raw.name)
     kind = Kind.APPROVE if human == "approve" else Kind.REJECT
@@ -754,9 +746,9 @@ def _pair_reviews(human_groups: _HumanGroups) -> dict[str, str]:
         if len(group["approve"]) != 1 or len(group["reject"]) != 1:
             names = group["approve"] + group["reject"]
             raise ConfigError(
-                f"net.transitions : revue humaine {names} (reviewer {reviewer!r}, pre "
-                f"{dict(pre)}) : il faut exactement une transition approve et une reject avec "
-                "le même pre"
+                f"net.transitions: human review {names} (reviewer {reviewer!r}, pre "
+                f"{dict(pre)}): exactly one approve and one reject transition with the "
+                "same pre are needed"
             )
         partners[group["approve"][0]] = group["reject"][0]
     return partners
@@ -765,12 +757,12 @@ def _pair_reviews(human_groups: _HumanGroups) -> dict[str, str]:
 def load_config(
     source: str | Path | Mapping[str, Any], *, base_dir: str | Path | None = None
 ) -> WorkflowConfig:
-    """Charge et valide une configuration.
+    """Load and validate a configuration.
 
     Args:
-        source: chemin d'un fichier ``.json``/``.yaml`` ou dictionnaire déjà chargé.
-        base_dir: dossier de résolution des chemins relatifs (par défaut, celui du
-            fichier ; le dossier courant pour un dictionnaire).
+        source: path of a ``.json``/``.yaml`` file or an already loaded dictionary.
+        base_dir: directory used to resolve relative paths (by default, the file's; the
+            current directory for a dictionary).
     """
     raw, directory = _read_source(source, base_dir)
     _keys(raw, _TOP_KEYS, "configuration")
@@ -786,12 +778,12 @@ def load_config(
     consumed_terminal = sorted({p for raw in raws for p in raw.pre if p in terminal})
     if consumed_terminal:
         raise ConfigError(
-            f"net.transitions : une place terminale ne peut pas être consommée {consumed_terminal}"
+            f"net.transitions: a terminal place cannot be consumed {consumed_terminal}"
         )
     points = _parse_points(raw.get("routing"), places, {raw.name for raw in raws}, directory)
     for point in points:
         if point.source in terminal:
-            raise ConfigError(f"routing.{point.name}.source : ne peut pas être une place terminale")
+            raise ConfigError(f"routing.{point.name}.source: cannot be a terminal place")
     transitions = _classify(raws, points)
     executors, humans = _parse_actors(raw)
     detectors = _parse_detectors(raw.get("detectors", {}), points)
@@ -810,7 +802,7 @@ def load_config(
     )
     conflicts = certain_store_conflicts(net)
     if conflicts:
-        raise ConfigError("store_conflict : " + " ; ".join(conflicts))
+        raise ConfigError("store_conflict: " + "; ".join(conflicts))
     return WorkflowConfig(
         net=net,
         points=tuple(points),
@@ -838,9 +830,9 @@ def _read_source(
 def _parse_places(net_spec: Mapping[str, Any]) -> list[str]:
     places_list = [_name(p, "net.places") for p in _sequence(net_spec.get("places"), "net.places")]
     if not places_list:
-        raise ConfigError("net.places : au moins une place est requise")
+        raise ConfigError("net.places: at least one place is required")
     if len(set(places_list)) != len(places_list):
-        raise ConfigError("net.places : place en double")
+        raise ConfigError("net.places: duplicate place")
     return places_list
 
 
@@ -849,10 +841,10 @@ def _parse_terminal(net_spec: Mapping[str, Any], places: set[str]) -> list[str]:
         _name(p, "net.terminal") for p in _sequence(net_spec.get("terminal"), "net.terminal")
     ]
     if not terminal:
-        raise ConfigError("net.terminal : au moins une place terminale est requise")
+        raise ConfigError("net.terminal: at least one terminal place is required")
     unknown_terminal = sorted(set(terminal) - places)
     if unknown_terminal:
-        raise ConfigError(f"net.terminal : place(s) inconnue(s) {unknown_terminal}")
+        raise ConfigError(f"net.terminal: unknown place(s) {unknown_terminal}")
     return terminal
 
 
@@ -867,7 +859,7 @@ def _parse_budgets(net_spec: Mapping[str, Any], places: set[str]) -> list[Budget
             _name(budget.get("used"), f"{at}.used"),
         )
         if pool not in places or used not in places or pool == used:
-            raise ConfigError(f"{at} : pool et used doivent être deux places distinctes existantes")
+            raise ConfigError(f"{at}: pool and used must be two distinct existing places")
         budgets.append(BudgetPair(pool, used))
     return budgets
 
@@ -881,7 +873,7 @@ def _parse_actors(
         for name, spec in _mapping(raw.get("executors", {}), "executors").items()
     }
     if "human" in raw and "humans" in raw:
-        raise ConfigError("configuration : 'human' et 'humans' sont exclusifs")
+        raise ConfigError("configuration: 'human' and 'humans' are mutually exclusive")
     humans_raw = (
         {DEFAULT_REVIEWER: raw["human"]}
         if "human" in raw
@@ -907,6 +899,6 @@ def _fingerprint(raw: Mapping[str, Any], points: list[DecisionPoint]) -> str:
         return stable_hash(payload)
     except TypeError as exc:
         raise ConfigError(
-            f"configuration : {exc} ; une configuration ne contient que des valeurs "
-            "JSON/YAML (textes, nombres, listes, objets)"
+            f"configuration: {exc}; a configuration only contains JSON/YAML values "
+            "(texts, numbers, lists, objects)"
         ) from None

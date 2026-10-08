@@ -88,7 +88,7 @@ def test_cli_purge(tmp_path):
     _fill(store)
     _age(store, "fini-1", 40 * 86400)
     code, out, _ = call("purge", tmp_path / "ck", "--older-than", "30d")
-    assert code == 0 and "1 checkpoint(s) supprimé(s)" in out and "fini-1" in out
+    assert code == 0 and "1 checkpoint(s) deleted" in out and "fini-1" in out
     assert call("purge", tmp_path / "ck", "--older-than", "trente")[0] == 2
     assert call("purge", tmp_path / "absent", "--older-than", "1d")[0] == 2
     code, out, _ = call("purge", tmp_path / "ck", "--older-than", "0", "--all")

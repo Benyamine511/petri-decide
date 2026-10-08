@@ -105,11 +105,11 @@ def test_invalid_calibration_files(data):
 
 
 def test_fit_and_evaluate_errors():
-    with pytest.raises(ValueError, match="inconnu"):
+    with pytest.raises(ValueError, match="unknown"):
         fit_conformal([({"a": 1.0}, "zzz")], LABELS)
-    with pytest.raises(ValueError, match="aucun"):
+    with pytest.raises(ValueError, match="no calibration example"):
         fit_conformal([], LABELS)
-    with pytest.raises(ValueError, match="aucun"):
+    with pytest.raises(ValueError, match="no evaluation example"):
         evaluate_conformal(fit_conformal([({"a": 1.0}, "a")], LABELS), [])
 
 
@@ -136,7 +136,7 @@ def test_calibration_must_match_the_point(tmp_path):
     other_point = fit_conformal(
         [({"simple": 1.0}, "simple")], ("simple", "complexe", "humain"), point="autre"
     )
-    for calibration, message in ((wrong_labels, "ne correspondent pas"), (other_point, "du point")):
+    for calibration, message in ((wrong_labels, "do not match"), (other_point, "of point")):
         path = tmp_path / "c.json"
         calibration.save(path)
         raw = load_yaml(TEMPLATE)
@@ -161,9 +161,9 @@ def test_labeled_file_errors(tmp_path):
         load_labeled(path)
     unknown = tmp_path / "unknown.jsonl"
     unknown.write_text(json.dumps({"text": "a", "label": "zzz"}) + "\n")
-    with pytest.raises(ValueError, match="label inconnu"):
+    with pytest.raises(ValueError, match="unknown label"):
         sweep_tau(Orchestrator(TEMPLATE).gates["tri"], load_labeled(unknown))
     only_bad = tmp_path / "empty.jsonl"
     only_bad.write_text(json.dumps({"text": "", "label": "simple"}) + "\n")
-    with pytest.raises(ValueError, match="aucun exemple"):
+    with pytest.raises(ValueError, match="no usable example"):
         sweep_tau(Orchestrator(TEMPLATE).gates["tri"], load_labeled(only_bad))
