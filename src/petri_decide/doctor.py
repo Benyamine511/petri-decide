@@ -153,35 +153,15 @@ def _check_audit_key(report: DoctorReport) -> None:
 
 
 def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -> set[str]:
-    from .config.loader import load_config
     from .orchestrator import Orchestrator
 
     needed: set[str] = set()
-    if str(config).endswith((".yaml", ".yml")) and not _installed("yaml"):
-        report.add("workflow", "error", f"{config} : lecture YAML impossible sans PyYAML")
+    cfg = _load_workflow(report, config)
+    if cfg is None:
         return needed
-    try:
-        cfg = load_config(config)
-    except (PetriDecideError, OSError) as exc:
-        report.add("workflow", "error", f"{config} : {exc}")
-        return needed
-    report.add("workflow", "ok", f"{config} chargé")
-
-    for name, spec in sorted(cfg.executors.items()):
-        kind = spec.get("type")
-        if kind == "pydantic-ai":
-            needed.add("pydantic-ai")
-        if spec.get("output_type") or spec.get("output_model"):
-            needed.add("pydantic")
-        if kind in ("openai", "pydantic-ai"):
-            _check_key(report, name, spec)
+    _check_executors(report, cfg, needed)
     _check_declared_code(report, cfg)
-    gliner_points = []
-    for point in cfg.points:
-        router_type = point.router.get("type", "keyword")
-        if router_type in _ROUTER_EXTRAS:
-            needed.add(_ROUTER_EXTRAS[router_type])
-            gliner_points.append((point, router_type))
+    gliner_points = _gliner_points(cfg, needed)
     if any(_missing_modules(extra) for extra in needed):
         report.add("orchestrateur", "error", "non construit : extra(s) manquant(s), voir plus haut")
         return needed
@@ -197,14 +177,60 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
     )
     for point, router_type in gliner_points:
         _check_examples(report, point, router_type, orchestrator)
-    # Les exemples de contrôle appellent les routeurs : seulement si les modèles sont
-    # légers (mots-clés) ou effectivement chargés.
+    # Control examples call the routers: only when the models are light (keywords) or
+    # actually loaded.
     smoke = not gliner_points or (load_models and loaded)
     try:
         verification = orchestrator.verify(smoke=smoke)
     except Exception as exc:  # noqa: BLE001 (diagnostic : un exemple qui plante est rapporté)
         report.add("vérification", "error", f"{type(exc).__name__}: {exc}")
         return needed
+    _report_verification(report, verification, config, smoke)
+    return needed
+
+
+def _load_workflow(report: DoctorReport, config: str | Path) -> Any:
+    """Loaded configuration, or ``None`` after reporting why it could not be read."""
+    from .config.loader import load_config
+
+    if str(config).endswith((".yaml", ".yml")) and not _installed("yaml"):
+        report.add("workflow", "error", f"{config} : lecture YAML impossible sans PyYAML")
+        return None
+    try:
+        cfg = load_config(config)
+    except (PetriDecideError, OSError) as exc:
+        report.add("workflow", "error", f"{config} : {exc}")
+        return None
+    report.add("workflow", "ok", f"{config} chargé")
+    return cfg
+
+
+def _check_executors(report: DoctorReport, cfg: Any, needed: set[str]) -> None:
+    """Extras needed by the executors, and their API key variables."""
+    for name, spec in sorted(cfg.executors.items()):
+        kind = spec.get("type")
+        if kind == "pydantic-ai":
+            needed.add("pydantic-ai")
+        if spec.get("output_type") or spec.get("output_model"):
+            needed.add("pydantic")
+        if kind in ("openai", "pydantic-ai"):
+            _check_key(report, name, spec)
+
+
+def _gliner_points(cfg: Any, needed: set[str]) -> list[tuple[Any, str]]:
+    """Points routed by GLiNER (``(point, router type)``); their extra is added to ``needed``."""
+    points = []
+    for point in cfg.points:
+        router_type = point.router.get("type", "keyword")
+        if router_type in _ROUTER_EXTRAS:
+            needed.add(_ROUTER_EXTRAS[router_type])
+            points.append((point, router_type))
+    return points
+
+
+def _report_verification(
+    report: DoctorReport, verification: Any, config: str | Path, smoke: bool
+) -> None:
     if verification.ok:
         report.add("vérification", "ok", "preuve formelle réussie")
     else:
@@ -225,7 +251,6 @@ def _check_config(report: DoctorReport, config: str | Path, load_models: bool) -
             f"{len(verification.smoke) - len(failed)}/{len(verification.smoke)} conformes"
             + ("" if not failed else " : voir petri-decide verify"),
         )
-    return needed
 
 
 def _check_declared_code(report: DoctorReport, cfg: Any) -> None:
