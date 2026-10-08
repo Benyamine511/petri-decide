@@ -236,6 +236,13 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   attendant le modèle », « serveur injoignable (URL) ») au lieu de « ModelAPIError:
   Request timed out. ». Défauts inchangés : rien de nouveau n'est envoyé si rien n'est
   réglé.
+- **Résumé d'`audit-verify` sans ambiguïté sur la clé (P18).** Le résumé décrivait la clé
+  de *vérification* et non le fichier : un audit signé HMAC vérifié sans clé
+  s'affichait « ALTÉRÉ OU INVALIDE … SHA-256 (sans clé) », avec l'avertissement sur le
+  chaînage sans clé. Il indique maintenant « NON AUTHENTIFIÉ (clé absente) … fichier
+  signé HMAC-SHA256, signatures NON vérifiées (aucune clé fournie) » (code 1 inchangé),
+  et « vérifié avec clé » / « vérifié sans clé » dans les autres cas. Nouveaux champs
+  `AuditVerification.file_mode` et `key_missing` (aussi dans `--json`).
 
 ### Changements visibles
 
@@ -348,6 +355,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - `OpenAICompatible(api_key_env=...)` dont la variable est absente ou vide n'envoie plus
   de requête anonyme : un serveur local qui n'attend pas de clé doit être déclaré
   **sans** `api_key_env`.
+- Première ligne du résumé d'`audit-verify` reformulée (« fichier signé HMAC-SHA256,
+  vérifié avec clé », « fichier chaîné SHA-256 sans signature, vérifié sans clé »,
+  « NON AUTHENTIFIÉ (clé absente) ») ; le rapport `--json` gagne `file_mode` et
+  `key_missing` (champs existants inchangés).
 
 ## 0.3.0
 

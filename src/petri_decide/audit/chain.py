@@ -160,15 +160,41 @@ class AuditVerification:
     warnings: tuple[str, ...] = ()
     interrupted: Mapping[str, int] = field(default_factory=dict)
     """Nombre d'événements de pas interrompus puis rejoués, par run."""
+    file_mode: str = "inconnu"
+    """Empreintes trouvées dans le fichier : ``"hmac-sha256"`` (signé), ``"sha256"``
+    (chaîné sans signature), ``"mixte"`` ou ``"inconnu"``. ``keyed`` dit, lui, si la
+    vérification disposait d'une clé."""
+    key_missing: bool = False
+    """Vrai si le fichier est signé mais qu'aucune clé n'a été fournie pour le vérifier."""
 
     def summary(self) -> str:
-        """Résumé lisible (français)."""
-        status = "INTÈGRE" if self.ok else "ALTÉRÉ OU INVALIDE"
-        mode = "HMAC-SHA256 (clé)" if self.keyed else "SHA-256 (sans clé)"
-        lines = [f"Audit {status} : {self.events} événement(s), {len(self.runs)} run(s), {mode}"]
+        """Résumé lisible (français) : état, contenu du fichier et clé utilisée ou non."""
+        if self.ok:
+            status = "INTÈGRE"
+        elif self.key_missing and len(self.errors) == 1:
+            status = "NON AUTHENTIFIÉ (clé absente)"
+        else:
+            status = "ALTÉRÉ OU INVALIDE"
+        lines = [
+            f"Audit {status} : {self.events} événement(s), {len(self.runs)} run(s) ; "
+            + self._mode_text()
+        ]
         lines += [f"  ✗ {e}" for e in self.errors]
         lines += [f"  ⚠ {w}" for w in self.warnings]
         return "\n".join(lines)
+
+    def _mode_text(self) -> str:
+        if self.file_mode == "hmac-sha256":
+            if self.keyed:
+                return "fichier signé HMAC-SHA256, vérifié avec clé"
+            return "fichier signé HMAC-SHA256, signatures NON vérifiées (aucune clé fournie)"
+        if self.file_mode == "sha256":
+            if self.keyed:
+                return "fichier chaîné SHA-256 sans signature, alors qu'une clé est fournie"
+            return "fichier chaîné SHA-256 sans signature, vérifié sans clé"
+        if self.file_mode == "mixte":
+            return "empreintes mixtes HMAC-SHA256 / SHA-256 (fichier incohérent)"
+        return "aucune empreinte reconnue"
 
     def to_dict(self) -> dict[str, Any]:
         """Représentation JSON."""
@@ -180,6 +206,8 @@ class AuditVerification:
             "errors": list(self.errors),
             "warnings": list(self.warnings),
             "interrupted": dict(self.interrupted),
+            "file_mode": self.file_mode,
+            "key_missing": self.key_missing,
         }
 
 
@@ -257,6 +285,7 @@ def verify_audit(
     tracks: dict[str, _RunTrack] = {}
     count = 0
     missing_key_reported = False
+    signed_events = plain_events = 0
 
     for where, data in _iter_source(source, errors):
         count += 1
@@ -278,6 +307,7 @@ def verify_audit(
             )
             continue
         if claimed.startswith(_KEYED):
+            signed_events += 1
             if not hasher.keyed:
                 if not missing_key_reported:
                     errors.append(
@@ -288,6 +318,7 @@ def verify_audit(
             elif not hmac.compare_digest(claimed, hasher.event_hash(data)):
                 errors.append(f"{label} : signature invalide (événement modifié ou autre clé)")
         elif claimed.startswith(_PLAIN):
+            plain_events += 1
             if hasher.keyed:
                 errors.append(
                     f"{label} : événement non signé alors qu'une clé est fournie (rétrogradation ?)"
@@ -354,9 +385,19 @@ def verify_audit(
                 errors.append(message + " : fichier tronqué ou run en cours/interrompu")
     if count == 0:
         errors.append("aucun événement")
-    if not hasher.keyed:
+    if not hasher.keyed and plain_events:
+        # Avertissement réservé aux fichiers réellement chaînés sans clé (un fichier signé
+        # vérifié sans clé est déjà une erreur explicite).
         warnings.append(_UNKEYED_WARNING)
     warnings.append(_LIMITS_WARNING)
+    if signed_events and plain_events:
+        file_mode = "mixte"
+    elif signed_events:
+        file_mode = "hmac-sha256"
+    elif plain_events:
+        file_mode = "sha256"
+    else:
+        file_mode = "inconnu"
     return AuditVerification(
         ok=not errors,
         keyed=hasher.keyed,
@@ -365,4 +406,6 @@ def verify_audit(
         errors=tuple(errors),
         warnings=tuple(warnings),
         interrupted=interrupted,
+        file_mode=file_mode,
+        key_missing=missing_key_reported,
     )

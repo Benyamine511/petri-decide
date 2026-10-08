@@ -44,6 +44,19 @@ report = verify_audit("audit.jsonl")  # ou une liste d'événements / de dict
 print(report.summary())  # report.ok, .errors, .warnings, .runs
 ```
 
+La première ligne du résumé distingue le **fichier** de la **vérification** :
+
+| Résumé | Signification |
+|---|---|
+| `INTÈGRE … fichier signé HMAC-SHA256, vérifié avec clé` | authentifié |
+| `INTÈGRE … fichier chaîné SHA-256 sans signature, vérifié sans clé` | intègre, non authentifié (avertissement) |
+| `NON AUTHENTIFIÉ (clé absente) … signatures NON vérifiées` | fichier signé, aucune clé fournie : définissez `PETRI_AUDIT_KEY` (ou `--key-env`) ; code 1 |
+| `ALTÉRÉ OU INVALIDE …` | au moins une erreur d'intégrité (détail en `✗`) ; code 1 |
+
+`report.file_mode` (`"hmac-sha256"`, `"sha256"`, `"mixte"`, `"inconnu"`) décrit le
+fichier, `report.keyed` dit si une clé a servi à vérifier, `report.key_missing` signale
+un fichier signé vérifié sans clé.
+
 La vérification signale la **suppression**, la **modification**, la **duplication** ou
 le **réordonnancement** d'un événement, une ligne coupée, et un run **tronqué** (dernier
 événement autre que `run_finished` ; `--allow-incomplete` / `allow_incomplete=True` pour
