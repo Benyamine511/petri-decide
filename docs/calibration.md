@@ -21,11 +21,30 @@ GLiNER2.5-multi-Decide (export ONNX, local) sur 30 demandes françaises étiquet
 | courte liste de **noms**, en français (descriptions de 0.3) | 87 % |
 | même style, `humain` et `complexe` précisés (descriptions de 0.4) | 93 % |
 
-Règles qui en découlent :
+Une seconde mesure, plus large, **inverse ce classement** : sur 180 phrases françaises
+d'assistant vocal (MASSIVE 1.1, 12 intentions, 15 par intention, même modèle, export ONNX
+fp32), avec l'intervalle de confiance à 95 % :
 
-- une **courte liste de noms** (« comparaison, analyse, diagnostic ou recommandation
-  argumentée »), pas une phrase ;
-- dans la **langue des demandes** ;
+| Style | Exactitude (180 ex.) |
+|---|---|
+| **nom du label seul**, en français (`reglage_alarme`) | **77,2 %** [70,6-82,7] |
+| nom + phrase complète (« L'utilisateur veut régler une alarme… ») | 73,3 % [66,4-79,3] |
+| nom + mots-clés | 67,8 % [60,6-74,2] |
+| nom + exemple de phrase | 64,4 % [57,2-71,1] |
+| nom + verbes | 62,2 % [55,0-69,0] |
+| nom + courte liste de noms | 59,4 % [52,1-66,3] |
+
+Les descriptions y créent des labels « attracteurs » (un label décrit avec « heure »
+absorbait 76 prédictions sur 180) et quadruplent la taille du prompt.
+
+**La meilleure formulation dépend donc des données.** Règles qui en découlent :
+
+- **mesurez au moins trois styles** sur votre jeu étiqueté : nom seul, nom + phrase
+  courte (« L'utilisateur veut… »), nom + courte liste de noms ; changez une seule chose à
+  la fois et comparez sur les **mêmes** demandes ;
+- avec beaucoup de labels (au-delà de ~15), commencez par les **noms seuls** : 60
+  intentions décrites tombent à 36,8 %, 60 noms seuls tiennent 55,2 % ;
+- des noms de labels **parlants**, dans la **langue des demandes** ;
 - des catégories **disjointes** : un mot partagé par deux descriptions les rapproche ;
 - un label « fourre-tout » (`humain` : sensible, hors périmètre…) reste le plus faible
   (8/10 ici, 3/5 sur un jeu de contrôle). Ne comptez pas sur lui seul : le **repli**
@@ -35,6 +54,11 @@ Règles qui en découlent :
 Ces mesures sont faites **sans few-shot** (les `examples` du point ne sont que des
 contrôles, voir [Routage](routing.md#routeurs)) : avec `few_shot: true`, les deux
 exemples du workflow de référence font tomber l'exactitude à 15/30.
+
+L'échelle des probabilités change avec la formulation (probabilité médiane du meilleur
+label : 0,30 avec les listes de noms, 0,86 avec les noms seuls) : un `tau` réglé pour une
+formulation ne vaut rien pour une autre, **recalibrez** après chaque changement.
+Renseignez aussi `instruction` (voir [Ce que voit le modèle](routing.md#ce-que-voit-le-modèle)).
 
 Essayez une description sur quelques phrases avec
 `petri-decide try workflow.yaml "votre demande"`, qui affiche les probabilités.
@@ -107,12 +131,15 @@ Sur notre jeu de contrôle de 15 demandes, `tau: 0.35` donne **80 %** d'exactitu
 contrôle reste sous la cible, ajoutez des exemples, revoyez les descriptions, ou montez
 `tau` en acceptant plus de repli. Pour une **garantie** statistique plutôt qu'une
 estimation, utilisez la calibration conforme (`--conformal --alpha 0.05`, voir
-[Routage](routing.md#prédiction-conforme-recommandé-en-production)).
+[Routage](routing.md#prédiction-conforme-recommandé-en-production)) ; avec moins de ~30
+exemples par label, en `--mode global` (le mode `mondrian` par défaut envoie alors
+presque tout au repli).
 
 ## 5. Recalibrer
 
-À chaque changement de modèle, de descriptions, de labels, de quantification (INT8) ou
-de type de demandes. L'empreinte de la calibration conforme entre dans l'empreinte de
+À chaque changement de modèle, de descriptions, de labels, d'instruction ou de type de
+demandes. Ne passez pas à l'INT8 pour gagner du temps : avec l'export multilingue,
+recalibrer ne suffit pas (voir [INT8](routing.md#int8--à-éviter-avec-lexport-multilingue)). L'empreinte de la calibration conforme entre dans l'empreinte de
 configuration : un checkpoint créé avec une autre calibration n'est pas repris par défaut.
 `petri-decide doctor workflow.yaml --load-models` vérifie que le modèle se charge et que
 les exemples de contrôle (`examples:`) passent toujours.

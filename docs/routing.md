@@ -75,10 +75,30 @@ positifs) :
 
 **Limites** : il ne voit ni noms, ni adresses postales, ni dates de naissance, ni numéros
 écrits en lettres (« zéro six… ») ou volontairement brouillés ; un IBAN ou un NIR à clé
-fausse (faute de frappe) n'est pas repéré. C'est un filet de sécurité, pas une garantie :
-en production, branchez un vrai détecteur (Presidio, modèle NER…) avec
-`Orchestrator(detectors={"pii": mon_detecteur})` ou en le déclarant sous un autre nom
-dans la clé `detectors` (voir ci-dessus).
+fausse (faute de frappe) n'est pas repéré. C'est un filet de sécurité, pas une garantie.
+
+Mesuré sur 300 textes avec données personnelles et 300 sans : **52,7 % de rappel pour
+0 % de fausses alertes** ; tous les e-mails, IBAN, NIR et téléphones injectés sont
+repérés, aucun des 44 noms ni des 18 adresses. Combiné à l'extraction d'entités de
+GLiNER2 (PyTorch, seuil 0,1, « personne » d'au moins deux mots), le rappel monte à
+86,0 % pour 2,3 % de fausses alertes. En production, branchez un vrai détecteur
+(Presidio, modèle NER…) avec `Orchestrator(detectors={"pii": mon_detecteur})` ou en le
+déclarant sous un autre nom dans la clé `detectors`. `class` accepte toute fonction qui
+**fabrique** le détecteur (appelée une fois avec `options`) :
+
+```yaml
+detectors:
+  pii_ner: {class: "mon_ner:make_pii_detector", options: {threshold: 0.1}}
+routing:
+  detectors: [pii, pii_ner]
+  constraints:
+    - {when: pii, forbid: [complexe], redirect: humain}
+    - {when: pii_ner, forbid: [complexe], redirect: humain}
+```
+
+La NER GLiNER2 n'existe qu'avec PyTorch (les têtes d'extraction ne sont pas dans
+l'export ONNX). Un label binaire « contient des données personnelles » classé par le
+routeur sépare mal (95 % de rappel pour 26 % de fausses alertes) : ne l'utilisez pas seul.
 
 Une contrainte est **active** quand son drapeau (`when`) est levé. Toutes les contraintes
 actives sont appliquées **ensemble**, leur ordre est sans effet :
@@ -154,6 +174,12 @@ puis, dans le point de décision : `conformal: tri.json`.
 - `global` : un seul seuil, garantie en moyenne seulement. Avec moins de `⌈(1 - α) / α⌉`
   exemples au total, tout part au repli.
 
+En pratique, `⌈(1 - α) / α⌉` est un minimum théorique : avec 7 à 8 exemples par label à
+α = 0,1, **0 %** des demandes ont été routées automatiquement (mesuré, GLiNER, 12 labels),
+et à α = 0,2 les singletons n'étaient justes qu'à 46 %. Préférez `--mode global` tant que
+vous avez moins de ~30 exemples par label ; en global, sur les mêmes données, la couverture
+mesurée était de 88,3 % pour 90 % visés.
+
 Un label est **sous-calibré** si son seuil est nul, ou si `counts` du fichier de
 calibration indique moins de `⌈(1 - α) / α⌉` exemples pour lui (un label absent de
 `counts` compte pour 0) ; si `counts` est absent du fichier, seul le seuil nul compte. Le
@@ -200,8 +226,11 @@ Python.
 - `gliner` : GLiNER2.5-Decide via `gliner2` et PyTorch, exécuté localement
   (`pip install "petri-decide[gliner]"`, qui installe `gliner2[local]` : PyTorch,
   `transformers` < 5, `peft`).
-- `gliner-onnx` : export ONNX, onnxruntime sans PyTorch ; INT8 environ deux fois plus
-  rapide sur CPU mais avec une perte : **recalibrez** (`pip install "petri-decide[onnx]"`).
+- `gliner-onnx` : export ONNX, onnxruntime sans PyTorch (`pip install
+  "petri-decide[onnx]"`). Restez sur le modèle **fp32** (`model.onnx`, défaut) : voir
+  [INT8](#int8--à-éviter-avec-lexport-multilingue).
+- `python` : votre routeur, déclaré dans le YAML (voir [Détecteurs maison](#détecteurs-maison))
+  ou passé en Python ; tout objet qui a `probabilities(text, labels, instruction)`.
 
 **Few-shot (`few_shot`, depuis 0.4.1).** Les `examples` d'un point sont d'abord des
 **contrôles** (`verify`, `doctor`). Avec `router: {type: gliner | gliner-onnx, …,
@@ -228,11 +257,60 @@ qui désignent le même modèle (même export et même `model_file`, ou même d�
 `device`) partagent une seule instance dans le processus, y compris entre plusieurs
 `Orchestrator` construits sur la même configuration. `shared=False` donne une instance
 propre ; `petri_decide.routing.clear_shared_models()` libère la mémoire.
-- Votre routeur : tout objet qui a `probabilities(text, labels, instruction)`.
+
+Un routeur passé en Python remplace celui de la configuration, pour un point ou pour tous :
 
 ```python
 Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MonScoring()})
 ```
+
+## Régler un routeur GLiNER : ce qu'il faut savoir
+
+Constats **mesurés** le 8 octobre 2026 avec GLiNER2.5-multi-Decide (export ONNX fp32 et
+PyTorch), sur 180 phrases françaises de MASSIVE 1.1 (12 intentions, 15 par intention),
+sauf mention contraire. Ce sont des ordres de grandeur sur des commandes vocales courtes :
+**mesurez sur vos données** (voir le [Guide de calibration](calibration.md)).
+
+### Ce que voit le modèle
+
+GLiNER lit **une seule séquence** : `route: <instruction>`, chaque label avec sa
+description, puis le texte (mis en minuscules). Conséquences :
+
+- **le nom de la tâche `route` est fixe** dans les deux routeurs (non configurable en
+  0.4.1) ;
+- **instruction vide** : le routeur `gliner` (PyTorch) n'envoie aucune instruction, le
+  routeur `gliner-onnx` envoie `Which label fits?`. Pour que les deux voient le même prompt,
+  **renseignez toujours `instruction`**, dans la langue des demandes. Son effet mesuré est
+  faible (3 à 4 points au plus) ;
+- les **parenthèses** sont réservées par la syntaxe de GLiNER2 : le chargeur les refuse
+  dans les noms et descriptions de labels, mais **pas dans `instruction`** en 0.4.1 ;
+  évitez-les aussi là ;
+- les descriptions s'ajoutent au prompt : 12 labels décrits = 337 jetons de schéma pour
+  ~15 jetons de phrase. Plus il y a de labels décrits, plus c'est lent et moins c'est
+  juste (60 intentions décrites : 36,8 % d'exactitude et ~3,6 s par message ; 60 noms
+  seuls : 55,2 %).
+
+### Longueur des textes : baissez `max_chars`
+
+Le modèle juge **le texte entier**. Une demande courte noyée dans 100 mots hors sujet
+(~300 jetons) a changé de décision ; à ~2 500 jetons, un message a coûté 13,6 s. Le
+défaut `max_chars: 20000` est un garde-fou contre les abus, pas un réglage : pour des
+demandes courtes, fixez une valeur basse (de l'ordre de 1 000 caractères) ; un texte plus
+long devient une entrée malformée (transition `error`, à envoyer en revue) ; pour des
+e-mails ou des documents, extrayez d'abord la demande.
+
+### INT8 : à éviter avec l'export multilingue
+
+Mesuré sur `model_int8.onnx` contre `model.onnx` (fp32) : même meilleur label pour
+35,6 % des phrases seulement, exactitude 38,3 % contre 59,4 % ; plus rapide (217 ms
+contre 399 ms par message) et plus léger (797 Mo contre ~1,5 Go). L'ordre des labels
+change : **recalibrer ne suffit pas**. Gardez `model_file: model.onnx` (défaut). PyTorch
+et ONNX fp32 donnent les mêmes logits (écart ≤ 5e-5).
+
+### Threads
+
+`gliner` accepte `threads` (`torch.set_num_threads`, réglage global du processus).
+`gliner-onnx` n'a pas de clé `threads` en 0.4.1 : onnxruntime garde son réglage par défaut.
 
 ## Plusieurs points de décision
 
