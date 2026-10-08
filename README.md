@@ -1,177 +1,113 @@
 # petri-decide
 
 **Orchestration d'agents vérifiable.** Le contrôle est un réseau de Petri **prouvé avant
-exécution** ; le routage est décidé par un classifieur local non génératif
-(GLiNER2.5-Decide) derrière une porte de décision sûre ; chaque pas est audité, sans
-texte de demande ni sortie de modèle, dans une trace chaînée vérifiable.
+exécution** ; le routage est décidé par un classifieur local non génératif (GLiNER2)
+derrière une porte de décision sûre ; chaque pas est audité dans une trace chaînée, sans
+texte de demande ni sortie de modèle.
 
 On ne peut pas prouver ce que dira un modèle. On peut prouver ce que le système fera
-**quoi qu'il dise** : petri-decide prouve le squelette et borne tout le reste.
-
-## Ce qui est garanti
-
-`petri-decide verify` explore **tous** les runs possibles du réseau, en énumérant chaque
-issue du routeur (chaque label, repli et erreur), de chaque exécutant (succès, issues
-typées, échec) et de chaque revue humaine. Il prouve, et `Orchestrator` refuse par défaut
-de démarrer sinon :
-
-- **pas de blocage** : un run qui va au bout finit toujours dans un état final propre ;
-- **terminaison** : aucune boucle infinie ;
-- **budgets conservés** (`pool + used` constant) ;
-- **bornes** sur le nombre de pas (`max_fires`) et sur le nombre d'**appels de modèle
-  comptés** (`max_calls`), boucles internes des agents comprises pour les exécutants
-  fournis. `net.max_calls` est en plus appliqué pendant l'exécution.
-
-Ces preuves portent sur le réseau. Un run peut encore **s'arrêter par une exception**,
-sans état final : entrée malformée sur un point sans transition `error`
-(`MalformedInput`) ou échec d'un exécutant sans `on_failure` (`RunError`) — deux cas que
-`verify` signale par un avertissement —, destination d'audit ou stockage de checkpoints
-en échec (*fail-closed* : pas de traitement sans trace), run déjà en cours
-(`RunLockedError`). Un routeur en panne ou un hook qui lève ne l'arrêtent pas (repli,
-événement tracé). Un appel de modèle fait par du code maison sans `task.charge()` /
-`task.record()` n'est pas compté, donc pas borné.
-
-Et à l'exécution : routage local sans LLM ; routes interdites dès qu'un détecteur se
-déclenche (la protection vaut ce que vaut le détecteur : `pii` intégré repère e-mails,
-même masqués, téléphones, IBAN, NIR et cartes par expressions régulières et sommes de
-contrôle, pas toutes les données personnelles : ni noms, ni adresses postales) ; reprise après crash (le pas interrompu est rejoué : *au moins une
-fois*) et un seul run actif par `run_id` ; fan-out parallèle ; audit sans texte de
-demande ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC avec
-`PETRI_AUDIT_KEY`) ; provenance de chaque résultat.
-
-**Hors garantie :** la qualité des réponses des modèles et la justesse du routage. Elles
-se *mesurent* (`calibrate`, prédiction conforme), elles ne se prouvent pas.
+**quoi qu'il dise**.
 
 ## Installation
 
 ```bash
-pip install petri-decide                      # cœur (seule dépendance : PyYAML)
-pip install "petri-decide[gliner]"            # GLiNER2 local (gliner2[local] : PyTorch, transformers)
-pip install "petri-decide[onnx]"              # GLiNER2 exporté ONNX, CPU sans PyTorch
-pip install "petri-decide[pydantic-ai]"       # exécutants Pydantic AI
-pip install "petri-decide[otel]"              # export OpenTelemetry
-pip install "petri-decide[all]"               # pydantic + pydantic-ai + otel
+pip install petri-decide                 # cœur (seule dépendance : PyYAML), Python ≥ 3.11
 ```
 
-Python ≥ 3.11.
+Extras : `[gliner]` (GLiNER2 local, PyTorch), `[onnx]` (GLiNER2 exporté ONNX, sans
+PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]`, `[all]`.
 
-## En une minute
-
-```bash
-petri-decide init workflow.yaml          # workflow de référence à personnaliser
-petri-decide verify workflow.yaml        # preuve formelle + exemples de contrôle
-petri-decide try workflow.yaml "Compare A et B et recommande la meilleure."
-petri-decide run workflow.yaml demandes.jsonl --out resultats.csv --audit audit.jsonl
-petri-decide audit-verify audit.jsonl    # l'audit n'a été ni modifié, ni tronqué, ni réordonné
-petri-decide calibrate workflow.yaml etiquetees.jsonl --conformal --alpha 0.1 --out tri.json
-```
-
-## En Python
+## Hello world (sans clé ni modèle)
 
 ```python
-from pydantic import BaseModel
-from petri_decide import Orchestrator, OpenAICompatible, JsonlAuditSink, FileCheckpointStore
+from petri_decide import example_config, load
 
+workflow = load(example_config())  # workflow de référence fourni, prouvé au chargement
+result = workflow.run("Compare les offres A et B et recommande la meilleure.")
+print(result.final_state, " > ".join(result.path))
+```
 
-class Analyse(BaseModel):
-    recommandation: str
-    arguments: list[str]
+```text
+deployed route_llm > run_llm > approve
+```
 
+## Démarrage rapide
 
-orch = Orchestrator(
-    "workflow.yaml",
-    executors={
-        "agent": lambda task: f"traité : {task.text}",
-        "llm": OpenAICompatible(
-            "qwen2.5:7b", base_url="http://localhost:11434/v1", output_type=Analyse
-        ),
-    },
+```bash
+petri-decide init mon-projet                       # projet de départ commenté
+petri-decide doctor mon-projet/workflow.yaml       # diagnostic : extras, clés, preuve
+petri-decide verify mon-projet/workflow.yaml       # preuve formelle + exemples de contrôle
+petri-decide try mon-projet/workflow.yaml "Compare A et B"
+petri-decide run mon-projet/workflow.yaml mon-projet/requests.jsonl --out resultats.jsonl
+```
+
+Avec un vrai LLM compatible OpenAI (Scaleway, OpenAI, Mistral ou Ollama : seuls
+`base_url`, `model` et `api_key_env` changent) :
+
+```bash
+petri-decide init mon-projet --template openai --provider scaleway
+export SCW_SECRET_KEY=...                          # jamais dans un fichier commité
+petri-decide doctor mon-projet/workflow.yaml
+```
+
+En Python, `load` accepte un chemin, un `dict` ou un `WorkflowConfig`, et les mêmes
+options qu'`Orchestrator` :
+
+```python
+import petri_decide
+from petri_decide import FileCheckpointStore, JsonlAuditSink
+
+workflow = petri_decide.load(
+    "mon-projet/workflow.yaml",
+    executors={"agent": lambda task: f"traité : {task.text}"},  # une fonction suffit
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
+    retention="30d",
 )
-result = orch.run("Compare les offres A et B et recommande la meilleure.")
-result.final_state  # "deployed" | "rejected"
-result.path  # ("route_llm", "run_llm", "approve")
-result.output  # Analyse(...)
-result.calls  # appels de modèle réellement faits (≤ borne prouvée)
+result = workflow.run("Compare les offres A et B et recommande la meilleure.")
+result.final_state, result.path, result.output, result.calls
 ```
 
-Un run interrompu reprend au dernier pas validé : `orch.resume(run_id)`.
+## Ce qui est garanti
 
-## Paramétrer le routage
+`verify` explore **tous** les runs possibles (chaque label, repli et erreur du routeur,
+chaque issue des exécutants et des revues) et prouve : pas de blocage, terminaison,
+budgets conservés, bornes sur le nombre de pas et d'appels de modèle comptés.
+L'orchestrateur refuse de démarrer sinon. À l'exécution : routage local sans LLM, routes
+interdites quand un détecteur (`pii`…) se déclenche, reprise après crash, un seul run
+actif par `run_id`, audit chaîné vérifiable (HMAC avec `PETRI_AUDIT_KEY`).
 
-Chaque label a un nom, une description en langage naturel (lue telle quelle par
-GLiNER2, sans entraînement) et la transition qu'il déclenche :
-
-```yaml
-routing:
-  name: tri
-  source: request
-  fallback: route_human          # confiance insuffisante → humain
-  error: route_error             # entrée malformée → rejet
-  tau: 0.75
-  labels:
-    simple:   {transition: route_simple, description: "résumé, traduction, extraction simple"}
-    complexe: {transition: route_llm,    description: "comparaison, analyse, recommandation"}
-    humain:   {transition: route_human,  description: "demande ambiguë ou sensible"}
-  constraints:
-    - {when: pii, forbid: [complexe], redirect: humain}
-  router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
-  conformal: tri.json            # optionnel : remplace tau par une garantie de couverture
-```
-
-## Organisation du code
-
-| Paquet | Rôle |
-|---|---|
-| `petri_decide.net` | réseau immuable et sémantique d'un pas, **partagée** par le moteur et la preuve |
-| `petri_decide.verify` | exploration exhaustive, violations avec chemin témoin, bornes |
-| `petri_decide.routing` | porte de décision, routeurs (keyword, GLiNER, ONNX), prédiction conforme |
-| `petri_decide.execution` | contrat des exécutants, vue immuable, issues typées, adaptateurs LLM, secrets |
-| `petri_decide.human` | une politique de revue par relecteur |
-| `petri_decide.audit` | événements sans données brutes et chaînés, JSONL, SQL, OpenTelemetry, `verify_audit` |
-| `petri_decide.persistence` | checkpoints et reprise après crash |
-| `petri_decide.config` | chargement et validation stricte (clés inconnues refusées) |
-| `petri_decide.orchestrator` | façade : `run`, `run_many`, `resume`, `verify`, `decide` |
+**Hors garantie :** la qualité des réponses et la justesse du routage, qui se
+*mesurent* (`calibrate`, prédiction conforme). Détails et limites :
+[Vérification](docs/verification.md), [Production](docs/production.md).
 
 ## Documentation
 
 | Guide | Contenu |
 |---|---|
+| [Premiers pas](docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
+| [Production](docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
+| [Migration 0.4](docs/migration-0.4.md) | changements de comportement et comment s'adapter |
+| [FAQ et dépannage](docs/faq.md) | messages d'erreur courants et solutions |
 | [Concepts](docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
 | [Configuration](docs/configuration.md) | référence complète des clés |
-| [Routage](docs/routing.md) | porte de décision, contraintes, `tau`, prédiction conforme, routeurs |
-| [Exécutants](docs/executors.md) | contrat, issues typées, `max_calls`, LLM locaux ou distants, secrets |
-| [Vérification](docs/verification.md) | ce qui est prouvé, comment, et ce qui ne l'est pas |
+| [Routage](docs/routing.md) · [Calibration](docs/calibration.md) | porte de décision, contraintes, `tau`, GLiNER, conforme |
+| [Exécutants](docs/executors.md) | fonctions, LLM compatibles OpenAI, Pydantic AI, erreurs HTTP |
+| [Vérification](docs/verification.md) | ce qui est prouvé, et ce qui ne l'est pas |
 | [Gouvernance](docs/governance.md) | audit, provenance, revues humaines |
-| [Persistance](docs/persistence.md) | checkpoints, reprise, idempotence |
-| [Ligne de commande](docs/cli.md) | commandes, options, codes de sortie |
+| [Persistance](docs/persistence.md) | checkpoints, reprise, rétention, Windows |
+| [Ligne de commande](docs/cli.md) | toutes les commandes et options |
 
-Exemples exécutables : [`examples/`](examples/) (démarrage rapide, gestion de sinistres
-avec fan-out parallèle, second point de décision et issues métier typées).
+Exemples : [`examples/`](examples/) (hello world, LLM réel, démarrage rapide, sinistres
+avec fan-out parallèle). Historique : [CHANGELOG](CHANGELOG.md).
 
 ## Développement
 
 ```bash
 pip install -e ".[dev]"
-pytest --cov            # 213 tests, couverture 99 %
-mypy                    # typage strict
-ruff check . && ruff format --check .
+pytest                  # PETRI_REAL_LLM=1 pour le test réel (clé requise)
+mypy && ruff check . && ruff format --check .
 ```
-
-## Limites connues
-
-- Les routeurs GLiNER2 sont testés contre l'API réelle de `gliner2` avec des doubles :
-  validez la qualité de routage sur **vos** données avec les vrais poids (`calibrate`).
-- Le détecteur `pii` fourni repose sur des expressions régulières et des sommes de
-  contrôle (voir `docs/routing.md`) ; il ne voit ni noms, ni adresses, ni numéros écrits
-  en lettres. Branchez le vôtre (`Orchestrator(detectors={"pii": ...})`) en production.
-- Un exécutant **sans** `on_failure` sort de la preuve : son échec arrête le run
-  (`RunError`). `verify` le signale.
-- La reprise est *au moins une fois* : un exécutant à effet de bord externe doit être
-  idempotent.
-- L'espace d'états est exploré exhaustivement (limite par défaut : 200 000 états) :
-  adapté aux workflows métier, pas aux réseaux non bornés.
 
 ## Licence
 
