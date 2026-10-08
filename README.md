@@ -72,10 +72,23 @@ result.final_state, result.path, result.output, result.calls
 
 `verify` explore **tous** les runs possibles (chaque label, repli et erreur du routeur,
 chaque issue des exécutants et des revues) et prouve : pas de blocage, terminaison,
-budgets conservés, bornes sur le nombre de pas et d'appels de modèle comptés.
-L'orchestrateur refuse de démarrer sinon. À l'exécution : routage local sans LLM, routes
-interdites quand un détecteur (`pii`…) se déclenche, reprise après crash, un seul run
-actif par `run_id`, audit chaîné vérifiable (HMAC avec `PETRI_AUDIT_KEY`).
+budgets conservés, bornes sur le nombre de pas et d'**appels de modèle comptés**
+(`net.max_calls` est aussi appliqué à l'exécution). L'orchestrateur refuse de démarrer
+sinon.
+
+Ces preuves portent sur le réseau. Un run peut encore **s'arrêter par une exception** :
+entrée malformée sans transition `error` (`MalformedInput`) ou échec d'un exécutant sans
+`on_failure` (`RunError`), deux cas que `verify` signale ; audit ou checkpoints en échec
+(*fail-closed* : pas de traitement sans trace) ; run déjà en cours (`RunLockedError`).
+Un appel de modèle fait par du code maison sans `task.charge()` / `task.record()` n'est
+pas compté.
+
+À l'exécution : routage local sans LLM ; routes interdites quand un détecteur se
+déclenche (`pii` repère e-mails, téléphones, IBAN, NIR et cartes par expressions
+régulières et sommes de contrôle, pas les noms ni les adresses) ; reprise après crash
+(pas interrompu rejoué : *au moins une fois*) ; un seul run actif par `run_id` ; audit
+sans texte ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC
+avec `PETRI_AUDIT_KEY`).
 
 **Hors garantie :** la qualité des réponses et la justesse du routage, qui se
 *mesurent* (`calibrate`, prédiction conforme). Détails et limites :
