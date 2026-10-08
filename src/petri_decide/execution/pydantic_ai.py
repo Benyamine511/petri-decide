@@ -4,9 +4,18 @@ Garanties appliquées :
 
 * ``retries=0`` est imposé à l'agent : aucune nouvelle tentative cachée, toutes les
   reprises passent par le réseau (et donc par la preuve formelle) ;
+* pour un modèle OpenAI ou compatible donné par son nom (``base_url``, préfixe
+  ``openai:``), le client est construit par l'exécutant avec ``max_retries=0`` (pas de
+  nouvelle tentative cachée du SDK) et **chaque requête HTTP envoyée est comptée**, même
+  si elle échoue ;
 * ``max_calls`` de la transition devient ``UsageLimits(request_limit=...)`` : un agent
   avec outils ne peut pas faire plus de requêtes au modèle que la borne prouvée ;
 * une sortie non conforme à ``output_type`` lève :class:`ExecutionError`.
+
+Avec un objet modèle (ou un autre fournisseur), l'exécutant ne contrôle pas le client :
+il compte les requêtes rapportées par Pydantic AI (requêtes abouties, y compris quand
+le run échoue ensuite) ; les nouvelles tentatives internes du SDK de ce fournisseur ne
+sont ni désactivées ni comptées.
 
 Le modèle peut tourner en local : passez ``base_url`` (Ollama, vLLM...) et le nom du
 modèle, ou directement un objet modèle Pydantic AI.
@@ -59,6 +68,7 @@ class PydanticAIExecutor:
     ) -> None:
         pydantic_ai: Any = importlib.import_module("pydantic_ai")
         self._usage_limits = pydantic_ai.UsageLimits
+        self._run_usage = importlib.import_module("pydantic_ai.usage").RunUsage
         exceptions: Any = importlib.import_module("pydantic_ai.exceptions")
         self._limit_error = exceptions.UsageLimitExceeded
         self._agent_errors = (exceptions.AgentRunError, exceptions.UserError)
@@ -82,6 +92,10 @@ class PydanticAIExecutor:
                     "OpenAI ou compatibles (préfixe 'openai:' ou base_url) ; pour un autre "
                     "fournisseur, définissez la variable d'environnement qu'il attend"
                 )
+        elif isinstance(model, str) and model.startswith(_OPENAI_PREFIXES):
+            # Modèle OpenAI sans option de clé : variable standard, relue à chaque appel.
+            self._openai_name = _openai_model_name(model)
+            self._api_key_env = "OPENAI_API_KEY"
         elif has_key:
             raise ConfigError(
                 "api_key / api_key_env ne s'appliquent qu'à un modèle donné par son nom ; "
@@ -142,22 +156,54 @@ class PydanticAIExecutor:
                 f"- {e}" for e in task.errors
             )
         limits = self._usage_limits(request_limit=task.max_calls)
+        usage = self._run_usage()
+        sent = _Sent()
         try:
-            result = asyncio.run(self._call(prompt, limits))
+            result = asyncio.run(self._call(prompt, limits, usage, sent))
         except self._limit_error as exc:
+            self._record(task, usage, sent, failing=True)
             raise BudgetExceeded(f"limite de requêtes atteinte : {exc}") from None
         except self._agent_errors as exc:
+            self._record(task, usage, sent, failing=True)
             raise ExecutionError(f"{type(exc).__name__}: {exc}") from None
-        usage = result.usage() if callable(result.usage) else result.usage
-        task.charge(int(getattr(usage, "requests", 1)))
+        except BaseException:
+            self._record(task, usage, sent, failing=True)
+            raise
+        self._record(task, usage, sent, failing=False)
         return result.output
 
-    async def _call(self, prompt: str, limits: Any) -> Any:
+    def _record(self, task: TaskView, usage: Any, sent: _Sent, *, failing: bool) -> None:
+        """Compte les requêtes réellement envoyées (HTTP) ou, à défaut, rapportées."""
+        n = sent.count if self._openai_name is not None else int(usage.requests)
+        try:
+            task.record(n)
+        except BudgetExceeded:
+            if not failing:
+                raise
+
+    async def _call(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
         if self._openai_name is None:
-            return await self._agent.run(prompt, usage_limits=limits)
+            return await self._agent.run(prompt, usage_limits=limits, usage=usage)
         key = self._current_key()
-        # Client neuf à chaque appel : clé du moment, fermé à la fin de l'appel.
-        async with self._openai.AsyncOpenAI(base_url=self.base_url, api_key=key) as client:
+
+        async def count(request: Any) -> None:
+            sent.count += 1
+
+        # Client neuf à chaque appel (clé du moment), sans nouvelle tentative cachée du
+        # SDK, avec un compteur de requêtes HTTP ; fermé à la fin de l'appel.
+        http_client = self._openai.DefaultAsyncHttpxClient(event_hooks={"request": [count]})
+        async with self._openai.AsyncOpenAI(
+            base_url=self.base_url, api_key=key, max_retries=0, http_client=http_client
+        ) as client:
             return await self._agent.run(
-                prompt, model=self._build_model(client), usage_limits=limits
+                prompt, model=self._build_model(client), usage_limits=limits, usage=usage
             )
+
+
+class _Sent:
+    """Compteur de requêtes HTTP envoyées pendant un appel."""
+
+    __slots__ = ("count",)
+
+    def __init__(self) -> None:
+        self.count = 0

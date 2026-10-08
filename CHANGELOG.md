@@ -60,6 +60,12 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
   `"none"`. Le client est désormais construit à chaque appel avec la clé du moment ;
   `api_key_env` fonctionne aussi sans `base_url` (modèles OpenAI) ; une variable absente ou
   vide fait échouer l'appel (`ExecutionError`, message sans valeur, aucune requête).
+- **Requêtes au modèle comptées même en cas d'échec, sans tentative cachée (I5 a).**
+  `PydanticAIExecutor` ne comptait l'usage qu'en cas de succès (`calls` à 0 après de
+  vraies requêtes en échec) et le client OpenAI gardait `max_retries=2` (jusqu'à 3
+  requêtes HTTP par requête modèle). Le client est désormais créé avec `max_retries=0` et
+  chaque requête HTTP envoyée est comptée ; avec un objet modèle, l'usage rapporté par
+  Pydantic AI est compté aussi en cas d'échec. Nouvelle méthode `TaskView.record(n)`.
 
 ### Changements visibles
 
@@ -83,6 +89,10 @@ format de calibration, mais certaines configurations auparavant acceptées sont 
 - `PydanticAIExecutor` : `api_key`/`api_key_env` avec un objet modèle ou un fournisseur
   non OpenAI lève `ConfigError` (était ignoré) ; variable de clé absente : `ExecutionError`
   à l'appel (était : clé `"none"` envoyée).
+- `PydanticAIExecutor("openai:...")` sans option de clé lit `OPENAI_API_KEY` à chaque
+  appel (variable absente : `ExecutionError` à l'appel au lieu de `UserError` à la
+  construction) ; `result.calls` et `execution_failed.calls` incluent désormais les
+  requêtes des tentatives en échec.
 - Après une reprise, les `seq` d'audit peuvent sauter (jamais de doublon) ; un
   checkpoint est désormais aussi écrit avant `run_started` (une sauvegarde de plus par run).
 - Nouvelles raisons de décision : `all_forbidden`, `forbidden_label` (suffixe),

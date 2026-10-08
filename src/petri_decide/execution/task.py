@@ -46,6 +46,19 @@ class CallCounter:
             raise BudgetExceeded(f"budget d'appels dépassé ({self.used + n} > {self.limit})")
         self.used += n
 
+    def record(self, n: int) -> None:
+        """Enregistre ``n`` appels **déjà effectués**, même au-delà de la limite.
+
+        Pour un exécutant qui ne peut compter qu'après coup (bibliothèque tierce,
+        échec en cours d'appel) : le compte reste exact, puis :class:`BudgetExceeded`
+        est levée si la limite est dépassée.
+        """
+        if n < 0:
+            raise ValueError("n doit être positif")
+        self.used += n
+        if self.used > self.limit:
+            raise BudgetExceeded(f"budget d'appels dépassé ({self.used} > {self.limit})")
+
 
 @dataclass(frozen=True)
 class TaskView:
@@ -68,6 +81,11 @@ class TaskView:
         l'appelle bénéficie de la même borne prouvée par ``verify``.
         """
         self._counter.charge(n)
+
+    def record(self, n: int) -> None:
+        """Enregistre ``n`` appels déjà effectués (comptés même en cas d'échec ou de
+        dépassement) ; lève :class:`BudgetExceeded` si ``max_calls`` est dépassé."""
+        self._counter.record(n)
 
     @property
     def calls_used(self) -> int:

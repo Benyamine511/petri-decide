@@ -22,9 +22,16 @@ déduit une borne prouvée sur tout le run, comparée à `net.max_calls`.
 
 - `OpenAICompatible` : exactement un appel par exécution ;
 - `PydanticAIExecutor` : `UsageLimits(request_limit=max_calls)` ; un agent avec outils
-  ne peut pas dépasser la borne ;
+  ne peut pas dépasser la borne. Pour un modèle OpenAI ou compatible donné par son nom
+  (`base_url`, préfixe `openai:`), chaque requête HTTP envoyée est comptée, **même en cas
+  d'échec**, et le SDK OpenAI n'a plus de nouvelles tentatives cachées (`max_retries=0`).
+  Avec un objet modèle ou un autre fournisseur, ce sont les requêtes rapportées par
+  Pydantic AI qui sont comptées (requêtes abouties) ; les nouvelles tentatives internes du
+  SDK de ce fournisseur ne sont ni désactivées ni comptées ;
 - exécutant maison : appelez `task.charge()` avant chaque appel de modèle, la borne est
-  alors appliquée (`BudgetExceeded` au-delà). Mettez `max_calls: 0` pour du code pur.
+  alors appliquée (`BudgetExceeded` au-delà) ; si vous ne pouvez compter qu'après coup,
+  `task.record(n)` enregistre `n` appels déjà faits (même au-delà de la limite) puis lève
+  `BudgetExceeded` si elle est dépassée. Mettez `max_calls: 0` pour du code pur.
 
 ## Aucune reprise cachée
 
