@@ -85,15 +85,18 @@ def adjust_probabilities(
         return result
     total = sum(result.values())
     logs = {
-        name: (math.log(p) - (bias.get(name, 0.0) if bias else 0.0)) / temperature
+        name: math.log(p) - (bias.get(name, 0.0) if bias else 0.0)
         for name, p in result.items()
         if p > 0.0
     }
     if not logs or total <= 0.0:
         return result
     top = max(logs.values())
-    weights = {name: math.exp(value - top) for name, value in logs.items()}
-    norm = sum(weights.values())
+    # Shift BEFORE dividing by T (0.5.1): (log p - top) <= 0, so an extreme T or bias
+    # gives exp(-inf) = 0 or exp(0) = 1, never inf - inf = NaN (which min(1.0, nan) used
+    # to turn into 1.0: a label at 0 could then be routed, sum up to 3).
+    weights = {name: math.exp((value - top) / temperature) for name, value in logs.items()}
+    norm = sum(weights.values())  # >= 1: the top label weighs exp(0) = 1
     for name in result:
         share = weights.get(name, 0.0) / norm
         result[name] = min(1.0, total * share)

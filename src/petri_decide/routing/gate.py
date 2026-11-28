@@ -202,7 +202,10 @@ class DecisionGate:
         point = self.point
         if point.temperature == 1.0 and not point.bias:
             return checked
-        return adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
+        # The adjusted output must still honor the router contract (0.5.1).
+        return self._checked(
+            adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
+        )
 
     def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
         """Probabilities after contract **and constraints**, and raised flags (production).
