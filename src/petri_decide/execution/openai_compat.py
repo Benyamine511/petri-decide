@@ -256,6 +256,11 @@ class OpenAICompatible:
                     opened.append(response)
                     outcome["body"] = self._read(response, cancelled)
             except BaseException as exc:  # noqa: BLE001 (re-raised in the calling thread)
+                if isinstance(exc, urllib.error.HTTPError):
+                    # 0.5.1 (T-RW): the error response holds the socket; only its status
+                    # code is used, the body is never read.
+                    with contextlib.suppress(Exception):
+                        exc.close()
                 outcome["error"] = exc
 
         worker = threading.Thread(target=work, name="petri-openai-call", daemon=True)
