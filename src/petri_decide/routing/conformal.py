@@ -27,16 +27,42 @@ import math
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, Literal
 
 Mode = Literal["global", "mondrian"]
+MODES: tuple[Mode, ...] = ("global", "mondrian")
 _EPS = 1e-12
 GLOBAL_KEY = "*"
+FORMAT_V1 = "petri-decide/conformal@1"
+FORMAT = "petri-decide/conformal@2"
+"""Current file format (0.5.1): adds ``context``, the fingerprint of the routing context."""
 
 
 def _check_alpha(alpha: float) -> None:
-    if not 0.0 < alpha < 1.0:
+    if not 0.0 < alpha < 1.0:  # NaN fails both comparisons: refused too
         raise ValueError("alpha must be in ]0, 1[")
+
+
+def _check_mode(mode: object) -> None:
+    if mode not in MODES:
+        raise ValueError(f"unknown mode: {mode!r} (expected 'global' or 'mondrian')")
+
+
+def _check_labels(labels: Sequence[str]) -> None:
+    if len(set(labels)) != len(labels):
+        duplicates = sorted({label for label in labels if list(labels).count(label) > 1})
+        raise ValueError(f"duplicate labels: {duplicates}")
+
+
+def _check_probability(value: object, where: str) -> float:
+    """A probability in [0, 1] (finite); ``ValueError`` otherwise."""
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"{where}: a probability in [0, 1] is expected")
+    number = float(value)
+    if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+        raise ValueError(f"{where}: a probability in [0, 1] is expected, got {number!r}")
+    return number
 
 
 def minimum_calibration_size(alpha: float) -> int:
@@ -65,7 +91,10 @@ def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
     k = math.ceil(round((n + 1) * (1.0 - alpha), 9))
     if k > n:
         return 1.0
-    return sorted(scores)[k - 1]
+    # A NaN score counts as the maximal nonconformity (0.5.1): NaN broke sorted() and
+    # could LOWER the quantile, hence a coverage below 1 - alpha.
+    cleaned = [1.0 if math.isnan(score) else score for score in scores]
+    return sorted(cleaned)[k - 1]
 
 
 @dataclass(frozen=True)
@@ -79,9 +108,35 @@ class ConformalCalibration:
     counts: Mapping[str, int]
     point: str = ""
     warnings: tuple[str, ...] = field(default=())
+    context: str = ""
+    """Fingerprint of the routing context the calibration was measured in (router,
+    labels and descriptions, instruction, temperature, bias), see
+    :attr:`~petri_decide.routing.gate.DecisionGate.routing_context`. Empty for a
+    ``conformal@1`` file (0.5.0) or a calibration fitted without it."""
 
     def __post_init__(self) -> None:
+        """Validate the calibration (0.5.1: the Python API is as strict as the files)."""
         _check_alpha(self.alpha)
+        _check_mode(self.mode)
+        labels = tuple(self.labels)
+        _check_labels(labels)
+        needed = set(labels) if self.mode == "mondrian" else {GLOBAL_KEY}
+        if not needed <= set(self.qhat):
+            raise ValueError("qhat incomplete for the declared labels")
+        qhat = {
+            str(key): _check_probability(value, f"qhat[{key!r}]")
+            for key, value in self.qhat.items()
+        }
+        counts: dict[str, int] = {}
+        for key, value in self.counts.items():
+            if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+                raise ValueError(f"counts[{key!r}]: a non-negative integer is expected")
+            counts[str(key)] = value
+        # Read-only copies: the fingerprint cannot drift after construction.
+        object.__setattr__(self, "labels", labels)
+        object.__setattr__(self, "qhat", MappingProxyType(qhat))
+        object.__setattr__(self, "counts", MappingProxyType(counts))
+        object.__setattr__(self, "warnings", tuple(self.warnings))
 
     def threshold(self, label: str) -> float:
         """Minimal probability for a label to enter the predicted set."""
@@ -122,8 +177,8 @@ class ConformalCalibration:
 
     def to_dict(self) -> dict[str, Any]:
         """Stable JSON representation."""
-        return {
-            "format": "petri-decide/conformal@1",
+        data: dict[str, Any] = {
+            "format": FORMAT if self.context else FORMAT_V1,
             "alpha": self.alpha,
             "mode": self.mode,
             "point": self.point,
@@ -132,6 +187,9 @@ class ConformalCalibration:
             "counts": dict(self.counts),
             "warnings": list(self.warnings),
         }
+        if self.context:
+            data["context"] = self.context
+        return data
 
     @property
     def fingerprint(self) -> str:
@@ -141,26 +199,38 @@ class ConformalCalibration:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> ConformalCalibration:
-        """Read a calibration back; raises ``ValueError`` if the content is inconsistent."""
-        if data.get("format") != "petri-decide/conformal@1":
+        """Read a calibration back; raises ``ValueError`` if the content is inconsistent.
+
+        Reads ``conformal@2`` (0.5.1) and ``conformal@1`` (0.5.0, no routing context).
+        """
+        if not isinstance(data, Mapping):
+            raise ValueError("calibration: a JSON object is expected")
+        if data.get("format") not in (FORMAT, FORMAT_V1):
             raise ValueError("unknown calibration format")
-        mode = data["mode"]
-        if mode not in ("global", "mondrian"):
-            raise ValueError(f"unknown mode: {mode!r}")
-        labels = tuple(str(x) for x in data["labels"])
-        qhat = {str(k): float(v) for k, v in data["qhat"].items()}
-        needed = set(labels) if mode == "mondrian" else {GLOBAL_KEY}
-        if not needed <= set(qhat):
-            raise ValueError("qhat incomplete for the declared labels")
-        return cls(
-            alpha=float(data["alpha"]),
-            mode=mode,
-            labels=labels,
-            qhat=qhat,
-            counts={str(k): int(v) for k, v in data.get("counts", {}).items()},
-            point=str(data.get("point", "")),
-            warnings=tuple(str(w) for w in data.get("warnings", ())),
-        )
+        mode = data.get("mode")
+        _check_mode(mode)
+        raw_labels, raw_qhat = data.get("labels"), data.get("qhat")
+        raw_counts = data.get("counts", {})
+        if not isinstance(raw_labels, list) or not isinstance(raw_qhat, Mapping):
+            raise ValueError("calibration: labels (list) and qhat (object) are expected")
+        if not isinstance(raw_counts, Mapping):
+            raise ValueError("calibration: counts must be an object")
+        context = data.get("context", "")
+        if not isinstance(context, str):
+            raise ValueError("calibration: context must be a string")
+        try:
+            return cls(
+                alpha=float(data["alpha"]),
+                mode=mode,  # type: ignore[arg-type]  # checked by _check_mode
+                labels=tuple(str(x) for x in raw_labels),
+                qhat={str(k): v for k, v in raw_qhat.items()},
+                counts={str(k): v for k, v in raw_counts.items()},
+                point=str(data.get("point", "")),
+                warnings=tuple(str(w) for w in data.get("warnings", ())),
+                context=context,
+            )
+        except (KeyError, TypeError) as exc:
+            raise ValueError(f"calibration: invalid content ({type(exc).__name__})") from None
 
     def save(self, path: str | Path) -> None:
         """Write the calibration as JSON."""
@@ -183,6 +253,7 @@ def fit_conformal(
     alpha: float = 0.1,
     mode: Mode = "mondrian",
     point: str = "",
+    context: str = "",
 ) -> ConformalCalibration:
     """Calibrate the thresholds from ``(probabilities, true label)`` pairs.
 
@@ -196,13 +267,24 @@ def fit_conformal(
         alpha: target error rate; guaranteed coverage ``1 - alpha``.
         mode: ``"mondrian"`` (one threshold per label) or ``"global"`` (a single one).
         point: name of the point, recorded in the calibration.
+        context: fingerprint of the routing context (``DecisionGate.routing_context``),
+            checked when the calibration is loaded (0.5.1).
+
+    Raises:
+        ValueError: ``alpha`` outside ]0, 1[, unknown ``mode``, duplicate labels, unknown
+            true label, probability not finite or outside [0, 1], no example.
     """
+    _check_alpha(alpha)
+    _check_mode(mode)
     labels = tuple(labels)
+    _check_labels(labels)
     by_label: dict[str, list[float]] = {label: [] for label in labels}
     all_scores: list[float] = []
-    for probabilities, truth in samples:
+    for index, (probabilities, truth) in enumerate(samples):
         if truth not in by_label:
             raise ValueError(f"unknown true label: {truth!r}")
+        for name, value in probabilities.items():
+            _check_probability(value, f"example {index}, probability of {name!r}")
         score = 1.0 - float(probabilities.get(truth, 0.0))
         by_label[truth].append(score)
         all_scores.append(score)
@@ -235,6 +317,7 @@ def fit_conformal(
         counts=counts,
         point=point,
         warnings=tuple(warnings),
+        context=context,
     )
 
 

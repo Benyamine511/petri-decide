@@ -102,7 +102,7 @@ Invalid configuration. The message gives the path of the faulty key.
 *class* — `petri_decide.ConformalCalibration`
 
 ```text
-ConformalCalibration(alpha: float, mode: Mode, labels: tuple[str, ...], qhat: Mapping[str, float], counts: Mapping[str, int], point: str = '', warnings: tuple[str, ...] = ())
+ConformalCalibration(alpha: float, mode: Mode, labels: tuple[str, ...], qhat: Mapping[str, float], counts: Mapping[str, int], point: str = '', warnings: tuple[str, ...] = (), context: str = '')
 ```
 
 Conformal thresholds of a decision point (JSON-serializable).
@@ -216,7 +216,7 @@ One JSON file per run, written atomically (temporary file then rename).
 *function* — `petri_decide.fit_conformal`
 
 ```text
-fit_conformal(samples: Iterable[tuple[Mapping[str, float], str]], labels: Sequence[str], *, alpha: float = 0.1, mode: Mode = 'mondrian', point: str = '') -> ConformalCalibration
+fit_conformal(samples: Iterable[tuple[Mapping[str, float], str]], labels: Sequence[str], *, alpha: float = 0.1, mode: Mode = 'mondrian', point: str = '', context: str = '') -> ConformalCalibration
 ```
 
 Calibrate the thresholds from `(probabilities, true label)` pairs.
