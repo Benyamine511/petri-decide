@@ -1,0 +1,389 @@
+"""Execution steps of the runs: budgets, parallel batch, commit and hooks (internal)."""
+
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
+from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
+from ..execution.builtin import Executor
+from ..execution.egress import EgressGuard, outgoing_text
+from ..execution.task import Outcome, Task
+from ..human.policies import HumanPolicy
+from ..net.engine import consume, produce
+from ..net.model import Kind, Net, Transition
+from .emitter import AuditEmitter
+from .state import Counters, Execution, RunState
+
+__all__ = ["BatchRunner"]
+
+_LOG = logging.getLogger("petri_decide.orchestrator")
+
+Hook = Callable[[Task], None]
+
+
+class BatchRunner:
+    """Play the execution steps of the runs of an orchestrator.
+
+    Each call start is traced before the call; a batch of several independent executors
+    is played in parallel on **one pool per orchestrator** (0.5.1, RevueCode m3),
+    created on demand and released by :meth:`close`.
+    """
+
+    def __init__(
+        self,
+        net: Net,
+        *,
+        executors: Mapping[str, Executor],
+        humans: Mapping[str, HumanPolicy],
+        hooks: Mapping[str, Hook],
+        egress_guard: EgressGuard,
+        guarded: frozenset[str],
+        emitter: AuditEmitter,
+        counters: Counters,
+        max_workers: int,
+    ) -> None:
+        self._net = net
+        self._executors = executors
+        self._humans = humans
+        self._hooks = hooks
+        self._egress_guard = egress_guard
+        self._guarded = guarded
+        self._emitter = emitter
+        self._emit = emitter.emit
+        self._hasher = emitter.hasher
+        self._counters = counters
+        self._max_workers = max(1, max_workers)
+        self._pool: ThreadPoolExecutor | None = None
+        self._pool_lock = threading.Lock()
+
+    # -- lifecycle -------------------------------------------------------------------
+
+    def _batch_pool(self) -> ThreadPoolExecutor:
+        """Thread pool shared by the batch steps of every run."""
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(
+                    max_workers=self._max_workers, thread_name_prefix="petri-batch"
+                )
+            return self._pool
+
+    def close(self) -> None:
+        """Release the thread pool (recreated on demand by a later step)."""
+        with self._pool_lock:
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=True)
+
+    # -- step ------------------------------------------------------------------------
+
+    def batch_step(self, state: RunState, batch: tuple[Transition, ...]) -> None:
+        """Execution step: trace, play the batch, then apply the outcomes in order."""
+        for representative in batch:
+            state.marking = consume(state.marking, representative.pre)
+        budgets = self._allocate_calls(state, batch)
+        # "No processing without trace": the start of each execution (executor or
+        # reviewer) is traced BEFORE the call; if the audit fails, nothing is executed.
+        for transition, budget in zip(batch, budgets, strict=True):
+            if self._will_call(transition, budget):
+                self._trace_start(state, transition, budget)
+        if len(batch) == 1:
+            outcomes = [self._play(state, batch[0], budgets[0])]
+        else:  # only independent executors: parallel execution, on the shared pool (m3)
+            pool = self._batch_pool()
+            futures = [
+                pool.submit(self._play, state, t, b) for t, b in zip(batch, budgets, strict=True)
+            ]
+            outcomes = [future.result() for future in futures]
+        fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
+        if fatal:
+            self._stop(state, outcomes, fatal)
+        for outcome in outcomes:
+            self.commit(state, outcome)
+
+    def _trace_start(self, state: RunState, transition: Transition, budget: int) -> None:
+        self._emit(
+            state,
+            EXECUTION_STARTED,
+            transition=transition.name,
+            extra={
+                "kind": str(transition.kind),
+                **(
+                    {"budget": budget}
+                    if transition.kind is Kind.EXECUTE
+                    else {"reviewer": transition.reviewer}
+                ),
+            },
+        )
+
+    def _stop(self, state: RunState, outcomes: list[Execution], fatal: list[Execution]) -> None:
+        """Fatal failure in a batch: trace everything, then raise :class:`RunError`.
+
+        0.5.1 (RevueCode M6): every execution of the batch really ran: the successes are
+        committed (traced, hooks run) and each fatal failure is traced BEFORE the run
+        stops. No checkpoint is written: resume replays the step (at least once).
+        """
+        for outcome in outcomes:
+            if any(outcome is f for f in fatal):
+                self._trace_failure(state, outcome, fatal=True)
+            else:
+                self.commit(state, outcome)
+        first = fatal[0]
+        self._counters.count("fatal_failures")
+        _LOG.error(
+            "run %s: %s failed without on_failure (%s): run stopped",
+            state.run_id,
+            first.representative.name,
+            first.error_type,
+        )
+        raise RunError(
+            f"{first.representative.name}: failure without on_failure ({first.error_type})"
+        )
+
+    @staticmethod
+    def _will_call(transition: Transition, budget: int) -> bool:
+        """True if playing the transition calls external code (executor, reviewer)."""
+        if transition.kind is Kind.APPROVE:
+            return True
+        return transition.kind is Kind.EXECUTE and not (budget == 0 and transition.max_calls > 0)
+
+    def _allocate_calls(self, state: RunState, batch: tuple[Transition, ...]) -> list[int]:
+        """Call budget of each execution of the batch.
+
+        The transition's ``max_calls``, within what remains of ``net.max_calls`` (in the
+        order of the batch).
+        """
+        net = self._net
+        remaining = None if net.max_calls is None else net.max_calls - state.calls
+        budgets: list[int] = []
+        for transition in batch:
+            budget = transition.max_calls if transition.kind is Kind.EXECUTE else 0
+            if remaining is not None:
+                budget = max(0, min(budget, remaining))
+                remaining -= budget
+            budgets.append(budget)
+        return budgets
+
+    # -- play (does not modify the state: runnable in parallel) --------------------
+
+    def _play(self, state: RunState, transition: Transition, budget: int) -> Execution:
+        """Play a batch representative; does not modify the state (runnable in parallel)."""
+        if transition.kind is Kind.APPROVE:
+            return self._review(state, transition)
+        if transition.kind is not Kind.EXECUTE:
+            return Execution(transition, transition.name)
+        if transition.executor is None:  # loader invariant, kept under python -O
+            raise RunError(f"{transition.name}: execution without executor")
+        if budget == 0 and transition.max_calls > 0:  # run budget exhausted: no call
+            return _failure(
+                transition,
+                BudgetExceeded.__name__,
+                f"run call budget exhausted (net.max_calls = {self._net.max_calls}): "
+                "executor not called",
+            )
+        return self._execute(state, transition, transition.executor, budget)
+
+    def _review(self, state: RunState, transition: Transition) -> Execution:
+        view, _ = state.task.view(transition.name, 0)
+        if transition.reviewer is None or transition.reject is None:  # loader invariant
+            raise RunError(f"{transition.name}: review without reviewer or reject")
+        try:
+            approved = bool(self._humans[transition.reviewer](view))
+        except Exception as exc:  # noqa: BLE001 (traced failure, see M6)
+            return _failure(
+                transition, type(exc).__name__, f"reviewer {transition.reviewer!r}: {exc}"
+            )
+        return Execution(
+            transition, transition.name if approved else transition.reject, approved=approved
+        )
+
+    def _execute(
+        self, state: RunState, transition: Transition, name: str, budget: int
+    ) -> Execution:
+        executor = self._executors[name]
+        view, counter = state.task.view(transition.name, budget)
+        if name in self._guarded:
+            flags = self._egress_guard(outgoing_text(executor, view))
+            if flags:
+                return self._egress_blocked(state, transition, name, flags)
+        started = time.perf_counter()
+        try:
+            output = executor(view)
+            if isinstance(output, Outcome):
+                if output.name not in transition.outcomes:
+                    raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
+                chosen, output = transition.outcomes[output.name], output.output
+            else:
+                chosen = transition.name
+            return Execution(
+                transition,
+                chosen,
+                output=output,
+                calls=counter.used,
+                latency_ms=(time.perf_counter() - started) * 1000,
+            )
+        except Exception as exc:  # noqa: BLE001 (the net decides what comes next via on_failure)
+            return _failure(
+                transition,
+                type(exc).__name__,
+                str(exc),
+                calls=counter.used,
+                latency_ms=(time.perf_counter() - started) * 1000,
+            )
+
+    def _egress_blocked(
+        self, state: RunState, transition: Transition, name: str, flags: tuple[str, ...]
+    ) -> Execution:
+        self._counters.count("egress_blocked")
+        _LOG.warning(
+            "run %s: %s: egress guard blocked the call to the LLM executor %s "
+            "(flags %s); nothing was sent",
+            state.run_id,
+            transition.name,
+            name,
+            ",".join(flags),
+        )
+        return _failure(
+            transition,
+            EgressBlocked.__name__,
+            f"egress guard: flag(s) {list(flags)} raised on the content for the "
+            f"LLM executor {name!r}: nothing was sent",
+        )
+
+    # -- commit ----------------------------------------------------------------------
+
+    def _trace_failure(self, state: RunState, outcome: Execution, *, fatal: bool = False) -> None:
+        """Record a failed execution: task error, ``execution_failed`` event, log, counter."""
+        name = outcome.representative.name
+        state.last_failure = name
+        state.task.errors.append(f"{name}: {outcome.error_type}: {outcome.error_message}")
+        self._counters.count("execution_failures")
+        _LOG.warning(
+            "run %s: %s failed (%s)%s",
+            state.run_id,
+            name,
+            outcome.error_type,
+            "" if fatal else f", continuing with {outcome.chosen}",
+        )
+        self._emit(
+            state,
+            EXECUTION_FAILED,
+            transition=name,
+            error_type=outcome.error_type,
+            error_hash=self._hasher.fingerprint_text(outcome.error_message or ""),
+            calls=outcome.calls,
+            latency_ms=outcome.latency_ms,
+            extra={"fatal": True} if fatal else {},
+        )
+
+    def commit(self, state: RunState, outcome: Execution) -> None:
+        """Apply an outcome to the net and the task, trace, then run the hook."""
+        chosen = self._net.transitions[outcome.chosen]
+        representative = outcome.representative
+        state.marking = produce(state.marking, chosen.post)
+        state.path.append(chosen.name)
+        state.fires += 1
+        state.calls += outcome.calls
+        if outcome.failed:
+            self._trace_failure(state, outcome)
+        elif representative.kind is Kind.EXECUTE:
+            self._store_output(state, representative, outcome.output)
+        if outcome.approved is not None:
+            self._emit(
+                state,
+                HUMAN_REVIEW,
+                transition=representative.name,
+                reason="approved" if outcome.approved else "rejected",
+                extra={"reviewer": representative.reviewer},
+            )
+        self._trace_fired(state, outcome, chosen)
+        max_calls = self._net.max_calls
+        if max_calls is not None and state.calls > max_calls:
+            # An executor made more calls than its budget (counted afterwards): the run is
+            # stopped before any new call.
+            raise RunError(
+                f"net.max_calls ({max_calls}) exceeded: {state.calls} calls "
+                f"({outcome.calls} of them by {representative.name}, beyond its budget)"
+            )
+        if chosen.hook:
+            self._run_hook(state, chosen, chosen.hook)
+
+    @staticmethod
+    def _store_output(state: RunState, representative: Transition, output: Any) -> None:
+        task = state.task
+        state.last_failure = None
+        task.output = output
+        task.outputs[representative.name] = output
+        if representative.store:
+            task.data[representative.store] = output
+
+    def _trace_fired(self, state: RunState, outcome: Execution, chosen: Transition) -> None:
+        representative = outcome.representative
+        executed = representative.kind is Kind.EXECUTE
+        output_hash = None
+        unhashable: dict[str, Any] = {}
+        if executed and not outcome.failed:
+            try:
+                output_hash = self._hasher.fingerprint_value(outcome.output)
+            except TypeError:  # output without canonical form: reported, no fake hash
+                unhashable = {"output_unhashable": type(outcome.output).__name__}
+        self._emit(
+            state,
+            FIRED,
+            transition=chosen.name,
+            output_hash=output_hash,
+            calls=outcome.calls if executed else None,
+            latency_ms=outcome.latency_ms if executed else None,
+            extra={
+                "kind": str(chosen.kind),
+                **({"from": representative.name} if chosen is not representative else {}),
+                **unhashable,
+            },
+        )
+
+    def _run_hook(self, state: RunState, chosen: Transition, hook: str) -> None:
+        try:
+            self._hooks[hook](state.task)
+        except Exception as exc:  # noqa: BLE001 (hook: the run continues, the failure is traced)
+            state.task.errors.append(f"{chosen.name}: hook {hook}: {type(exc).__name__}: {exc}")
+            self._counters.count("hook_failures")
+            _LOG.warning(
+                "run %s: %s: hook %s failed (%s), the run continues",
+                state.run_id,
+                chosen.name,
+                hook,
+                type(exc).__name__,
+            )
+            self._emit(
+                state,
+                HOOK_FAILED,
+                transition=chosen.name,
+                error_type=type(exc).__name__,
+                error_hash=self._hasher.fingerprint_text(str(exc)),
+                extra={"hook": hook},
+            )
+
+
+def _failure(
+    transition: Transition,
+    error_type: str,
+    message: str,
+    *,
+    calls: int = 0,
+    latency_ms: float = 0.0,
+) -> Execution:
+    """Failed execution: continues with ``on_failure`` (or stops the run without it)."""
+    return Execution(
+        transition,
+        transition.on_failure or transition.name,
+        failed=True,
+        error_type=error_type,
+        error_message=message,
+        calls=calls,
+        latency_ms=latency_ms,
+    )

@@ -84,7 +84,6 @@ def test_orchestrator_delegates_to_the_components():
 def test_audit_emitter_chains_on_its_own():
     from petri_decide._run.emitter import AuditEmitter
     from petri_decide._run.state import RunState
-
     from petri_decide.execution.task import Task
 
     events: list[AuditEvent] = []
@@ -107,7 +106,6 @@ def test_audit_emitter_chains_on_its_own():
 def test_checkpoint_manager_round_trips_a_state_on_its_own():
     from petri_decide._run.checkpoints import CheckpointManager
     from petri_decide._run.state import RunState
-
     from petri_decide.config.loader import load_config
     from petri_decide.execution.task import Task
 

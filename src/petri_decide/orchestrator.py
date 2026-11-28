@@ -15,79 +15,50 @@ step if a store is given.
 
 from __future__ import annotations
 
-import hmac
 import itertools
 import logging
 import secrets
 import threading
 import time
 import uuid
-import warnings
 from collections import deque
-from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager
-from dataclasses import dataclass, field, replace
+from contextlib import AbstractContextManager
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from types import MappingProxyType, TracebackType
 from typing import Any
 
+from ._run.assembly import (
+    build_egress_guard,
+    build_executors,
+    build_gates,
+    build_hooks,
+    build_humans,
+    egress_warnings,
+)
+from ._run.batch import BatchRunner
+from ._run.checkpoints import CheckpointManager
+from ._run.emitter import AuditEmitter
+from ._run.state import Counters, Execution, RunState
 from ._version import __version__
 from .audit.chain import DEFAULT_AUDIT_KEY_ENV, UNKEYED, AuditHasher, resolve_audit_key
-from .audit.events import (
-    DECISION,
-    EXECUTION_FAILED,
-    EXECUTION_STARTED,
-    FIRED,
-    HOOK_FAILED,
-    HUMAN_REVIEW,
-    RUN_FINISHED,
-    RUN_RESUMED,
-    RUN_STARTED,
-    AuditEvent,
-    AuditSink,
-)
+from .audit.events import DECISION, RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditSink
 from .config.loader import WorkflowConfig, load_config
-from .errors import (
-    BudgetExceeded,
-    CheckpointError,
-    ConfigError,
-    EgressBlocked,
-    ExecutionError,
-    MalformedInput,
-    RunError,
-    RunLockedError,
-    VerificationError,
-)
-from .execution.builtin import Executor, import_callable
-from .execution.egress import (
-    PROTECTIVE_DETECTORS,
-    EgressGuard,
-    guard_wanted,
-    outgoing_text,
-    sends_to_llm,
-)
-from .execution.factory import build_executor
+from .errors import CheckpointError, ConfigError, MalformedInput, RunError, VerificationError
+from .execution.builtin import Executor
 from .execution.secrets import Secret
-from .execution.task import Outcome, Task
-from .human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
-from .net.engine import consume, next_step, produce
-from .net.model import DecisionSite, Kind, Marking, Transition
-from .persistence.codec import decode, encode, executor_models, model_registry, to_json
-from .persistence.store import (
-    CheckpointStore,
-    SupportsClaims,
-    SupportsPurge,
-    check_run_id,
-    locked_message,
-    parse_duration,
-)
-from .routing.detectors import BUILTIN_DETECTORS, Detector
-from .routing.factory import build_router
-from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision, DecisionGate
+from .execution.task import Task
+from .human.policies import ApproveAll, HumanPolicy
+from .net.engine import consume, next_step
+from .net.model import DecisionSite
+from .persistence.codec import executor_models, model_registry, to_json
+from .persistence.store import CheckpointStore, SupportsPurge, check_run_id, parse_duration
+from .routing.detectors import Detector
+from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision
 from .routing.labels import Router, describe_component
-from .routing.plugins import build_detector
 from .routing.point import FALLBACK
 from .verify.explorer import verify_net
 from .verify.report import SmokeResult, VerificationReport
@@ -102,9 +73,6 @@ __all__ = [
 
 Hook = Callable[[Task], None]
 
-# Runs in progress in this process, per checkpoint store (None: without store).
-_ACTIVE_RUNS: set[tuple[int | None, str]] = set()
-_ACTIVE_RUNS_LOCK = threading.Lock()
 _LOG = logging.getLogger(__name__)
 _UNKEYED_AUDIT = (
     f"audit without audit key ({DEFAULT_AUDIT_KEY_ENV} not set): the chain is plain SHA-256, "
@@ -112,17 +80,6 @@ _UNKEYED_AUDIT = (
     f"set {DEFAULT_AUDIT_KEY_ENV} to a random key in production (require_audit_key=True "
     "to refuse to start without it)"
 )
-_STAT_NAMES = (
-    "runs",
-    "router_errors",
-    "execution_failures",
-    "hook_failures",
-    "egress_blocked",
-    "fatal_failures",
-)
-_CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
-# 0.5.0 format, without signature: still resumable without audit key (or with force=True).
-_CHECKPOINT_FORMAT_V1 = "petri-decide/checkpoint@1"
 
 
 def normalize_whitespace(task: Task) -> None:
@@ -183,47 +140,6 @@ class Result:
             "provenance": dict(self.provenance),
             "warnings": list(self.warnings),
         }
-
-
-@dataclass
-class _RunState:
-    """Complete state of a run in progress; this is what is saved as a checkpoint."""
-
-    task: Task
-    marking: Marking
-    input_hash: str
-    path: list[str] = field(default_factory=list)
-    decisions: list[Decision] = field(default_factory=list)
-    fires: int = 0
-    calls: int = 0
-    seq: int = 0
-    seq_reserved: int = 0
-    """Largest ``seq`` covered by the last checkpoint: never reused after resumption."""
-    last_hash: str | None = None
-    """``hash`` of the last emitted event (audit chaining)."""
-    finished: bool = False
-    final_state: str | None = None
-    last_failure: str | None = None
-    """Executor whose last execution failed with no success since (otherwise ``None``)."""
-
-    @property
-    def run_id(self) -> str:
-        return self.task.run_id
-
-
-@dataclass(frozen=True)
-class _Execution:
-    """Outcome of the execution of a batch representative, before validation in the net."""
-
-    representative: Transition
-    chosen: str
-    output: Any = None
-    failed: bool = False
-    error_type: str | None = None
-    error_message: str | None = None
-    calls: int = 0
-    latency_ms: float = 0.0
-    approved: bool | None = None
 
 
 class Orchestrator:
@@ -300,63 +216,69 @@ class Orchestrator:
     ) -> None:
         self.config = config if isinstance(config, WorkflowConfig) else load_config(config)
         self.net = self.config.net
-        self._clock = clock
-        self._max_workers = max(1, max_workers)
-        self._audit: tuple[AuditSink, ...] = (
-            (audit,) if isinstance(audit, AuditSink) else tuple(audit)
-        )
-        self._checkpoints = checkpoints
-        self._keep_finished_data = keep_finished_data
-        self._retention: float | None = None
-        if retention is not None:
-            try:
-                self._retention = parse_duration(retention)
-            except ValueError as exc:
-                raise ConfigError(f"retention: {exc}") from None
-            if not isinstance(checkpoints, SupportsPurge):
-                raise ConfigError(
-                    "retention requires a checkpoint store able to purge "
-                    "(checkpoints=FileCheckpointStore(...) or MemoryCheckpointStore())"
-                )
-        self._last_purge = float("-inf")
-        self._purge_lock = threading.Lock()
-        self._purge_thread: threading.Thread | None = None
-        self._pool: ThreadPoolExecutor | None = None
-        self._pool_lock = threading.Lock()
-        self._closed = False
-        self._stats = dict.fromkeys(_STAT_NAMES, 0)
-        self._stats_lock = threading.Lock()
-        self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
-        if not self._hasher.keyed:
+        sinks = (audit,) if isinstance(audit, AuditSink) else tuple(audit)
+        retention_seconds = self._check_retention(retention, checkpoints)
+        self._counters = Counters()
+        hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
+        if not hasher.keyed:
             if require_audit_key:
                 raise ConfigError(
                     f"no audit key (require_audit_key=True): set {DEFAULT_AUDIT_KEY_ENV} or "
                     "audit_key= to a random key"
                 )
-            if self._audit:
+            if sinks:
                 _LOG.warning("%s", _UNKEYED_AUDIT)
+        self._hasher = hasher
+        self._emitter = AuditEmitter(
+            sinks,
+            hasher,
+            clock=clock,
+            config_hash=self.config.fingerprint,
+            reserved=checkpoints is not None,
+        )
+        self._closed = False
         # Cross-run chain (0.5.1): run_started carries the instance and its run counter.
         self._instance = secrets.token_hex(8)
         self._instance_runs = itertools.count(1)
         self._instance_lock = threading.Lock()
+
+        self.gates = build_gates(self.config, router, detectors)
+        self.executors = build_executors(self.config, executors)
+        self.humans, self._implicit_reviewers = build_humans(self.config, human)
+        self.hooks = build_hooks(self.config, hooks, BUILTIN_HOOKS)
+        self._egress_guard, self._guarded = build_egress_guard(
+            self.gates, self.executors, egress_guard, egress_exempt
+        )
         # Size of the seq block reserved at each checkpoint: at least all the events of a
         # step (at most 4 per transition of the batch: start, failure or review, firing,
         # hook failure) plus end and resumption.
-        self._seq_block = 5 * len(self.config.net.transitions) + 4
-
-        self.gates = self._build_gates(router, detectors)
-        self.executors = self._build_executors(executors)
-        # Classes restorable from a checkpoint: declared or annotated outputs of the
-        # executors (automatic registration), plus checkpoint_models.
-        self._models = model_registry(
-            [
-                *(cls for e in self.executors.values() for cls in executor_models(e)),
-                *checkpoint_models,
-            ]
+        self._checkpointing = CheckpointManager(
+            checkpoints,
+            hasher,
+            self.config,
+            # Classes restorable from a checkpoint: declared or annotated outputs of the
+            # executors (automatic registration), plus checkpoint_models.
+            models=model_registry(
+                [
+                    *(cls for e in self.executors.values() for cls in executor_models(e)),
+                    *checkpoint_models,
+                ]
+            ),
+            seq_block=5 * len(self.net.transitions) + 4,
+            keep_finished_data=keep_finished_data,
+            retention=retention_seconds,
         )
-        self.humans = self._build_humans(human)
-        self.hooks = self._build_hooks(hooks)
-        self._egress_guard, self._guarded = self._build_egress_guard(egress_guard, egress_exempt)
+        self._runner = BatchRunner(
+            self.net,
+            executors=self.executors,
+            humans=self.humans,
+            hooks=self.hooks,
+            egress_guard=self._egress_guard,
+            guarded=self._guarded,
+            emitter=self._emitter,
+            counters=self._counters,
+            max_workers=max_workers,
+        )
 
         self._report: VerificationReport | None = None
         self.verified = False
@@ -371,7 +293,7 @@ class Orchestrator:
                 "petri_decide": __version__,
                 "config_hash": self.config.fingerprint,
                 "verified": self.verified,
-                "audit_chain": self._hasher.algorithm,
+                "audit_chain": hasher.algorithm,
                 "routers": {name: describe_component(g.router) for name, g in self.gates.items()},
                 "conformal": {
                     name: g.point.conformal.fingerprint
@@ -381,6 +303,23 @@ class Orchestrator:
                 "executors": {name: describe_component(e) for name, e in self.executors.items()},
             }
         )
+
+    @staticmethod
+    def _check_retention(
+        retention: str | float | timedelta | None, checkpoints: CheckpointStore | None
+    ) -> float | None:
+        if retention is None:
+            return None
+        try:
+            seconds = parse_duration(retention)
+        except ValueError as exc:
+            raise ConfigError(f"retention: {exc}") from None
+        if not isinstance(checkpoints, SupportsPurge):
+            raise ConfigError(
+                "retention requires a checkpoint store able to purge "
+                "(checkpoints=FileCheckpointStore(...) or MemoryCheckpointStore())"
+            )
+        return seconds
 
     # -- observability and lifecycle (0.5.1) --------------------------------------
 
@@ -392,26 +331,12 @@ class Orchestrator:
         blocks and failing reviewers), ``hook_failures``, ``egress_blocked`` and
         ``fatal_failures`` (failures without ``on_failure`` that stopped a run).
         """
-        with self._stats_lock:
-            return MappingProxyType(dict(self._stats))
-
-    def _count(self, name: str) -> None:
-        with self._stats_lock:
-            self._stats[name] += 1
+        return self._counters.snapshot()
 
     @property
     def implicit_reviewers(self) -> frozenset[str]:
         """Reviewers approved automatically for lack of a configured policy (0.5.1, m9)."""
-        return frozenset(self._implicit_reviewers)
-
-    def _batch_pool(self) -> ThreadPoolExecutor:
-        """Thread pool shared by the batch steps of every run (0.5.1, RevueCode m3)."""
-        with self._pool_lock:
-            if self._pool is None:
-                self._pool = ThreadPoolExecutor(
-                    max_workers=self._max_workers, thread_name_prefix="petri-batch"
-                )
-            return self._pool
+        return self._implicit_reviewers
 
     def close(self) -> None:
         """Release the thread pool, wait for a background purge, close the audit sinks.
@@ -420,21 +345,12 @@ class Orchestrator:
         reopen their file or connection), but the usual pattern is
         ``with Orchestrator(...) as orch:``.
         """
-        with self._pool_lock:
-            pool, self._pool = self._pool, None
-        if pool is not None:
-            pool.shutdown(wait=True)
-        with self._purge_lock:
-            purging, self._purge_thread = self._purge_thread, None
-        if purging is not None:
-            purging.join()
+        self._runner.close()
+        self._checkpointing.close()
         if self._closed:
             return
         self._closed = True
-        for sink in self._audit:
-            close = getattr(sink, "close", None)
-            if callable(close):
-                close()
+        self._emitter.close()
 
     def __enter__(self) -> Orchestrator:
         return self
@@ -447,183 +363,6 @@ class Orchestrator:
     ) -> None:
         self.close()
 
-    # -- construction -----------------------------------------------------------
-
-    def _build_gates(
-        self, router: Router | Mapping[str, Router] | None, detectors: Mapping[str, Detector] | None
-    ) -> dict[str, DecisionGate]:
-        """One gate per point: router given in Python, otherwise the configuration's.
-
-        Detectors: built-in, then declared in the configuration, then given in Python
-        (take precedence).
-        """
-        points = {p.name: p for p in self.config.points}
-        if isinstance(router, Mapping):
-            unknown = sorted(set(router) - set(points))
-            if unknown:
-                raise ConfigError(f"router: unknown decision point(s) {unknown}")
-            provided: dict[str, Router] = dict(router)
-        elif router is not None:
-            provided = dict.fromkeys(points, router)
-        else:
-            provided = {}
-        provided_detectors = dict(detectors or {})
-        # Custom detectors declared in the configuration: imported only if they are not
-        # provided by the Python API (which takes precedence, as for executors).
-        declared = {
-            name: build_detector(name, spec, self.config.base_dir)
-            for name, spec in self.config.detectors.items()
-            if name not in provided_detectors
-        }
-        registry = {**BUILTIN_DETECTORS, **declared, **provided_detectors}
-        gates: dict[str, DecisionGate] = {}
-        for name, point in points.items():
-            chosen = provided.get(name) or build_router(point, self.config.base_dir)
-            if not isinstance(chosen, Router):
-                raise ConfigError(f"router of point {name!r}: probabilities() method missing")
-            gates[name] = DecisionGate(point, chosen, registry)
-        return gates
-
-    def _build_egress_guard(
-        self, enabled: bool, exempt: Iterable[str]
-    ) -> tuple[EgressGuard, frozenset[str]]:
-        """Egress guard (0.5.1): protective detectors and guarded LLM executors.
-
-        Protective detectors: those used by a constraint of their point, plus ``pii`` and
-        ``gliner-entities`` wherever they are declared (see :mod:`.execution.egress`).
-        """
-        exempt = frozenset(exempt) if not isinstance(exempt, str) else frozenset({exempt})
-        unknown = sorted(exempt - set(self.executors))
-        if unknown:
-            raise ConfigError(f"egress_exempt: unknown executor(s) {unknown}")
-        detectors: dict[str, Detector] = {}
-        for gate in self.gates.values():
-            protective = {c.when for c in gate.point.constraints} | PROTECTIVE_DETECTORS
-            for name, detector in gate.detectors.items():
-                if name in protective:
-                    detectors.setdefault(name, detector)
-        guarded = frozenset(
-            name
-            for name, executor in self.executors.items()
-            if enabled and name not in exempt and sends_to_llm(executor) and guard_wanted(executor)
-        )
-        return EgressGuard(detectors), guarded
-
-    def _egress_warnings(self) -> tuple[str, ...]:
-        """``verify`` warnings on the paths to LLM executors (0.5.1)."""
-        warnings: list[str] = []
-        llm = {name for name, e in self.executors.items() if sends_to_llm(e)}
-        for name in sorted(llm - self._guarded):
-            warnings.append(
-                f"executor {name!r}: LLM executor without egress guard "
-                "(egress_guard: false, egress_exempt or Orchestrator(egress_guard=False)): "
-                "personal data reaching it is sent to the model"
-            )
-        if llm and self._guarded and not self._egress_guard:
-            warnings.append(
-                "egress guard: no protective detector declared (pii, gliner-entities or a "
-                "detector used by a constraint): nothing is checked before the LLM executors"
-            )
-        for gate in self.gates.values():
-            point = gate.point
-            used = {c.when for c in point.constraints}
-            for detector in point.detectors:
-                if detector not in used:
-                    warnings.append(
-                        f"point {point.name!r}: detector {detector!r} raises a flag but no "
-                        "constraint uses it: flagged inputs are routed like the others "
-                        "(only the egress guard stops them before an LLM executor)"
-                    )
-            for kind, transition in (("fallback", point.fallback), ("error", point.error)):
-                if transition is None:
-                    continue
-                reached = sorted(self._executors_reachable(transition) & llm)
-                if reached:
-                    warnings.append(
-                        f"point {point.name!r}: the {kind} transition {transition!r} can reach "
-                        f"the LLM executor(s) {reached} without the label constraints "
-                        "(only the egress guard protects this path)"
-                    )
-        return tuple(warnings)
-
-    def _executors_reachable(self, start: str) -> set[str]:
-        """Executors of the transitions reachable after ``start`` (over-approximation)."""
-        transitions = self.net.transitions
-        places = set(transitions[start].post)
-        seen = {start}
-        changed = True
-        while changed:
-            changed = False
-            for transition in transitions.values():
-                if transition.name not in seen and places & set(transition.pre):
-                    seen.add(transition.name)
-                    places |= set(transition.post)
-                    changed = True
-        return {t.executor for n in seen if (t := transitions[n]).executor is not None}
-
-    def _build_executors(self, executors: Mapping[str, Executor] | None) -> dict[str, Executor]:
-        """Executors of the net: given in Python, otherwise built from the configuration."""
-        provided = dict(executors or {})
-        needed = self.config.executor_names
-        unused = sorted(set(provided) - needed)
-        if unused:
-            raise ConfigError(f"executors: executor(s) given but not referenced {unused}")
-        built: dict[str, Executor] = {}
-        for name in sorted(needed):
-            if name in provided:
-                if not callable(provided[name]):
-                    raise ConfigError(f"executors.{name}: a callable is expected")
-                built[name] = provided[name]
-            elif name in self.config.executors:
-                built[name] = build_executor(
-                    name, self.config.executors[name], self.config.base_dir
-                )
-            else:
-                raise ConfigError(f"executors.{name}: referenced by the net but not defined")
-        return built
-
-    def _build_humans(
-        self, human: HumanPolicy | Mapping[str, HumanPolicy] | None
-    ) -> dict[str, HumanPolicy]:
-        """Review policies per reviewer; a named reviewer without policy is refused."""
-        reviewers = self.config.reviewers
-        if isinstance(human, Mapping):
-            unknown = sorted(set(human) - reviewers)
-            if unknown:
-                raise ConfigError(f"human: unknown reviewer(s) {unknown}")
-            provided: dict[str, HumanPolicy] = dict(human)
-        elif human is not None:
-            provided = dict.fromkeys(reviewers, human)
-        else:
-            provided = {}
-        policies: dict[str, HumanPolicy] = {}
-        self._implicit_reviewers: set[str] = set()
-        for reviewer in sorted(reviewers):
-            if reviewer in provided:
-                policies[reviewer] = provided[reviewer]
-            elif reviewer in self.config.humans:
-                policies[reviewer] = build_policy(reviewer, self.config.humans[reviewer])
-            elif reviewer == DEFAULT_REVIEWER:
-                policies[reviewer] = ApproveAll()
-                self._implicit_reviewers.add(reviewer)
-            else:
-                # No silent approval for a named reviewer.
-                raise ConfigError(f"humans.{reviewer}: missing policy for this reviewer")
-        return policies
-
-    def _build_hooks(self, hooks: Mapping[str, Hook] | None) -> dict[str, Hook]:
-        """Hooks of the transitions: given in Python, built-in or ``module:function``."""
-        provided = {**BUILTIN_HOOKS, **(hooks or {})}
-        resolved: dict[str, Hook] = {}
-        for name in sorted(self.config.hooks):
-            if name in provided:
-                resolved[name] = provided[name]
-            elif ":" in name:
-                resolved[name] = import_callable(name, self.config.base_dir)
-            else:
-                raise ConfigError(f"unknown hook {name!r} (built-in: {', '.join(BUILTIN_HOOKS)})")
-        return resolved
-
     # -- verification and trial ------------------------------------------------------
 
     def verify(self, *, smoke: bool = True) -> VerificationReport:
@@ -633,10 +372,13 @@ class Orchestrator:
             extra = (
                 self._reviewer_warnings()
                 + self._length_warnings()
-                + self._egress_warnings()
-                + ((_UNKEYED_AUDIT,) if self._audit and not self._hasher.keyed else ())
+                + egress_warnings(
+                    self.net, self.gates, self.executors, self._egress_guard, self._guarded
+                )
+                + ((_UNKEYED_AUDIT,) if self._emitter.unkeyed else ())
             )
             self._report = replace(report, warnings=report.warnings + extra)
+
         if not smoke:
             return self._report
         results: list[SmokeResult] = []
@@ -705,52 +447,31 @@ class Orchestrator:
         self._apply_retention()
         return result
 
-    def _apply_retention(self) -> None:
-        """Start the purge of old finished checkpoints in the background (``retention``).
-
-        At most once a minute and one purge at a time; the request thread does not wait
-        for it (0.5.1, RevueCode m5).
-        """
-        if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
-            return
-        with self._purge_lock:
-            now = time.monotonic()
-            if now - self._last_purge < min(60.0, self._retention):
-                return
-            if self._purge_thread is not None and self._purge_thread.is_alive():
-                return
-            self._last_purge = now
-            self._purge_thread = threading.Thread(
-                target=self._purge_quietly, name="petri-retention", daemon=True
-            )
-            self._purge_thread.start()
-
-    def _purge_quietly(self) -> None:
-        try:
-            self.purge()
-        except Exception as exc:  # noqa: BLE001 (retention must never make a run fail)
-            _LOG.warning("retention: cannot purge the checkpoints (%s)", type(exc).__name__)
-            warnings.warn(
-                f"retention: cannot purge the checkpoints ({type(exc).__name__}: {exc})",
-                RuntimeWarning,
-                stacklevel=2,
-            )
-
     def purge(self) -> list[str]:
         """Purge now the finished checkpoints older than ``retention``; their ``run_id``.
 
         Synchronous (0.5.1), for an application that schedules the retention itself.
         Without ``retention``, nothing is purged.
         """
-        if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
-            return []
-        return list(self._checkpoints.purge(self._retention, finished_only=True))
+        return self._checkpointing.purge()
+
+    def _apply_retention(self) -> None:
+        self._checkpointing.apply_retention()
+
+    def _claim(self, run_id: str) -> AbstractContextManager[None]:
+        return self._checkpointing.claim(run_id)
+
+    def _emit(self, state: RunState, kind: str, **fields: Any) -> None:
+        self._emitter.emit(state, kind, **fields)
+
+    def _save(self, state: RunState) -> None:
+        self._checkpointing.save(state)
 
     def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
         """Start a new run: first checkpoint (claim), ``run_started``, loop."""
-        if self._checkpoints is not None and self._checkpoints.load(run_id) is not None:
+        if self._checkpointing.exists(run_id):
             raise CheckpointError(f"run {run_id!r} already saved: use resume()")
-        state = _RunState(
+        state = RunState(
             task=Task(run_id=run_id, text=text, data=dict(data or {})),
             marking=self.net.initial_marking(),
             input_hash=self._hasher.text(text) if self._hasher.keyed else UNKEYED,
@@ -758,7 +479,7 @@ class Orchestrator:
         # The first checkpoint (seq reservation) precedes any event: if saving fails,
         # nothing was emitted and the same run_id can be run again.
         self._save(state)
-        self._count("runs")
+        self._counters.count("runs")
         with self._instance_lock:
             number = next(self._instance_runs)
         self._emit(state, RUN_STARTED, extra={"instance": self._instance, "instance_seq": number})
@@ -812,54 +533,16 @@ class Orchestrator:
         The step in progress at the time of the interruption is replayed (*at least
         once*). ``force=True`` accepts a checkpoint created with a different configuration.
         """
-        if self._checkpoints is None:
+        if self._checkpointing.store is None:
             raise CheckpointError("no checkpoint store configured")
         with self._claim(check_run_id(run_id)):
             result = self._resume(run_id, force)
         self._apply_retention()
         return result
 
-    @contextmanager
-    def _claim(self, run_id: str) -> Iterator[None]:
-        """Claim ``run_id`` during the run.
-
-        A second simultaneous execution fails (``RunLockedError``) before any processing.
-        """
-        store = self._checkpoints
-        key = (None if store is None else id(store), run_id)
-        with _ACTIVE_RUNS_LOCK:
-            if key in _ACTIVE_RUNS:
-                raise RunLockedError(locked_message(run_id, "in this process"))
-            _ACTIVE_RUNS.add(key)
-        try:
-            claims = store if isinstance(store, SupportsClaims) else None
-            if claims is not None:
-                claims.claim(run_id)
-            try:
-                yield
-            finally:
-                if claims is not None:
-                    claims.release(run_id)
-        finally:
-            with _ACTIVE_RUNS_LOCK:
-                _ACTIVE_RUNS.discard(key)
-
     def _resume(self, run_id: str, force: bool) -> Result:
         """Resume a run from its checkpoint (configuration and audit key checked)."""
-        if self._checkpoints is None:  # checked by resume(); kept under python -O
-            raise CheckpointError("resume requires a checkpoint store (checkpoints=...)")
-        saved = self._checkpoints.load(run_id)
-        if saved is None:
-            raise CheckpointError(f"unknown run {run_id!r}")
-        if saved.get("format") not in (_CHECKPOINT_FORMAT, _CHECKPOINT_FORMAT_V1):
-            raise CheckpointError("unknown checkpoint format")
-        self._check_audit_key(saved)
-        self._check_integrity(saved, force)
-        if saved["config_hash"] != self.config.fingerprint and not force:
-            raise CheckpointError(
-                "the configuration changed since this checkpoint (force=True to override)"
-            )
-        state = self._restore(saved)
+        state = self._checkpointing.load(run_id, force=force)
         if state.finished:
             return self._result(state)
         # Events may have been emitted after this checkpoint (up to seq_reserved): start
@@ -871,7 +554,7 @@ class Orchestrator:
 
     # -- loop --------------------------------------------------------------------
 
-    def _loop(self, state: _RunState) -> Result:
+    def _loop(self, state: RunState) -> Result:
         """Play the steps until nothing is enabled, then close the run.
 
         A checkpoint is written after each step. An invalid final marking raises
@@ -887,7 +570,7 @@ class Orchestrator:
             if step.site is not None:
                 self._decide_step(state, step.site)
             else:
-                self._batch_step(state, step.batch)
+                self._runner.batch_step(state, step.batch)
             self._save(state)
 
         if not self.net.is_final(state.marking):
@@ -905,7 +588,7 @@ class Orchestrator:
         self._save(state)
         return self._result(state)
 
-    def _decide_step(self, state: _RunState, site: DecisionSite) -> None:
+    def _decide_step(self, state: RunState, site: DecisionSite) -> None:
         """Decision step: the gate chooses the route, the ``decision`` event is emitted.
 
         A failing router sends to the fallback (reason ``router_error``); a malformed input
@@ -929,7 +612,7 @@ class Orchestrator:
             failure = exc
             decision = Decision.fallback(point.name, point.fallback, ROUTER_ERROR)
             state.task.errors.append(f"{point.name}: router: {type(exc).__name__}: {exc}")
-            self._count("router_errors")
+            self._counters.count("router_errors")
             _LOG.warning(
                 "run %s: point %s: router failed (%s), routed to the fallback %s",
                 state.run_id,
@@ -958,443 +641,9 @@ class Orchestrator:
             error_hash=None if failure is None else self._hasher.fingerprint_text(str(failure)),
         )
         state.marking = consume(state.marking, transition.pre)
-        self._commit(state, _Execution(transition, transition.name))
+        self._runner.commit(state, Execution(transition, transition.name))
 
-    def _batch_step(self, state: _RunState, batch: tuple[Transition, ...]) -> None:
-        """Execution step: trace, play the batch, then apply the outcomes in order.
-
-        Each call start is traced before the call; a batch of several independent
-        executors is played in parallel.
-        """
-        for representative in batch:
-            state.marking = consume(state.marking, representative.pre)
-        budgets = self._allocate_calls(state, batch)
-        # "No processing without trace": the start of each execution (executor or
-        # reviewer) is traced BEFORE the call; if the audit fails, nothing is executed.
-        for transition, budget in zip(batch, budgets, strict=True):
-            if self._will_call(transition, budget):
-                self._emit(
-                    state,
-                    EXECUTION_STARTED,
-                    transition=transition.name,
-                    extra={
-                        "kind": str(transition.kind),
-                        **(
-                            {"budget": budget}
-                            if transition.kind is Kind.EXECUTE
-                            else {"reviewer": transition.reviewer}
-                        ),
-                    },
-                )
-        if len(batch) == 1:
-            outcomes = [self._play(state, batch[0], budgets[0])]
-        else:  # only independent executors: parallel execution, on the shared pool (m3)
-            pool = self._batch_pool()
-            futures = [
-                pool.submit(self._play, state, t, b) for t, b in zip(batch, budgets, strict=True)
-            ]
-            outcomes = [future.result() for future in futures]
-        fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
-        if fatal:
-            # 0.5.1 (RevueCode M6): every execution of the batch really ran: the successes
-            # are committed (traced, hooks run) and each fatal failure is traced BEFORE the
-            # run stops. No checkpoint is written: resume replays the step (at least once).
-            for outcome in outcomes:
-                if any(outcome is f for f in fatal):
-                    self._trace_failure(state, outcome, fatal=True)
-                else:
-                    self._commit(state, outcome)
-            first = fatal[0]
-            self._count("fatal_failures")
-            _LOG.error(
-                "run %s: %s failed without on_failure (%s): run stopped",
-                state.run_id,
-                first.representative.name,
-                first.error_type,
-            )
-            raise RunError(
-                f"{first.representative.name}: failure without on_failure ({first.error_type})"
-            )
-        for outcome in outcomes:
-            self._commit(state, outcome)
-
-    @staticmethod
-    def _will_call(transition: Transition, budget: int) -> bool:
-        """True if playing the transition calls external code (executor, reviewer)."""
-        if transition.kind is Kind.APPROVE:
-            return True
-        return transition.kind is Kind.EXECUTE and not (budget == 0 and transition.max_calls > 0)
-
-    def _allocate_calls(self, state: _RunState, batch: tuple[Transition, ...]) -> list[int]:
-        """Call budget of each execution of the batch.
-
-        The transition's ``max_calls``, within what remains of ``net.max_calls`` (in the
-        order of the batch).
-        """
-        remaining = None if self.net.max_calls is None else self.net.max_calls - state.calls
-        budgets: list[int] = []
-        for transition in batch:
-            budget = transition.max_calls if transition.kind is Kind.EXECUTE else 0
-            if remaining is not None:
-                budget = max(0, min(budget, remaining))
-                remaining -= budget
-            budgets.append(budget)
-        return budgets
-
-    def _play(self, state: _RunState, transition: Transition, budget: int) -> _Execution:
-        """Play a batch representative; does not modify the state (runnable in parallel)."""
-        if transition.kind is Kind.APPROVE:
-            view, _ = state.task.view(transition.name, 0)
-            if transition.reviewer is None or transition.reject is None:  # loader invariant
-                raise RunError(f"{transition.name}: review without reviewer or reject")
-            try:
-                approved = bool(self.humans[transition.reviewer](view))
-            except Exception as exc:  # noqa: BLE001 (traced failure, see M6)
-                return _Execution(
-                    transition,
-                    transition.on_failure or transition.name,
-                    failed=True,
-                    error_type=type(exc).__name__,
-                    error_message=f"reviewer {transition.reviewer!r}: {exc}",
-                )
-            return _Execution(
-                transition, transition.name if approved else transition.reject, approved=approved
-            )
-        if transition.kind is not Kind.EXECUTE:
-            return _Execution(transition, transition.name)
-
-        if transition.executor is None:  # loader invariant, kept under python -O
-            raise RunError(f"{transition.name}: execution without executor")
-        if budget == 0 and transition.max_calls > 0:  # run budget exhausted: no call
-            return _Execution(
-                transition,
-                transition.on_failure or transition.name,
-                failed=True,
-                error_type=BudgetExceeded.__name__,
-                error_message=(
-                    f"run call budget exhausted (net.max_calls = {self.net.max_calls}): "
-                    "executor not called"
-                ),
-            )
-        executor = self.executors[transition.executor]
-        view, counter = state.task.view(transition.name, budget)
-        if transition.executor in self._guarded:
-            flags = self._egress_guard(outgoing_text(executor, view))
-            if flags:
-                self._count("egress_blocked")
-                _LOG.warning(
-                    "run %s: %s: egress guard blocked the call to the LLM executor %s "
-                    "(flags %s); nothing was sent",
-                    state.run_id,
-                    transition.name,
-                    transition.executor,
-                    ",".join(flags),
-                )
-                return _Execution(
-                    transition,
-                    transition.on_failure or transition.name,
-                    failed=True,
-                    error_type=EgressBlocked.__name__,
-                    error_message=(
-                        f"egress guard: flag(s) {list(flags)} raised on the content for the "
-                        f"LLM executor {transition.executor!r}: nothing was sent"
-                    ),
-                )
-        started = time.perf_counter()
-        try:
-            output = executor(view)
-            if isinstance(output, Outcome):
-                if output.name not in transition.outcomes:
-                    raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
-                chosen, output = transition.outcomes[output.name], output.output
-            else:
-                chosen = transition.name
-            return _Execution(
-                transition,
-                chosen,
-                output=output,
-                calls=counter.used,
-                latency_ms=(time.perf_counter() - started) * 1000,
-            )
-        except Exception as exc:  # noqa: BLE001 (the net decides what comes next via on_failure)
-            return _Execution(
-                transition,
-                transition.on_failure or transition.name,
-                failed=True,
-                error_type=type(exc).__name__,
-                error_message=str(exc),
-                calls=counter.used,
-                latency_ms=(time.perf_counter() - started) * 1000,
-            )
-
-    def _trace_failure(self, state: _RunState, outcome: _Execution, *, fatal: bool = False) -> None:
-        """Record a failed execution: task error, ``execution_failed`` event, log, counter."""
-        name = outcome.representative.name
-        state.last_failure = name
-        state.task.errors.append(f"{name}: {outcome.error_type}: {outcome.error_message}")
-        self._count("execution_failures")
-        _LOG.warning(
-            "run %s: %s failed (%s)%s",
-            state.run_id,
-            name,
-            outcome.error_type,
-            "" if fatal else f", continuing with {outcome.chosen}",
-        )
-        self._emit(
-            state,
-            EXECUTION_FAILED,
-            transition=name,
-            error_type=outcome.error_type,
-            error_hash=self._hasher.fingerprint_text(outcome.error_message or ""),
-            calls=outcome.calls,
-            latency_ms=outcome.latency_ms,
-            extra={"fatal": True} if fatal else {},
-        )
-
-    def _commit(self, state: _RunState, outcome: _Execution) -> None:
-        """Apply an outcome to the net and the task, trace, then run the hook."""
-        chosen = self.net.transitions[outcome.chosen]
-        representative = outcome.representative
-        state.marking = produce(state.marking, chosen.post)
-        state.path.append(chosen.name)
-        state.fires += 1
-        state.calls += outcome.calls
-        task = state.task
-        if outcome.failed:
-            self._trace_failure(state, outcome)
-        elif representative.kind is Kind.EXECUTE:
-            state.last_failure = None
-            task.output = outcome.output
-            task.outputs[representative.name] = outcome.output
-            if representative.store:
-                task.data[representative.store] = outcome.output
-        if outcome.approved is not None:
-            self._emit(
-                state,
-                HUMAN_REVIEW,
-                transition=representative.name,
-                reason="approved" if outcome.approved else "rejected",
-                extra={"reviewer": representative.reviewer},
-            )
-        output_hash = None
-        unhashable: dict[str, Any] = {}
-        if representative.kind is Kind.EXECUTE and not outcome.failed:
-            try:
-                output_hash = self._hasher.fingerprint_value(outcome.output)
-            except TypeError:  # output without canonical form: reported, no fake hash
-                unhashable = {"output_unhashable": type(outcome.output).__name__}
-        self._emit(
-            state,
-            FIRED,
-            transition=chosen.name,
-            output_hash=output_hash,
-            calls=outcome.calls if representative.kind is Kind.EXECUTE else None,
-            latency_ms=outcome.latency_ms if representative.kind is Kind.EXECUTE else None,
-            extra={
-                "kind": str(chosen.kind),
-                **({"from": representative.name} if chosen is not representative else {}),
-                **unhashable,
-            },
-        )
-        if self.net.max_calls is not None and state.calls > self.net.max_calls:
-            # An executor made more calls than its budget (counted afterwards): the run is
-            # stopped before any new call.
-            raise RunError(
-                f"net.max_calls ({self.net.max_calls}) exceeded: {state.calls} calls "
-                f"({outcome.calls} of them by {representative.name}, beyond its budget)"
-            )
-        if chosen.hook:
-            try:
-                self.hooks[chosen.hook](task)
-            except Exception as exc:  # noqa: BLE001 (hook: the run continues, the failure is traced)
-                task.errors.append(
-                    f"{chosen.name}: hook {chosen.hook}: {type(exc).__name__}: {exc}"
-                )
-                self._count("hook_failures")
-                _LOG.warning(
-                    "run %s: %s: hook %s failed (%s), the run continues",
-                    state.run_id,
-                    chosen.name,
-                    chosen.hook,
-                    type(exc).__name__,
-                )
-                self._emit(
-                    state,
-                    HOOK_FAILED,
-                    transition=chosen.name,
-                    error_type=type(exc).__name__,
-                    error_hash=self._hasher.fingerprint_text(str(exc)),
-                    extra={"hook": chosen.hook},
-                )
-
-    # -- audit, checkpoints, result --------------------------------------------------
-
-    def _emit(self, state: _RunState, kind: str, **fields: Any) -> None:
-        """Seal an audit event (chaining, optional HMAC) and send it to the destinations."""
-        if self._checkpoints is not None and state.seq >= state.seq_reserved:
-            # Impossible by construction: each checkpoint reserves a block covering a step.
-            raise RunError("audit number reserve exhausted")  # pragma: no cover
-        state.seq += 1
-        event = self._hasher.seal(
-            AuditEvent(
-                run_id=state.run_id,
-                seq=state.seq,
-                ts=self._clock(),
-                kind=kind,
-                input_hash=state.input_hash,
-                config_hash=self.config.fingerprint,
-                **fields,
-                prev_hash=state.last_hash,
-            )
-        )
-        state.last_hash = event.hash
-        for sink in self._audit:
-            sink.emit(event)
-
-    def _save(self, state: _RunState) -> None:
-        """Write the run's checkpoint (nothing without store) and reserve a block of ``seq``."""
-        if self._checkpoints is None:
-            return
-        # Each checkpoint reserves a block of seq covering at least a complete step.
-        state.seq_reserved = max(state.seq_reserved, state.seq + self._seq_block)
-        task = state.task
-        redact = state.finished and not self._keep_finished_data
-        if redact:  # raw data not kept once the run is finished
-            task = Task(run_id=task.run_id, text="")
-        checkpoint: dict[str, Any] = {
-            "format": _CHECKPOINT_FORMAT,
-            "petri_decide": __version__,
-            "config_hash": self.config.fingerprint,
-            "run_id": state.run_id,
-            "marking": dict(state.marking),
-            "text": task.text,
-            "data": encode(task.data, models=self._models),
-            "output": encode(task.output, models=self._models),
-            "outputs": encode(task.outputs, models=self._models),
-            "errors": list(task.errors),
-            "path": list(state.path),
-            "decisions": [d.to_dict() for d in state.decisions],
-            "fires": state.fires,
-            "calls": state.calls,
-            "seq": state.seq,
-            "seq_reserved": max(state.seq_reserved, state.seq),
-            "last_hash": state.last_hash,
-            "audit_chain": self._hasher.algorithm,
-            "audit_key_id": self._hasher.key_id,
-            "input_hash": state.input_hash,
-            "finished": state.finished,
-            "final_state": state.final_state,
-            "last_failure": state.last_failure,
-            "text_hash": self._hasher.text(task.text),
-            **({"redacted": True} if redact else {}),
-        }
-        checkpoint["mac"] = self._hasher.checkpoint_mac(checkpoint)
-        self._checkpoints.save(state.run_id, checkpoint)
-
-    def _check_integrity(self, saved: Mapping[str, Any], force: bool) -> None:
-        """Refuse an altered checkpoint (0.5.1, SecOps M3).
-
-        The text must match its fingerprint, and the whole checkpoint its ``mac``: HMAC
-        with the audit key (an attacker without the key cannot forge it), plain SHA-256
-        without key (detects corruption and naive edits only). A 0.5.0 checkpoint (no
-        signature) is resumed without key, or with ``force=True``.
-        """
-        if saved.get("format") == _CHECKPOINT_FORMAT_V1:
-            if self._hasher.keyed and not force:
-                raise CheckpointError(
-                    "checkpoint without signature (petri-decide 0.5.0 format): its integrity "
-                    "cannot be checked; resume it with force=True if you trust its storage"
-                )
-            return
-        if not saved.get("redacted"):
-            expected = saved.get("text_hash")
-            if (
-                not isinstance(expected, str)
-                or self._hasher.text(str(saved.get("text"))) != expected
-            ):
-                raise CheckpointError(
-                    "the checkpoint text does not match its fingerprint (input_hash / "
-                    "text_hash): checkpoint altered, resumption refused"
-                )
-        mac = saved.get("mac")
-        if not isinstance(mac, str) or not hmac.compare_digest(
-            mac, self._hasher.checkpoint_mac(saved)
-        ):
-            raise CheckpointError(
-                "invalid checkpoint signature (mac): checkpoint altered, or signed with "
-                "another audit key; resumption refused"
-            )
-
-    def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
-        """Refuse to extend an audit chain with another key (unverifiable afterwards)."""
-        if "audit_chain" not in saved:  # 0.3.0 checkpoint: no chaining to extend
-            return
-        before, now = saved.get("audit_key_id"), self._hasher.key_id
-        if before == now:
-            return
-        if now is None:
-            hint = (
-                "this run was started with an audit key, but none is configured: "
-                f"set the same key ({DEFAULT_AUDIT_KEY_ENV} or audit_key=) before resuming"
-            )
-        elif before is None:
-            hint = (
-                "this run was started without an audit key: resume it without a key "
-                f"({DEFAULT_AUDIT_KEY_ENV} not set, or audit_key_env=None)"
-            )
-        else:
-            hint = "this run was started with another audit key: resume it with the same key"
-        raise CheckpointError(hint)
-
-    def _restore(self, saved: Mapping[str, Any]) -> _RunState:
-        """Rebuild the state of a run from a checkpoint (``CheckpointError`` if incomplete)."""
-        try:
-            decisions = [
-                Decision(
-                    point=d["point"],
-                    transition=d["transition"],
-                    label=d["label"],
-                    score=d["score"],
-                    reason=d["reason"],
-                    probabilities=dict(d["probabilities"]),
-                    flags=tuple(d["flags"]),
-                    prediction_set=tuple(d["prediction_set"])
-                    if d.get("prediction_set") is not None
-                    else None,
-                    content_hash=d["content_hash"],
-                )
-                for d in saved["decisions"]
-            ]
-            marking = {p: int(saved["marking"].get(p, 0)) for p in self.net.places}
-            task = Task(
-                run_id=str(saved["run_id"]),
-                text=str(saved["text"]),
-                data=dict(decode(saved["data"], models=self._models)),
-                output=decode(saved["output"], models=self._models),
-                outputs=dict(decode(saved["outputs"], models=self._models)),
-                errors=[str(e) for e in saved["errors"]],
-            )
-            return _RunState(
-                task=task,
-                marking=marking,
-                input_hash=str(saved["input_hash"]),
-                path=[str(p) for p in saved["path"]],
-                decisions=decisions,
-                fires=int(saved["fires"]),
-                calls=int(saved["calls"]),
-                seq=int(saved["seq"]),
-                # 0.3.0 checkpoint (without reservation): at most one step of events may have
-                # been emitted after the save; skip a block so that nothing is reused.
-                seq_reserved=int(saved.get("seq_reserved", int(saved["seq"]) + self._seq_block)),
-                last_hash=saved.get("last_hash"),
-                finished=bool(saved["finished"]),
-                final_state=saved.get("final_state"),
-                last_failure=saved.get("last_failure"),
-            )
-        except (KeyError, TypeError, ValueError) as exc:
-            raise CheckpointError(f"checkpoint incomplet ({type(exc).__name__}: {exc})") from None
-
-    def _result(self, state: _RunState) -> Result:
+    def _result(self, state: RunState) -> Result:
         """Public result (:class:`Result`) of a run state."""
         task = state.task
         return Result(
@@ -1413,7 +662,7 @@ class Orchestrator:
         )
 
     @staticmethod
-    def _run_warnings(state: _RunState) -> tuple[str, ...]:
+    def _run_warnings(state: RunState) -> tuple[str, ...]:
         """Abandonment warning after failure, if the last execution failed."""
         if not (state.finished and state.last_failure):
             return ()

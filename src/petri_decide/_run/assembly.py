@@ -1,0 +1,240 @@
+"""Construction of the components of an orchestrator from its configuration (internal).
+
+Gates (routers and detectors), executors, review policies, hooks and the egress guard;
+plus the ``verify`` warnings on the paths to LLM executors.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Iterable, Mapping
+
+from ..config.loader import WorkflowConfig
+from ..errors import ConfigError
+from ..execution.builtin import Executor, import_callable
+from ..execution.egress import PROTECTIVE_DETECTORS, EgressGuard, guard_wanted, sends_to_llm
+from ..execution.factory import build_executor
+from ..execution.task import Task
+from ..human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
+from ..net.model import Net
+from ..routing.detectors import BUILTIN_DETECTORS, Detector
+from ..routing.factory import build_router
+from ..routing.gate import DecisionGate
+from ..routing.labels import Router
+from ..routing.plugins import build_detector
+
+__all__ = [
+    "build_egress_guard",
+    "build_executors",
+    "build_gates",
+    "build_hooks",
+    "build_humans",
+    "egress_warnings",
+    "executors_reachable",
+]
+
+Hook = Callable[[Task], None]
+
+
+def build_gates(
+    config: WorkflowConfig,
+    router: Router | Mapping[str, Router] | None,
+    detectors: Mapping[str, Detector] | None,
+) -> dict[str, DecisionGate]:
+    """One gate per point: router given in Python, otherwise the configuration's.
+
+    Detectors: built-in, then declared in the configuration, then given in Python
+    (take precedence).
+    """
+    points = {p.name: p for p in config.points}
+    if isinstance(router, Mapping):
+        unknown = sorted(set(router) - set(points))
+        if unknown:
+            raise ConfigError(f"router: unknown decision point(s) {unknown}")
+        provided: dict[str, Router] = dict(router)
+    elif router is not None:
+        provided = dict.fromkeys(points, router)
+    else:
+        provided = {}
+    provided_detectors = dict(detectors or {})
+    # Custom detectors declared in the configuration: imported only if they are not
+    # provided by the Python API (which takes precedence, as for executors).
+    declared = {
+        name: build_detector(name, spec, config.base_dir)
+        for name, spec in config.detectors.items()
+        if name not in provided_detectors
+    }
+    registry = {**BUILTIN_DETECTORS, **declared, **provided_detectors}
+    gates: dict[str, DecisionGate] = {}
+    for name, point in points.items():
+        chosen = provided.get(name) or build_router(point, config.base_dir)
+        if not isinstance(chosen, Router):
+            raise ConfigError(f"router of point {name!r}: probabilities() method missing")
+        gates[name] = DecisionGate(point, chosen, registry)
+    return gates
+
+
+def build_executors(
+    config: WorkflowConfig, executors: Mapping[str, Executor] | None
+) -> dict[str, Executor]:
+    """Executors of the net: given in Python, otherwise built from the configuration."""
+    provided = dict(executors or {})
+    needed = config.executor_names
+    unused = sorted(set(provided) - needed)
+    if unused:
+        raise ConfigError(f"executors: executor(s) given but not referenced {unused}")
+    built: dict[str, Executor] = {}
+    for name in sorted(needed):
+        if name in provided:
+            if not callable(provided[name]):
+                raise ConfigError(f"executors.{name}: a callable is expected")
+            built[name] = provided[name]
+        elif name in config.executors:
+            built[name] = build_executor(name, config.executors[name], config.base_dir)
+        else:
+            raise ConfigError(f"executors.{name}: referenced by the net but not defined")
+    return built
+
+
+def build_humans(
+    config: WorkflowConfig, human: HumanPolicy | Mapping[str, HumanPolicy] | None
+) -> tuple[dict[str, HumanPolicy], frozenset[str]]:
+    """Review policies per reviewer, and the reviewers approved implicitly.
+
+    A named reviewer without policy is refused; only the default reviewer gets an
+    implicit automatic approval.
+    """
+    reviewers = config.reviewers
+    if isinstance(human, Mapping):
+        unknown = sorted(set(human) - reviewers)
+        if unknown:
+            raise ConfigError(f"human: unknown reviewer(s) {unknown}")
+        provided: dict[str, HumanPolicy] = dict(human)
+    elif human is not None:
+        provided = dict.fromkeys(reviewers, human)
+    else:
+        provided = {}
+    policies: dict[str, HumanPolicy] = {}
+    implicit: set[str] = set()
+    for reviewer in sorted(reviewers):
+        if reviewer in provided:
+            policies[reviewer] = provided[reviewer]
+        elif reviewer in config.humans:
+            policies[reviewer] = build_policy(reviewer, config.humans[reviewer])
+        elif reviewer == DEFAULT_REVIEWER:
+            policies[reviewer] = ApproveAll()
+            implicit.add(reviewer)
+        else:
+            # No silent approval for a named reviewer.
+            raise ConfigError(f"humans.{reviewer}: missing policy for this reviewer")
+    return policies, frozenset(implicit)
+
+
+def build_hooks(
+    config: WorkflowConfig, hooks: Mapping[str, Hook] | None, builtin: Mapping[str, Hook]
+) -> dict[str, Hook]:
+    """Hooks of the transitions: given in Python, built-in or ``module:function``."""
+    provided = {**builtin, **(hooks or {})}
+    resolved: dict[str, Hook] = {}
+    for name in sorted(config.hooks):
+        if name in provided:
+            resolved[name] = provided[name]
+        elif ":" in name:
+            resolved[name] = import_callable(name, config.base_dir)
+        else:
+            raise ConfigError(f"unknown hook {name!r} (built-in: {', '.join(builtin)})")
+    return resolved
+
+
+def build_egress_guard(
+    gates: Mapping[str, DecisionGate],
+    executors: Mapping[str, Executor],
+    enabled: bool,
+    exempt: Iterable[str],
+) -> tuple[EgressGuard, frozenset[str]]:
+    """Egress guard (0.5.1): protective detectors and guarded LLM executors.
+
+    Protective detectors: those used by a constraint of their point, plus ``pii`` and
+    ``gliner-entities`` wherever they are declared (see :mod:`.execution.egress`).
+    """
+    exempt = frozenset(exempt) if not isinstance(exempt, str) else frozenset({exempt})
+    unknown = sorted(exempt - set(executors))
+    if unknown:
+        raise ConfigError(f"egress_exempt: unknown executor(s) {unknown}")
+    detectors: dict[str, Detector] = {}
+    for gate in gates.values():
+        protective = {c.when for c in gate.point.constraints} | PROTECTIVE_DETECTORS
+        for name, detector in gate.detectors.items():
+            if name in protective:
+                detectors.setdefault(name, detector)
+    guarded = frozenset(
+        name
+        for name, executor in executors.items()
+        if enabled and name not in exempt and sends_to_llm(executor) and guard_wanted(executor)
+    )
+    return EgressGuard(detectors), guarded
+
+
+def egress_warnings(
+    net: Net,
+    gates: Mapping[str, DecisionGate],
+    executors: Mapping[str, Executor],
+    guard: EgressGuard,
+    guarded: frozenset[str],
+) -> tuple[str, ...]:
+    """``verify`` warnings on the paths to LLM executors (0.5.1)."""
+    warnings: list[str] = []
+    llm = {name for name, e in executors.items() if sends_to_llm(e)}
+    for name in sorted(llm - guarded):
+        warnings.append(
+            f"executor {name!r}: LLM executor without egress guard "
+            "(egress_guard: false, egress_exempt or Orchestrator(egress_guard=False)): "
+            "personal data reaching it is sent to the model"
+        )
+    if llm and guarded and not guard:
+        warnings.append(
+            "egress guard: no protective detector declared (pii, gliner-entities or a "
+            "detector used by a constraint): nothing is checked before the LLM executors"
+        )
+    for gate in gates.values():
+        warnings.extend(_point_warnings(net, gate, llm))
+    return tuple(warnings)
+
+
+def _point_warnings(net: Net, gate: DecisionGate, llm: set[str]) -> list[str]:
+    point = gate.point
+    warnings: list[str] = []
+    used = {c.when for c in point.constraints}
+    for detector in point.detectors:
+        if detector not in used:
+            warnings.append(
+                f"point {point.name!r}: detector {detector!r} raises a flag but no "
+                "constraint uses it: flagged inputs are routed like the others "
+                "(only the egress guard stops them before an LLM executor)"
+            )
+    for kind, transition in (("fallback", point.fallback), ("error", point.error)):
+        if transition is None:
+            continue
+        reached = sorted(executors_reachable(net, transition) & llm)
+        if reached:
+            warnings.append(
+                f"point {point.name!r}: the {kind} transition {transition!r} can reach "
+                f"the LLM executor(s) {reached} without the label constraints "
+                "(only the egress guard protects this path)"
+            )
+    return warnings
+
+
+def executors_reachable(net: Net, start: str) -> set[str]:
+    """Executors of the transitions reachable after ``start`` (over-approximation)."""
+    transitions = net.transitions
+    places = set(transitions[start].post)
+    seen = {start}
+    changed = True
+    while changed:
+        changed = False
+        for transition in transitions.values():
+            if transition.name not in seen and places & set(transition.pre):
+                seen.add(transition.name)
+                places |= set(transition.post)
+                changed = True
+    return {t.executor for n in seen if (t := transitions[n]).executor is not None}

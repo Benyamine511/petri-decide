@@ -1,0 +1,81 @@
+"""State of a run, outcome of an execution and orchestrator counters (internal)."""
+
+from __future__ import annotations
+
+import threading
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from types import MappingProxyType
+from typing import Any
+
+from ..execution.task import Task
+from ..net.model import Marking, Transition
+from ..routing.gate import Decision
+
+__all__ = ["STAT_NAMES", "Counters", "Execution", "RunState"]
+
+STAT_NAMES = (
+    "runs",
+    "router_errors",
+    "execution_failures",
+    "hook_failures",
+    "egress_blocked",
+    "fatal_failures",
+)
+
+
+@dataclass
+class RunState:
+    """Complete state of a run in progress; this is what is saved as a checkpoint."""
+
+    task: Task
+    marking: Marking
+    input_hash: str
+    path: list[str] = field(default_factory=list)
+    decisions: list[Decision] = field(default_factory=list)
+    fires: int = 0
+    calls: int = 0
+    seq: int = 0
+    seq_reserved: int = 0
+    """Largest ``seq`` covered by the last checkpoint: never reused after resumption."""
+    last_hash: str | None = None
+    """``hash`` of the last emitted event (audit chaining)."""
+    finished: bool = False
+    final_state: str | None = None
+    last_failure: str | None = None
+    """Executor whose last execution failed with no success since (otherwise ``None``)."""
+
+    @property
+    def run_id(self) -> str:
+        return self.task.run_id
+
+
+@dataclass(frozen=True)
+class Execution:
+    """Outcome of the execution of a batch representative, before validation in the net."""
+
+    representative: Transition
+    chosen: str
+    output: Any = None
+    failed: bool = False
+    error_type: str | None = None
+    error_message: str | None = None
+    calls: int = 0
+    latency_ms: float = 0.0
+    approved: bool | None = None
+
+
+class Counters:
+    """Thread-safe counters of an orchestrator (``Orchestrator.stats``)."""
+
+    def __init__(self, names: tuple[str, ...] = STAT_NAMES) -> None:
+        self._values = dict.fromkeys(names, 0)
+        self._lock = threading.Lock()
+
+    def count(self, name: str) -> None:
+        with self._lock:
+            self._values[name] += 1
+
+    def snapshot(self) -> Mapping[str, int]:
+        with self._lock:
+            return MappingProxyType(dict(self._values))
