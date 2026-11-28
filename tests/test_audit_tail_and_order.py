@@ -138,3 +138,16 @@ def test_cli_audit_verify_accepts_a_head(tmp_path, capsys, monkeypatch):
     monkeypatch.setenv("PETRI_AUDIT_KEY", KEY)
     code = main(["audit-verify", str(copy), "--head", str(tmp_path / "audit.jsonl.head")])
     assert code != 0
+
+
+def test_export_sorted_by_run_needs_ordered_false():
+    sink = MemoryAuditSink()
+    orch = Orchestrator(TEMPLATE, executors={"llm": ok_llm}, audit=sink, audit_key=KEY)
+    for i in range(1, 6):
+        orch.run(COMPLEX, run_id=f"z{6 - i}")  # run ids sort in reverse order of start
+    events = sorted((e.to_dict() for e in sink.events), key=lambda e: (e["run_id"], e["seq"]))
+    report = verify_audit(events, key=KEY)
+    assert not report.ok and any("ordered=False" in e for e in report.errors)
+    relaxed = verify_audit(events, key=KEY, ordered=False)
+    assert relaxed.ok, relaxed.errors
+    assert any("not checked" in w for w in relaxed.warnings)

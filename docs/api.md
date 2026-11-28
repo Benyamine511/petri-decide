@@ -666,7 +666,7 @@ Result of the exhaustive exploration of the state space.
 *function* — `petri_decide.verify_audit`
 
 ```text
-verify_audit(source: str | Path | Iterable[AuditEvent | Mapping[str, Any]], *, key: str | Secret | None = None, keys: Iterable[str | Secret] = (), key_env: str | None = 'PETRI_AUDIT_KEY', allow_incomplete: bool = False) -> AuditVerification
+verify_audit(source: str | Path | Iterable[AuditEvent | Mapping[str, Any]], *, key: str | Secret | None = None, keys: Iterable[str | Secret] = (), key_env: str | None = 'PETRI_AUDIT_KEY', allow_incomplete: bool = False, head: str | Path | Mapping[str, Any] | None = None, ordered: bool = True) -> AuditVerification
 ```
 
 Verify the integrity of an audit: JSON Lines file or sequence of events.

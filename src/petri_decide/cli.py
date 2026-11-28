@@ -199,6 +199,12 @@ def _parser() -> argparse.ArgumentParser:
     audit_verify.add_argument(
         "--allow-incomplete", action="store_true", help="accept unfinished runs"
     )
+    audit_verify.add_argument(
+        "--head",
+        metavar="FILE",
+        help="head of the audit (default: FILE.head next to the file, if present); "
+        "detects the last runs deleted",
+    )
     audit_verify.add_argument("--json", action="store_true", help="report as JSON")
 
     purge = sub.add_parser("purge", help="delete old checkpoints of finished runs")
@@ -710,6 +716,7 @@ def _cmd_audit_verify(args: argparse.Namespace, out: TextIO) -> int:
         keys=previous,
         key_env=args.key_env,
         allow_incomplete=args.allow_incomplete,
+        head=args.head,
     )
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)

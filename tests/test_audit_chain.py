@@ -188,7 +188,8 @@ def test_sql_payloads_verify(tmp_path):
     sql.close()
     with closing(sqlite3.connect(database)) as conn:
         rows = conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq")
-        report = _api()(json.loads(payload) for (payload,) in rows)
+        # Sorted by run, not in emission order (second round of 0.5.1: order checked).
+        report = _api()((json.loads(payload) for (payload,) in rows), ordered=False)
     assert report.ok, report.errors
     assert len(report.runs) == 3
 
@@ -269,7 +270,12 @@ def test_rewriting_the_whole_file_is_caught_only_with_a_key(tmp_path):
     path.write_text("\n".join(forged) + "\n", encoding="utf-8")
     with_key = _api()(path, key=KEY)
     assert not with_key.ok and "downgrade" in with_key.errors[0]
-    without_key = _api()(path)  # documented limit: not detectable without a key
+    # Second round of 0.5.1: the head kept next to the file still has the signed hash of
+    # the last run_started, so the rewrite is caught even without key...
+    assert not _api()(path).ok
+    # ...unless the head is rewritten (or deleted) too: documented limit without a key.
+    path.with_name(path.name + ".head").unlink()
+    without_key = _api()(path)
     assert without_key.ok
     assert any("complete rewrite" in w for w in without_key.warnings)
 

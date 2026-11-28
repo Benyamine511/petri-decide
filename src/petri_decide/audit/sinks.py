@@ -60,6 +60,9 @@ class MemoryAuditSink(_Closing):
 
 _FSYNC_POLICIES = ("per_event", "per_run", "never")
 _RUN_END_KINDS = frozenset({"run_finished"})
+HEAD_FORMAT = "petri-decide/audit-head@1"
+"""Format of the head kept next to a JSON Lines audit file (second round of 0.5.1)."""
+HEAD_SUFFIX = ".head"
 
 
 class JsonlAuditSink(_Closing):
@@ -77,6 +80,15 @@ class JsonlAuditSink(_Closing):
     The file stays open between events (0.5.1) and is closed by :meth:`close` (or
     ``with sink:``, or ``Orchestrator.close()``). If the file is moved or deleted (log
     rotation), the next event recreates it at ``path``.
+
+    **Head** (second round of 0.5.1, SecOps F1): ``FILE.head`` (:attr:`head_path`) holds,
+    for each orchestrator instance, its last run number (``instance_seq``), that run's
+    identifier and the hash of its ``run_started``; it is rewritten atomically at each
+    ``run_started``. :func:`~petri_decide.verify_audit` reads it next to the file and
+    reports the last runs deleted (tail truncation). Someone able to roll back **both**
+    the file and its head to an earlier state is not detected: copy the head (or
+    :attr:`head`) to a write-once storage if that matters. A new file (rotation) starts a
+    new head.
 
     Args:
         path: JSON Lines file (created if needed, appended otherwise).
@@ -98,6 +110,9 @@ class JsonlAuditSink(_Closing):
         self._lock = threading.Lock()
         self._handle: Any = None
         self._identity: tuple[int, int] | None = None
+        self.head_path = self.path.with_name(self.path.name + HEAD_SUFFIX)
+        """Head of the file (see the class)."""
+        self._head: dict[str, dict[str, Any]] | None = None
 
     def _file(self) -> tuple[Any, bool]:
         """Open handle on ``path`` (reopened after a rotation) and whether it was created."""
@@ -118,11 +133,19 @@ class JsonlAuditSink(_Closing):
             self._identity = (fresh.st_dev, fresh.st_ino)
         return self._handle, created
 
+    @property
+    def head(self) -> dict[str, Any]:
+        """Current head (``{"format": ..., "instances": {...}}``), to export if needed."""
+        with self._lock:
+            return {"format": HEAD_FORMAT, "instances": dict(self._load_head())}
+
     def emit(self, event: AuditEvent) -> None:
         """Write the event (to disk according to ``fsync``, see the class)."""
         line = json.dumps(event.to_dict(), ensure_ascii=False, sort_keys=True)
         with self._lock:
             handle, created = self._file()
+            if created:
+                self._head = {}  # new file (first one or rotation): new head
             handle.write(line + "\n")
             handle.flush()
             policy = self.fsync_policy
@@ -130,6 +153,36 @@ class JsonlAuditSink(_Closing):
                 os.fsync(handle.fileno())
             if policy != "never" and created:
                 fsync_directory(self.path.parent)
+            self._advance_head(event)
+
+    def _load_head(self) -> dict[str, dict[str, Any]]:
+        """Head in memory, read from :attr:`head_path` the first time (appended file)."""
+        if self._head is None:
+            self._head = {}
+            with contextlib.suppress(OSError, ValueError):
+                saved = json.loads(self.head_path.read_text(encoding="utf-8"))
+                if isinstance(saved, dict) and saved.get("format") == HEAD_FORMAT:
+                    instances = saved.get("instances")
+                    if isinstance(instances, dict):
+                        self._head = dict(instances)
+        return self._head
+
+    def _advance_head(self, event: AuditEvent) -> None:
+        """Record a ``run_started`` in the head and rewrite it atomically."""
+        if event.kind != "run_started":
+            return
+        instance, number = event.extra.get("instance"), event.extra.get("instance_seq")
+        if not isinstance(instance, str) or not isinstance(number, int):
+            return
+        head = self._load_head()
+        head[instance] = {"instance_seq": number, "run_id": event.run_id, "hash": event.hash}
+        temporary = self.head_path.with_name(self.head_path.name + ".tmp")
+        with temporary.open("w", encoding="utf-8") as out:
+            json.dump({"format": HEAD_FORMAT, "instances": head}, out, sort_keys=True)
+            out.flush()
+            if self.fsync_policy != "never":
+                os.fsync(out.fileno())
+        temporary.replace(self.head_path)
 
     def close(self) -> None:
         """Flush (to disk unless ``fsync`` is off) and close the file; reopened on demand."""

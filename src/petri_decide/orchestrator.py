@@ -481,9 +481,9 @@ class Orchestrator:
         # nothing was emitted and the same run_id can be run again.
         self._save(state)
         self._counters.count("runs")
-        with self._instance_lock:
-            number = next(self._instance_runs)
-        self._emit(state, RUN_STARTED, extra={"instance": self._instance, "instance_seq": number})
+        with self._instance_lock:  # emitted in instance_seq order (verify_audit, SecOps N6)
+            extra = {"instance": self._instance, "instance_seq": next(self._instance_runs)}
+            self._emit(state, RUN_STARTED, extra=extra)
         self._save(state)
         return self._loop(state)
 
@@ -544,10 +544,8 @@ class Orchestrator:
         Args:
             run_id: identifier of the run.
             force_config: accept a checkpoint created with a different configuration.
-            accept_unsigned: accept an unsigned 0.5.0 checkpoint (``checkpoint@1``); only
-                without audit key, refused with a key whatever the options.
-            force: deprecated alias of ``force_config`` (since the second round of 0.5.1,
-                it no longer accepts an unsigned checkpoint).
+            accept_unsigned: accept an unsigned 0.5.0 checkpoint, only without audit key.
+            force: deprecated alias of ``force_config`` (no longer accepts it unsigned).
         """
         if force is not None:
             warnings.warn(

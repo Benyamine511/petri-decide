@@ -68,7 +68,7 @@ Verification reports the **deletion**, **modification**, **duplication** or
 than `run_finished`; `--allow-incomplete` / `allow_incomplete=True` for a run in progress
 or interrupted). Runs can be interleaved in the file (`run_many`). For an SQL audit, pass
 the `payload` values sorted by `run_id, seq`:
-`verify_audit(json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq"))`.
+`verify_audit((json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq")), ordered=False)` (the export is sorted by run, not in emission order: since the second round of 0.5.1 the order of the runs is checked otherwise).
 
 **Resumption.** After a crash, `run_resumed` attaches (`prev_hash`) to the last event
 covered by the checkpoint. The events of the interrupted step (emitted after that

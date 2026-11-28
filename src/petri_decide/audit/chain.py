@@ -19,8 +19,12 @@ detects it.
 * **Across runs** (0.5.1), each ``run_started`` carries the orchestrator instance
   (``extra.instance``, random) and its run counter (``extra.instance_seq``): deleting a
   whole run, or copying a run into another file, leaves a gap that :func:`verify_audit`
-  reports. The last runs of an instance can still be cut off unnoticed (tail
-  truncation): export the head of the chain to a write-once storage if that matters.
+  reports. Since the second round of 0.5.1, the ``run_started`` of an instance are
+  emitted in the order of their number (runs moved out of order are refused), and
+  :class:`~petri_decide.JsonlAuditSink` keeps the head of each instance in ``FILE.head``:
+  the last runs deleted (tail truncation) are reported. Limit: a rollback of both the
+  file and its head to an earlier state is not detectable; copy the head to a
+  write-once storage if that matters.
 
 The key never appears in an event, an error message, a ``repr`` or the provenance; only
 derived subkeys (HMAC of the key) are used in the computations.
@@ -322,9 +326,15 @@ _LIMITS_WARNING = (
     "compare the list of runs with your source of truth if needed"
 )
 _TAIL_WARNING = (
-    "the last runs of an orchestrator instance can be cut off without a trace (tail "
-    "truncation): export the head of the chain to a write-once storage if that matters"
+    "no head checked: the last runs of an orchestrator instance can be cut off without a "
+    "trace (tail truncation); JsonlAuditSink keeps FILE.head (pass head= for a copied "
+    "file), and a copy on a write-once storage also covers a rollback"
 )
+_HEAD_WARNING = (
+    "head checked: a rollback of both the file and its head to an earlier state is not "
+    "detectable; copy the head to a write-once storage if that matters"
+)
+_HEAD_FORMAT = "petri-decide/audit-head@1"
 
 
 @dataclass
@@ -369,6 +379,8 @@ def verify_audit(
     keys: Iterable[str | Secret] = (),
     key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
     allow_incomplete: bool = False,
+    head: str | Path | Mapping[str, Any] | None = None,
+    ordered: bool = True,
 ) -> AuditVerification:
     """Verify the integrity of an audit: JSON Lines file or sequence of events.
 
@@ -392,6 +404,13 @@ def verify_audit(
             ``key_id``) is accepted if one of the keys verifies it.
         key_env: variable read if ``key`` is absent (``None``: never).
         allow_incomplete: accept a run without ``run_finished`` (running or interrupted).
+        head: head of the audit written by :class:`~petri_decide.JsonlAuditSink` (path
+            or content); by default ``FILE.head`` next to a file ``source``, if present.
+            The runs numbered up to the head must be in the source (tail truncation).
+        ordered: the source is in emission order (JSON Lines file, ``MemoryAuditSink``):
+            the runs of an instance must appear in the order of their number. ``False``
+            for an export sorted otherwise (SQL ``ORDER BY run_id, seq``): the order is
+            then not checked (warning); the signed numbers still give the real order.
 
     Example:
         >>> import petri_decide
@@ -414,9 +433,11 @@ def verify_audit(
         hashers[0] if hashers else AuditHasher(),
         key_env,
         by_id={h.key_id: h for h in hashers if h.key_id is not None},
+        ordered=ordered,
     )
     for where, data in _iter_source(source, state.errors):
         state.check_event(where, data)
+    state.load_head(source, head)
     return state.result(allow_incomplete)
 
 
@@ -433,6 +454,9 @@ class _AuditCheck:
     warnings: list[str] = field(default_factory=list)
     tracks: dict[str, _RunTrack] = field(default_factory=dict)
     instances: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
+    started_hashes: dict[tuple[str, int], str] = field(default_factory=dict)
+    head: Mapping[str, Any] | None = None
+    ordered: bool = True
     count: int = 0
     missing_key_reported: bool = False
     signed_events: int = 0
@@ -461,13 +485,13 @@ class _AuditCheck:
         elif input_hash != track.input_hash:
             self.errors.append(f"{label}: input_hash differs from the rest of the run")
         if kind == RUN_STARTED:
-            self._note_instance(label, run_id, data.get("extra"))
+            self._note_instance(label, run_id, data.get("extra"), claimed)
         track.seen[claimed] = seq
         track.last_hash = claimed
         track.last_seq = max(track.last_seq, seq)
         track.last_kind = kind
 
-    def _note_instance(self, label: str, run_id: str, extra: Any) -> None:
+    def _note_instance(self, label: str, run_id: str, extra: Any, claimed: str) -> None:
         """Record the instance counter of a ``run_started`` (0.5.1, cross-run chain)."""
         if not isinstance(extra, Mapping) or "instance" not in extra:
             return  # audit written before 0.5.1
@@ -475,7 +499,15 @@ class _AuditCheck:
         if not isinstance(instance, str) or isinstance(number, bool) or not isinstance(number, int):
             self.errors.append(f"{label}: invalid instance or instance_seq")
             return
-        self.instances.setdefault(instance, []).append((number, run_id))
+        started = self.instances.setdefault(instance, [])
+        if self.ordered and started and number < started[-1][0]:
+            self.errors.append(
+                f"{label}: run number {number} of instance {instance} after number "
+                f"{started[-1][0]}: runs out of order (moved? for an export sorted by "
+                "run_id, pass ordered=False)"
+            )
+        started.append((number, run_id))
+        self.started_hashes.setdefault((instance, number), claimed)
 
     def _check_instances(self, allow_incomplete: bool) -> None:
         """Each instance must number its runs 1, 2, 3... without gap nor duplicate."""
@@ -503,6 +535,62 @@ class _AuditCheck:
                     self.warnings.append(message)
                 else:
                     self.errors.append(message)
+
+    def load_head(
+        self,
+        source: str | Path | Iterable[AuditEvent | Mapping[str, Any]],
+        head: str | Path | Mapping[str, Any] | None,
+    ) -> None:
+        """Read the head to compare (given, or ``FILE.head`` next to a file source)."""
+        if head is None and isinstance(source, str | Path):
+            beside = Path(source).with_name(Path(source).name + ".head")
+            head = beside if beside.exists() else None
+        if head is None:
+            return
+        content: Any = head
+        if isinstance(head, str | Path):
+            try:
+                content = json.loads(Path(head).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                self.errors.append(f"audit head {Path(head).name}: unreadable")
+                return
+        instances = content.get("instances") if isinstance(content, Mapping) else None
+        if (
+            not isinstance(content, Mapping)
+            or content.get("format") != _HEAD_FORMAT
+            or (not isinstance(instances, Mapping))
+        ):
+            self.errors.append("audit head: unknown format")
+            return
+        self.head = instances
+
+    def _check_head(self) -> None:
+        """The runs numbered up to the head of each instance must be present (tail)."""
+        for instance, entry in (self.head or {}).items():
+            number = entry.get("instance_seq") if isinstance(entry, Mapping) else None
+            if isinstance(number, bool) or not isinstance(number, int) or number < 1:
+                self.errors.append(f"audit head: invalid entry for instance {instance}")
+                continue
+            present = {n for n, _ in self.instances.get(str(instance), [])}
+            last = max(present, default=0)
+            if last < number:
+                missing = list(range(last + 1, number + 1))
+                shown = str(missing) if len(missing) <= 10 else f"{last + 1} to {number}"
+                self.errors.append(
+                    f"instance {instance}: run number(s) {shown} missing at the end of the "
+                    f"file, compared with the audit head (last runs deleted?)"
+                )
+                continue
+            if self.started_hashes.get((str(instance), number)) != entry.get("hash"):
+                self.errors.append(
+                    f"instance {instance}: run number {number} does not match the audit "
+                    "head (different hash): file or head altered"
+                )
+            if last > number:
+                self.warnings.append(
+                    f"instance {instance}: runs after number {number} are not in the audit "
+                    "head (interruption between the event and the head?)"
+                )
 
     def _check_hash(self, label: str, claimed: str, data: Mapping[str, Any]) -> None:
         """1. The event hash: signed (HMAC) or plain (SHA-256), and consistent with the key."""
@@ -618,13 +706,22 @@ class _AuditCheck:
         """Final checks (complete runs, warnings) and the verification result."""
         runs, interrupted = self._summarize_runs(allow_incomplete)
         self._check_instances(allow_incomplete)
+        self._check_head()
         if self.count == 0:
             self.errors.append("no event")
         if not self.by_id and self.plain_events:
             # Only for files really chained without a key (a signed file checked without a
             # key is already an explicit error).
             self.warnings.append(_UNKEYED_WARNING)
-        self.warnings.append(_TAIL_WARNING if self.instances else _LIMITS_WARNING)
+        if not self.ordered:
+            self.warnings.append(
+                "order of the runs not checked (ordered=False): the signed run numbers "
+                "(extra.instance_seq) give their real order"
+            )
+        if self.head is not None:
+            self.warnings.append(_HEAD_WARNING)
+        else:
+            self.warnings.append(_TAIL_WARNING if self.instances else _LIMITS_WARNING)
         return AuditVerification(
             ok=not self.errors,
             keyed=bool(self.by_id),
