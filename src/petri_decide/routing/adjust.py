@@ -27,6 +27,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+__all__ = [
+    "BIAS_FORMAT",
+    "LOG_FLOOR",
+    "MAX_TEMPERATURE",
+    "LabelBias",
+    "adjust_probabilities",
+    "check_bias",
+    "check_temperature",
+]
+
 BIAS_FORMAT = "petri-decide/label-bias@1"
 LOG_FLOOR = 1e-12
 """Probabilities are clamped to this value before ``log`` when fitting a bias."""

@@ -39,6 +39,26 @@ from .conformal import (
 from .gate import DecisionGate
 from .point import routes_automatically
 
+__all__ = [
+    "DEFAULT_TAUS",
+    "DEFAULT_TEMPERATURES",
+    "MIN_RELIABLE_ROUTED",
+    "LabeledSample",
+    "TauRow",
+    "TemperatureFit",
+    "calibrate_conformal",
+    "evaluate_gate",
+    "fit_label_bias",
+    "fit_temperature",
+    "load_labeled",
+    "load_texts",
+    "recommend_tau",
+    "shared_examples",
+    "sweep_tau",
+    "usable_count",
+    "wilson_lower_bound",
+]
+
 DEFAULT_TAUS = tuple(round(0.05 * i, 2) for i in range(1, 20))
 DEFAULT_TEMPERATURES = tuple(round(0.05 * i, 2) for i in range(2, 61))
 """Grid searched by :func:`fit_temperature`: 0.10 to 3.00 by steps of 0.05."""
@@ -194,8 +214,18 @@ class TauRow:
     """Share **routed automatically** (probability ≥ tau). Not to be confused with the
     conformal coverage (true label in the predicted set, :class:`ConformalReport`)."""
     accuracy: float
-    """Accuracy on the share routed automatically."""
+    """Accuracy on the share routed automatically; ``nan`` when nothing is routed (0.5.1:
+    0.5.0 said 0.0, which read as "0 % correct")."""
     fallback_rate: float
+    routed: int = 0
+    """Number of examples routed automatically (0.5.1): basis of :attr:`accuracy_lower`."""
+
+    @property
+    def accuracy_lower(self) -> float:
+        """95 % Wilson lower bound of :attr:`accuracy` (0.5.1); 0 if nothing is routed."""
+        if self.routed <= 0 or math.isnan(self.accuracy):
+            return 0.0
+        return wilson_lower_bound(round(self.accuracy * self.routed), self.routed)
 
     @property
     def auto_rate(self) -> float:
@@ -274,8 +304,9 @@ def sweep_tau(
             TauRow(
                 tau=tau,
                 coverage=routed / n,
-                accuracy=correct / routed if routed else 0.0,
+                accuracy=correct / routed if routed else math.nan,
                 fallback_rate=1.0 - routed / n,
+                routed=routed,
             )
         )
     return rows
@@ -286,17 +317,45 @@ MIN_RELIABLE_ROUTED = 30
 unreliable estimate (wide confidence interval)."""
 
 
-def recommend_tau(rows: Sequence[TauRow], target_accuracy: float) -> TauRow | None:
+def wilson_lower_bound(successes: int, n: int, z: float = 1.959963984540054) -> float:
+    """Lower bound of the Wilson score interval (95 % by default) of a proportion (0.5.1).
+
+    ``0.0`` when ``n == 0``. Example: 9 correct out of 10 → about 0.596; 190 out of 200 →
+    about 0.910: the same observed accuracy is far less certain on few examples.
+    """
+    if n <= 0:
+        return 0.0
+    if not 0 <= successes <= n:
+        raise ValueError("successes must be between 0 and n")
+    p = successes / n
+    z2 = z * z
+    centre = p + z2 / (2 * n)
+    margin = z * math.sqrt(p * (1 - p) / n + z2 / (4 * n * n))
+    return max(0.0, (centre - margin) / (1 + z2 / n))
+
+
+def recommend_tau(
+    rows: Sequence[TauRow], target_accuracy: float, *, conservative: bool = True
+) -> TauRow | None:
     """Threshold that routes the most requests automatically **while holding** the accuracy.
 
-    Among the :func:`sweep_tau` rows whose accuracy on the routed share is
-    ``>= target_accuracy`` (and that route at least one example), returns the one with the
-    highest automatic routing; on a tie, the highest ``tau`` (more cautious on new data).
-    ``None`` if no threshold reaches the target.
+    Among the :func:`sweep_tau` rows that route at least one example and hold the target,
+    returns the one with the highest automatic routing; on a tie, the highest ``tau``
+    (more cautious on new data). ``None`` if no threshold reaches the target.
+
+    Since 0.5.1 (RevueCode S4) a row holds the target when the **95 % Wilson lower
+    bound** of its accuracy (:attr:`TauRow.accuracy_lower`) reaches it, so that 9 lucky
+    examples out of 10 no longer win against 190 out of 200. ``conservative=False``
+    restores the 0.5.0 rule (observed accuracy, optimistic on the calibration set).
     """
     if not 0.0 < target_accuracy <= 1.0:
         raise ValueError("target_accuracy must be in ]0, 1] (for example 0.9)")
-    eligible = [r for r in rows if r.coverage > 0 and r.accuracy >= target_accuracy - 1e-12]
+
+    def holds(row: TauRow) -> bool:
+        measured = row.accuracy_lower if conservative else row.accuracy
+        return not math.isnan(measured) and measured >= target_accuracy - 1e-12
+
+    eligible = [r for r in rows if r.coverage > 0 and holds(r)]
     if not eligible:
         return None
     return max(eligible, key=lambda r: (r.coverage, r.tau))

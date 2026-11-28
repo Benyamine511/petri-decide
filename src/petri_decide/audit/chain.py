@@ -40,13 +40,31 @@ import os
 from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
+from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
 from ..errors import ConfigError
 from ..execution.secrets import Secret
 from .events import RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditEvent
+from .hashing import canonical_json as _canonical_json
 from .hashing import canonical_payload
+
+__all__ = [
+    "DEFAULT_AUDIT_KEY_ENV",
+    "MIN_KEY_BITS",
+    "MIN_KEY_LENGTH",
+    "RECOMMENDED_KEY_BITS",
+    "UNKEYED",
+    "AuditHasher",
+    "AuditVerification",
+    "FileMode",
+    "RunStatus",
+    "canonical_json",
+    "estimated_key_bits",
+    "resolve_audit_key",
+    "verify_audit",
+]
 
 DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
 """Environment variable read by default for the audit key."""
@@ -63,17 +81,13 @@ _KEYED = "hmac-sha256:"
 
 
 def canonical_json(value: Any) -> str:
-    """Canonical JSON (sorted keys, no spaces): basis of every fingerprint."""
-    return json.dumps(
-        value, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=_default
-    )
+    """Canonical JSON (sorted keys, no spaces): basis of the chaining fingerprints.
 
-
-def _default(value: Any) -> Any:
-    dump = getattr(value, "model_dump", None)  # objets Pydantic
-    if callable(dump):
-        return dump(mode="json")
-    return repr(value)
+    Since 0.5.1 the compact form of :func:`petri_decide.audit.hashing.canonical_json`:
+    ``TypeError`` for a value without canonical form (0.5.0 used ``repr``), ``ValueError``
+    for ``NaN`` or an infinity.
+    """
+    return _canonical_json(value, compact=True)
 
 
 def estimated_key_bits(value: str) -> float:
@@ -209,11 +223,33 @@ class AuditHasher:
         return self._digest(self._content_key, payload) if self.keyed else None
 
     def seal(self, event: AuditEvent) -> AuditEvent:
-        """Return ``event`` completed with its ``hash``."""
+        """Return ``event`` completed with its ``key_id`` (with a key, 0.5.1) and ``hash``."""
+        if self._key_id is not None:
+            event = replace(event, key_id=self._key_id)
         return replace(event, hash=self.event_hash(event.to_dict()))
 
 
 # -- verification --------------------------------------------------------------------
+
+
+class RunStatus(StrEnum):
+    """Status of a run in :class:`AuditVerification` (0.5.1, RevueCode S1).
+
+    English names, serialized values kept since 0.4: ``FINISHED == "terminé"``,
+    ``INCOMPLETE == "incomplet"``.
+    """
+
+    FINISHED = "terminé"
+    INCOMPLETE = "incomplet"
+
+
+class FileMode(StrEnum):
+    """Fingerprints found in an audit file (0.5.1; values kept since 0.4)."""
+
+    HMAC = "hmac-sha256"
+    SHA256 = "sha256"
+    MIXED = "mixte"
+    UNKNOWN = "inconnu"
 
 
 @dataclass(frozen=True)
@@ -224,17 +260,19 @@ class AuditVerification:
     keyed: bool
     events: int
     runs: Mapping[str, str]
-    """``{run_id: "terminé" | "incomplet"}`` (finished | incomplete; values kept since 0.4)."""
+    """``{run_id: RunStatus}`` (``"terminé"`` / ``"incomplet"``: finished / incomplete)."""
     errors: tuple[str, ...] = ()
     warnings: tuple[str, ...] = ()
     interrupted: Mapping[str, int] = field(default_factory=dict)
     """Number of events of interrupted then replayed steps, per run."""
-    file_mode: str = "inconnu"
+    file_mode: str = FileMode.UNKNOWN
     """Fingerprints found in the file: ``"hmac-sha256"`` (signed), ``"sha256"`` (chained
     without signature), ``"mixte"`` (mixed) or ``"inconnu"`` (unknown); values kept since
     0.4. ``keyed`` tells whether the verification had a key."""
     key_missing: bool = False
     """True if the file is signed but no key was given to verify it."""
+    key_ids: tuple[str, ...] = ()
+    """Identifiers of the keys that signed the events (``key_id``, 0.5.1), sorted."""
 
     def summary(self) -> str:
         """Readable summary: status, file content and whether a key was used."""
@@ -276,6 +314,7 @@ class AuditVerification:
             "interrupted": dict(self.interrupted),
             "file_mode": self.file_mode,
             "key_missing": self.key_missing,
+            "key_ids": list(self.key_ids),
         }
 
 
@@ -333,6 +372,7 @@ def verify_audit(
     source: str | Path | Iterable[AuditEvent | Mapping[str, Any]],
     *,
     key: str | Secret | None = None,
+    keys: Iterable[str | Secret] = (),
     key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
     allow_incomplete: bool = False,
 ) -> AuditVerification:
@@ -353,6 +393,9 @@ def verify_audit(
         source: path of a JSON Lines file, or sequence of events (``AuditEvent`` or
             ``dict``).
         key: audit key (``str`` or :class:`Secret`).
+        keys: other audit keys (0.5.1, key rotation): each signed event is checked with
+            the key whose identifier it carries (``key_id``); an event of 0.5.0 (without
+            ``key_id``) is accepted if one of the keys verifies it.
         key_env: variable read if ``key`` is absent (``None``: never).
         allow_incomplete: accept a run without ``run_finished`` (running or interrupted).
 
@@ -368,7 +411,16 @@ def verify_audit(
         True
     """
     secret = resolve_audit_key(key, key_env)
-    state = _AuditCheck(AuditHasher(secret), key_env)
+    hashers = [AuditHasher(secret)] if secret is not None else []
+    for other in keys:
+        resolved = resolve_audit_key(other, None)
+        if resolved is not None:
+            hashers.append(AuditHasher(resolved))
+    state = _AuditCheck(
+        hashers[0] if hashers else AuditHasher(),
+        key_env,
+        by_id={h.key_id: h for h in hashers if h.key_id is not None},
+    )
     for where, data in _iter_source(source, state.errors):
         state.check_event(where, data)
     return state.result(allow_incomplete)
@@ -380,7 +432,9 @@ class _AuditCheck:
 
     hasher: AuditHasher
     key_env: str | None
+    by_id: dict[str, AuditHasher] = field(default_factory=dict)
     plain: AuditHasher = field(default_factory=AuditHasher)
+    key_ids: set[str] = field(default_factory=set)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     tracks: dict[str, _RunTrack] = field(default_factory=dict)
@@ -460,7 +514,7 @@ class _AuditCheck:
         """1. The event hash: signed (HMAC) or plain (SHA-256), and consistent with the key."""
         if claimed.startswith(_KEYED):
             self.signed_events += 1
-            if not self.hasher.keyed:
+            if not self.by_id:
                 if not self.missing_key_reported:
                     self.errors.append(
                         f"audit signed with HMAC but no key given: set "
@@ -468,16 +522,34 @@ class _AuditCheck:
                         "authenticate it"
                     )
                     self.missing_key_reported = True
-            elif not hmac.compare_digest(claimed, self.hasher.event_hash(data)):
-                self.errors.append(f"{label}: invalid signature (modified event or other key)")
+            else:
+                self._check_signature(label, claimed, data)
         elif claimed.startswith(_PLAIN):
             self.plain_events += 1
-            if self.hasher.keyed:
+            if self.by_id:
                 self.errors.append(f"{label}: unsigned event although a key is given (downgrade?)")
             elif not hmac.compare_digest(claimed, self.plain.event_hash(data)):
                 self.errors.append(f"{label}: invalid fingerprint (modified event)")
         else:
             self.errors.append(f"{label}: unknown fingerprint format")
+
+    def _check_signature(self, label: str, claimed: str, data: Mapping[str, Any]) -> None:
+        """HMAC of a signed event, with the key named by its ``key_id`` (0.5.1, S6)."""
+        key_id = data.get("key_id")
+        if isinstance(key_id, str):
+            self.key_ids.add(key_id)
+            hasher = self.by_id.get(key_id)
+            if hasher is None:
+                self.errors.append(
+                    f"{label}: signed with key id {key_id}, not among the given keys "
+                    "(key rotation: pass the old key too)"
+                )
+                return
+            candidates = [hasher]
+        else:  # written before 0.5.1: any of the given keys
+            candidates = list(self.by_id.values())
+        if not any(hmac.compare_digest(claimed, h.event_hash(data)) for h in candidates):
+            self.errors.append(f"{label}: invalid signature (modified event or other key)")
 
     def _check_links(
         self, label: str, track: _RunTrack, claimed: str, prev: Any, seq: int, kind: str
@@ -517,12 +589,14 @@ class _AuditCheck:
             anchor = -1 if prev is None else track.seen[prev]
             track.interrupted += sum(1 for s in track.seen.values() if s > anchor)
 
-    def _summarize_runs(self, allow_incomplete: bool) -> tuple[dict[str, str], dict[str, int]]:
-        runs: dict[str, str] = {}
+    def _summarize_runs(
+        self, allow_incomplete: bool
+    ) -> tuple[dict[str, RunStatus], dict[str, int]]:
+        runs: dict[str, RunStatus] = {}
         interrupted: dict[str, int] = {}
         for run_id, track in self.tracks.items():
             done = track.last_kind == RUN_FINISHED
-            runs[run_id] = "terminé" if done else "incomplet"  # values kept since 0.4
+            runs[run_id] = RunStatus.FINISHED if done else RunStatus.INCOMPLETE
             if track.interrupted:
                 interrupted[run_id] = track.interrupted
                 self.warnings.append(
@@ -537,14 +611,14 @@ class _AuditCheck:
                     self.errors.append(message + ": truncated file or run running/interrupted")
         return runs, interrupted
 
-    def _file_mode(self) -> str:
+    def _file_mode(self) -> FileMode:
         if self.signed_events and self.plain_events:
-            return "mixte"
+            return FileMode.MIXED
         if self.signed_events:
-            return "hmac-sha256"
+            return FileMode.HMAC
         if self.plain_events:
-            return "sha256"
-        return "inconnu"
+            return FileMode.SHA256
+        return FileMode.UNKNOWN
 
     def result(self, allow_incomplete: bool) -> AuditVerification:
         """Final checks (complete runs, warnings) and the verification result."""
@@ -552,14 +626,14 @@ class _AuditCheck:
         self._check_instances(allow_incomplete)
         if self.count == 0:
             self.errors.append("no event")
-        if not self.hasher.keyed and self.plain_events:
+        if not self.by_id and self.plain_events:
             # Only for files really chained without a key (a signed file checked without a
             # key is already an explicit error).
             self.warnings.append(_UNKEYED_WARNING)
         self.warnings.append(_TAIL_WARNING if self.instances else _LIMITS_WARNING)
         return AuditVerification(
             ok=not self.errors,
-            keyed=self.hasher.keyed,
+            keyed=bool(self.by_id),
             events=self.count,
             runs=runs,
             errors=tuple(self.errors),
@@ -567,4 +641,5 @@ class _AuditCheck:
             interrupted=interrupted,
             file_mode=self._file_mode(),
             key_missing=self.missing_key_reported,
+            key_ids=tuple(sorted(self.key_ids)),
         )

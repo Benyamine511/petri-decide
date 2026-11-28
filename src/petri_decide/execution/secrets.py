@@ -17,6 +17,14 @@ import os
 
 from ..errors import ExecutionError
 
+__all__ = [
+    "Secret",
+    "missing_key_error",
+    "redact",
+    "require_secret",
+    "resolve_secret",
+]
+
 
 class Secret:
     """Secret value whose representation is always masked.

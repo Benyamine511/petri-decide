@@ -93,6 +93,13 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   explicit message (the chain would become unverifiable).
 - With a key, an unsigned event (`sha256:`) is an error: the file cannot be
   "downgraded" by recomputing it without a key.
+- **Key rotation (0.5.1).** Each signed event carries `key_id`, a non-secret identifier
+  of the key (an HMAC of a constant, from which the key cannot be recovered). To verify
+  a file that spans a rotation, give the former keys too: `verify_audit(path,
+  keys=[old_key], key=new_key)` or `audit-verify FILE --previous-key-env
+  PETRI_AUDIT_KEY_OLD`. Each event is checked with the key it names; an unknown
+  `key_id` is an error. Events written by 0.5.0 (without `key_id`) are accepted if one
+  of the given keys verifies them. The report lists the `key_ids` seen.
 
 ### Limits
 

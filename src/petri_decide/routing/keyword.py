@@ -16,6 +16,10 @@ from typing import Any, ClassVar
 
 from .labels import LabelSpec
 
+__all__ = [
+    "KeywordRouter",
+]
+
 
 @lru_cache(maxsize=4096)
 def _prefix_pattern(keyword: str) -> re.Pattern[str]:

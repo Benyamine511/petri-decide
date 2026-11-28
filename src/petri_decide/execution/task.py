@@ -24,6 +24,16 @@ from typing import Any
 
 from ..errors import BudgetExceeded
 
+__all__ = [
+    "CallCounter",
+    "FrozenDict",
+    "FrozenList",
+    "Outcome",
+    "Task",
+    "TaskView",
+    "freeze",
+]
+
 _READONLY = (
     "read-only view (TaskView): an executor does not modify the run's state, it returns "
     "a value; declare `store: key` on the transition to write it to task.data "

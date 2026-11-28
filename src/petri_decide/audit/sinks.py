@@ -18,6 +18,12 @@ from typing import Any
 from .._fs import fsync_directory
 from .events import AuditEvent
 
+__all__ = [
+    "DbApiAuditSink",
+    "JsonlAuditSink",
+    "MemoryAuditSink",
+]
+
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 

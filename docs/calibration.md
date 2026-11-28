@@ -93,6 +93,14 @@ descriptions):
 recommended tau: 0.35 (auto routing 100.0%, accuracy 93.3% ≥ 90%); ...
 ```
 
+(Output of 0.5.0. Since 0.5.1 the table adds the `(95% low)` column and the
+recommendation requires the **95 % Wilson lower bound** of the accuracy, not the
+observed accuracy, to reach the target: 9 correct out of 10 only proves about 60 %,
+190 out of 200 about 91 %. On a small set no `tau` may qualify: add labeled examples,
+or pass `--observed-accuracy` for the optimistic 0.5.0 rule. A `tau` that routes
+nothing now shows `—` instead of 0 % accuracy; `recommend_tau(rows, target,
+conservative=False)` and `wilson_lower_bound(k, n)` are available in Python.)
+
 To remember:
 
 - the probability of the best label is a **softmax** over the labels of the point: with 3

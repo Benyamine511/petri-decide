@@ -21,6 +21,12 @@ from .labels import Router
 from .plugins import ROUTER_KEYS, build_python_router
 from .point import DecisionPoint
 
+__all__ = [
+    "ROUTER_TYPES",
+    "build_router",
+    "few_shot_examples",
+]
+
 ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {

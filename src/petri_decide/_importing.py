@@ -25,6 +25,14 @@ from typing import Any, cast
 
 from .errors import ConfigError
 
+__all__ = [
+    "declared_code_path",
+    "import_callable",
+    "import_module_from",
+    "load_file_module",
+    "temporary_sys_path",
+]
+
 _PATH_LOCK = threading.RLock()
 
 
@@ -88,7 +96,7 @@ def load_file_module(path: Path, prefix: str) -> ModuleType:
         return loaded
     spec = importlib.util.spec_from_file_location(name, resolved)
     if spec is None or spec.loader is None:  # pragma: no cover - ordinary .py file
-        raise ImportError(f"impossible de charger {resolved}")
+        raise ImportError(f"cannot load {resolved}")
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
     try:

@@ -6,6 +6,10 @@ import errno
 import os
 from pathlib import Path
 
+__all__ = [
+    "fsync_directory",
+]
+
 # File systems that cannot synchronize a directory: nothing to do.
 _UNSUPPORTED = {errno.EINVAL, errno.ENOTSUP, errno.EBADF}
 

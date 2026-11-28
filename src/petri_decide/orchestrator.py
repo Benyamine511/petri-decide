@@ -92,6 +92,14 @@ from .routing.point import FALLBACK
 from .verify.explorer import verify_net
 from .verify.report import SmokeResult, VerificationReport
 
+__all__ = [
+    "BUILTIN_HOOKS",
+    "Hook",
+    "Orchestrator",
+    "Result",
+    "normalize_whitespace",
+]
+
 Hook = Callable[[Task], None]
 
 # Runs in progress in this process, per checkpoint store (None: without store).
@@ -861,7 +869,7 @@ class Orchestrator:
         self._emit(state, RUN_RESUMED)
         return self._loop(state)
 
-    # -- boucle ------------------------------------------------------------------
+    # -- loop --------------------------------------------------------------------
 
     def _loop(self, state: _RunState) -> Result:
         """Play the steps until nothing is enabled, then close the run.
@@ -919,9 +927,7 @@ class Orchestrator:
             raise  # no error transition: reported by verify
         except Exception as exc:  # noqa: BLE001 (failing or out-of-contract router: fallback, traced)
             failure = exc
-            decision = Decision(
-                point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
-            )
+            decision = Decision.fallback(point.name, point.fallback, ROUTER_ERROR)
             state.task.errors.append(f"{point.name}: router: {type(exc).__name__}: {exc}")
             self._count("router_errors")
             _LOG.warning(

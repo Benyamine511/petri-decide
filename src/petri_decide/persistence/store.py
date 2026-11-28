@@ -37,6 +37,17 @@ from typing import IO, Any, Protocol, runtime_checkable
 from .._fs import fsync_directory
 from ..errors import CheckpointError, RunLockedError
 
+__all__ = [
+    "CheckpointStore",
+    "FileCheckpointStore",
+    "MemoryCheckpointStore",
+    "SupportsClaims",
+    "SupportsPurge",
+    "check_run_id",
+    "locked_message",
+    "parse_duration",
+]
+
 # Platform read at run time (not at import): tests simulate Windows by replacing this
 # flag and the ``msvcrt`` module.
 _WINDOWS = sys.platform == "win32"
@@ -129,7 +140,7 @@ class SupportsPurge(Protocol):
 
 @runtime_checkable
 class CheckpointStore(Protocol):
-    """Contrat d'un stockage de checkpoints."""
+    """Contract of a checkpoint store."""
 
     def save(self, run_id: str, state: dict[str, Any]) -> None:
         """Save (or replace) the state of the run."""

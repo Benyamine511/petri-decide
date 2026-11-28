@@ -11,6 +11,20 @@ documentation, with the parameters (`Args:`) and often an executable example.
 The guides explain how to combine these objects: [Getting started](getting-started.md),
 [Concepts](concepts.md), [Configuration](configuration.md).
 
+## Stability policy
+
+petri-decide follows SemVer in its 0.x form: a **minor** version (0.5 → 0.6) may change
+the public API, always with a migration guide; a **patch** version (0.5.0 → 0.5.1) fixes
+defects and may only break behavior when a security or correctness fix requires it,
+each such change being listed under "Breaking changes" in the CHANGELOG and in the
+migration guide. The public API is what `petri_decide.__all__` exports (this page),
+plus the `__all__` of `petri_decide.routing`, `petri_decide.audit`,
+`petri_decide.execution` and `petri_decide.persistence`; every module declares
+`__all__` (0.5.1), and anything else, including names starting with `_`, is internal.
+The serialized values (audit events, checkpoints, reasons such as `"confident"`, run
+statuses such as `"terminé"`) are part of the contract and only change with a new
+format version (`checkpoint@2`, `conformal@2`...).
+
 ## `petri_decide`
 
 Entry point: everything a user usually imports (`from petri_decide import ...`).
@@ -30,7 +44,7 @@ Approve everything (default value, handy for trials).
 *class* — `petri_decide.AuditEvent`
 
 ```text
-AuditEvent(run_id: str, seq: int, ts: float, kind: str, input_hash: str, config_hash: str, transition: str | None = None, point: str | None = None, label: str | None = None, score: float | None = None, reason: str | None = None, flags: tuple[str, ...] = (), content_hash: str | None = None, output_hash: str | None = None, error_type: str | None = None, error_hash: str | None = None, latency_ms: float | None = None, calls: int | None = None, final_state: str | None = None, extra: dict[str, Any] = <factory>, prev_hash: str | None = None, hash: str | None = None)
+AuditEvent(run_id: str, seq: int, ts: float, kind: str, input_hash: str, config_hash: str, transition: str | None = None, point: str | None = None, label: str | None = None, score: float | None = None, reason: str | None = None, flags: tuple[str, ...] = (), content_hash: str | None = None, output_hash: str | None = None, error_type: str | None = None, error_hash: str | None = None, latency_ms: float | None = None, calls: int | None = None, final_state: str | None = None, extra: dict[str, Any] = <factory>, key_id: str | None = None, prev_hash: str | None = None, hash: str | None = None)
 ```
 
 An event of a run's trace.
@@ -46,7 +60,7 @@ Destination of the audit events (file, database, OpenTelemetry...).
 *class* — `petri_decide.AuditVerification`
 
 ```text
-AuditVerification(ok: bool, keyed: bool, events: int, runs: Mapping[str, str], errors: tuple[str, ...] = (), warnings: tuple[str, ...] = (), interrupted: Mapping[str, int] = <factory>, file_mode: str = 'inconnu', key_missing: bool = False)
+AuditVerification(ok: bool, keyed: bool, events: int, runs: Mapping[str, str], errors: tuple[str, ...] = (), warnings: tuple[str, ...] = (), interrupted: Mapping[str, int] = <factory>, file_mode: str = <FileMode.UNKNOWN: 'inconnu'>, key_missing: bool = False, key_ids: tuple[str, ...] = ())
 ```
 
 Result of `verify_audit`.
@@ -89,7 +103,7 @@ Checkpoint unreadable, incompatible with the configuration or not serializable.
 
 *protocol* — `petri_decide.CheckpointStore`
 
-Contrat d'un stockage de checkpoints.
+Contract of a checkpoint store.
 
 ### `ConfigError`
 
@@ -106,6 +120,16 @@ ConformalCalibration(alpha: float, mode: Mode, labels: tuple[str, ...], qhat: Ma
 ```
 
 Conformal thresholds of a decision point (JSON-serializable).
+
+### `ConformalReport`
+
+*class* — `petri_decide.ConformalReport`
+
+```text
+ConformalReport(n: int, coverage: float, singleton_rate: float, singleton_accuracy: float, mean_set_size: float)
+```
+
+Measurements of a calibration on a separate evaluation set.
 
 ### `ContractViolation`
 
@@ -134,7 +158,7 @@ Write the events to a SQL table through any DB-API 2.0 driver.
 *class* — `petri_decide.Decision`
 
 ```text
-Decision(point: str, transition: str, label: str | None, score: float | None, reason: str, probabilities: Mapping[str, float], flags: tuple[str, ...], prediction_set: tuple[str, ...] | None, content_hash: str)
+Decision(*, point: str, transition: str, label: str | None, score: float | None, reason: str, probabilities: Mapping[str, float], flags: tuple[str, ...], prediction_set: tuple[str, ...] | None, content_hash: str)
 ```
 
 Result of a decision, without the text (only its fingerprint).
@@ -191,6 +215,16 @@ evaluate_conformal(calibration: ConformalCalibration, samples: Iterable[tuple[Ma
 
 Evaluate a calibration; to do on examples **not** used to calibrate it.
 
+### `evaluate_gate`
+
+*function* — `petri_decide.evaluate_gate`
+
+```text
+evaluate_gate(gate: DecisionGate, calibration: ConformalCalibration, samples: Iterable[LabeledSample]) -> ConformalReport
+```
+
+Evaluate a calibration on a set **separate** from the one used to calibrate it.
+
 ### `example_config`
 
 *function* — `petri_decide.example_config`
@@ -223,6 +257,16 @@ FileCheckpointStore(directory: str | Path)
 
 One JSON file per run, written atomically (temporary file then rename).
 
+### `FileMode`
+
+*class* — `petri_decide.FileMode`
+
+```text
+FileMode(*args, **kwds)
+```
+
+Fingerprints found in an audit file (0.5.1; values kept since 0.4).
+
 ### `fit_conformal`
 
 *function* — `petri_decide.fit_conformal`
@@ -242,6 +286,16 @@ fit_label_bias(gate: DecisionGate, texts: Iterable[str]) -> LabelBias
 ```
 
 Per-label offsets that remove the router's systematic preference, without labels.
+
+### `fit_temperature`
+
+*function* — `petri_decide.fit_temperature`
+
+```text
+fit_temperature(gate: DecisionGate, samples: Iterable[LabeledSample], grid: Sequence[float] = (0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5, 1.55, 1.6, 1.65, 1.7, 1.75, 1.8, 1.85, 1.9, 1.95, 2.0, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3, 2.35, 2.4, 2.45, 2.5, 2.55, 2.6, 2.65, 2.7, 2.75, 2.8, 2.85, 2.9, 2.95, 3.0)) -> TemperatureFit
+```
+
+Temperature that minimizes the negative log-likelihood of the true labels.
 
 ### `GlinerEntitiesDetector`
 
@@ -348,6 +402,16 @@ load_config(source: str | Path | Mapping[str, Any], *, base_dir: str | Path | No
 ```
 
 Load and validate a configuration.
+
+### `load_labeled`
+
+*function* — `petri_decide.load_labeled`
+
+```text
+load_labeled(path: str | Path) -> list[LabeledSample]
+```
+
+Read a JSON Lines file of `{"text", "label"}`.
 
 ### `MalformedInput`
 
@@ -457,6 +521,26 @@ PythonExecutor(callable_path: str, base_dir: Path | None = None)
 
 Wrap a Python function `(TaskView) -> output` designated by its path.
 
+### `Reason`
+
+*class* — `petri_decide.Reason`
+
+```text
+Reason(*args, **kwds)
+```
+
+Reason of a decision, traced in the audit (0.5.1, RevueCode S1).
+
+### `recommend_tau`
+
+*function* — `petri_decide.recommend_tau`
+
+```text
+recommend_tau(rows: Sequence[TauRow], target_accuracy: float, *, conservative: bool = True) -> TauRow | None
+```
+
+Threshold that routes the most requests automatically **while holding** the accuracy.
+
 ### `RejectAll`
 
 *class* — `petri_decide.RejectAll`
@@ -504,6 +588,16 @@ The run cannot continue (failure without `on_failure`, guard reached...).
 *exception* — `petri_decide.RunLockedError`
 
 The run is already being executed (same `run_id`, here or in another process).
+
+### `RunStatus`
+
+*class* — `petri_decide.RunStatus`
+
+```text
+RunStatus(*args, **kwds)
+```
+
+Status of a run in `AuditVerification` (0.5.1, RevueCode S1).
 
 ### `Secret`
 
@@ -566,7 +660,7 @@ Result of the exhaustive exploration of the state space.
 *function* — `petri_decide.verify_audit`
 
 ```text
-verify_audit(source: str | Path | Iterable[AuditEvent | Mapping[str, Any]], *, key: str | Secret | None = None, key_env: str | None = 'PETRI_AUDIT_KEY', allow_incomplete: bool = False) -> AuditVerification
+verify_audit(source: str | Path | Iterable[AuditEvent | Mapping[str, Any]], *, key: str | Secret | None = None, keys: Iterable[str | Secret] = (), key_env: str | None = 'PETRI_AUDIT_KEY', allow_incomplete: bool = False) -> AuditVerification
 ```
 
 Verify the integrity of an audit: JSON Lines file or sequence of events.
@@ -580,6 +674,16 @@ verify_net(net: Net, *, state_limit: int = 200000) -> VerificationReport
 ```
 
 Explore every reachable marking and return the proof report.
+
+### `wilson_lower_bound`
+
+*function* — `petri_decide.wilson_lower_bound`
+
+```text
+wilson_lower_bound(successes: int, n: int, z: float = 1.959963984540054) -> float
+```
+
+Lower bound of the Wilson score interval (95 % by default) of a proportion (0.5.1).
 
 ### `WorkflowConfig`
 
@@ -1045,16 +1149,6 @@ conformal_quantile(scores: Sequence[float], alpha: float) -> float
 
 Conformal quantile of the nonconformity scores.
 
-### `ConformalReport`
-
-*class* — `petri_decide.routing.ConformalReport`
-
-```text
-ConformalReport(n: int, coverage: float, singleton_rate: float, singleton_accuracy: float, mean_set_size: float)
-```
-
-Measurements of a calibration on a separate evaluation set.
-
 ### `Constraint`
 
 *class* — `petri_decide.routing.Constraint`
@@ -1083,16 +1177,6 @@ True if `text` seems to contain personal data (see the module).
 Detector(*args, **kwargs)
 ```
 
-### `evaluate_gate`
-
-*function* — `petri_decide.routing.evaluate_gate`
-
-```text
-evaluate_gate(gate: DecisionGate, calibration: ConformalCalibration, samples: Iterable[LabeledSample]) -> ConformalReport
-```
-
-Evaluate a calibration on a set **separate** from the one used to calibrate it.
-
 ### `Example`
 
 *class* — `petri_decide.routing.Example`
@@ -1109,16 +1193,6 @@ Control example: `verify` checks that `text` goes to `expect`.
 
 Value: `'fallback'`
 
-### `fit_temperature`
-
-*function* — `petri_decide.routing.fit_temperature`
-
-```text
-fit_temperature(gate: DecisionGate, samples: Iterable[LabeledSample], grid: Sequence[float] = (0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5, 0.55, 0.6, 0.65, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1.0, 1.05, 1.1, 1.15, 1.2, 1.25, 1.3, 1.35, 1.4, 1.45, 1.5, 1.55, 1.6, 1.65, 1.7, 1.75, 1.8, 1.85, 1.9, 1.95, 2.0, 2.05, 2.1, 2.15, 2.2, 2.25, 2.3, 2.35, 2.4, 2.45, 2.5, 2.55, 2.6, 2.65, 2.7, 2.75, 2.8, 2.85, 2.9, 2.95, 3.0)) -> TemperatureFit
-```
-
-Temperature that minimizes the negative log-likelihood of the true labels.
-
 ### `LabeledSample`
 
 *class* — `petri_decide.routing.LabeledSample`
@@ -1128,16 +1202,6 @@ LabeledSample(text: str, label: str)
 ```
 
 A labeled example.
-
-### `load_labeled`
-
-*function* — `petri_decide.routing.load_labeled`
-
-```text
-load_labeled(path: str | Path) -> list[LabeledSample]
-```
-
-Read a JSON Lines file of `{"text", "label"}`.
 
 ### `load_texts`
 
@@ -1149,12 +1213,18 @@ load_texts(path: str | Path) -> list[str]
 
 Read the `text` of each line of a JSON Lines file (any `label` is ignored).
 
+### `MIN_RELIABLE_ROUTED`
+
+*constant* — `petri_decide.routing.MIN_RELIABLE_ROUTED`
+
+Value: `30`
+
 ### `TauRow`
 
 *class* — `petri_decide.routing.TauRow`
 
 ```text
-TauRow(tau: float, coverage: float, accuracy: float, fallback_rate: float)
+TauRow(tau: float, coverage: float, accuracy: float, fallback_rate: float, routed: int = 0)
 ```
 
 Measurements for a given threshold.

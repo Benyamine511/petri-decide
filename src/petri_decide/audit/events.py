@@ -13,6 +13,20 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from typing import Any, Protocol, runtime_checkable
 
+__all__ = [
+    "DECISION",
+    "EXECUTION_FAILED",
+    "EXECUTION_STARTED",
+    "FIRED",
+    "HOOK_FAILED",
+    "HUMAN_REVIEW",
+    "RUN_FINISHED",
+    "RUN_RESUMED",
+    "RUN_STARTED",
+    "AuditEvent",
+    "AuditSink",
+]
+
 RUN_STARTED = "run_started"
 RUN_RESUMED = "run_resumed"
 DECISION = "decision"
@@ -48,6 +62,9 @@ class AuditEvent:
     calls: int | None = None
     final_state: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
+    key_id: str | None = None
+    """Non-secret identifier of the audit key that signed the event (0.5.1, key rotation:
+    ``verify_audit(keys=[old, new])``); absent without key."""
     prev_hash: str | None = None
     """Fingerprint (``hash``) of the previous event of the same run; absent for the first."""
     hash: str | None = None

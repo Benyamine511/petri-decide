@@ -12,7 +12,14 @@ to another. :func:`canonical` therefore reduces a value to pure JSON before hash
 * ``int`` / ``float`` / ``bool`` / ``None`` keys → text, like ``json.dumps`` (a
   collision, for example ``{1: ..., "1": ...}``, is refused);
 * any other value raises ``TypeError`` (in 0.3.0: ``repr``, which often contains a
-  memory address, hence a different fingerprint at every execution).
+  memory address, hence a different fingerprint at every execution);
+* ``NaN`` and infinities raise ``ValueError`` (0.5.1: they are not JSON).
+
+:func:`canonical_json` is the **single** serialization behind every fingerprint of the
+package (0.5.1, RevueCode m2): configuration and value fingerprints (spaced separators,
+0.3.0 format), audit chaining and checkpoint MAC (``compact=True``), conformal
+calibration (``ensure_ascii=True``, 0.5.0 format). The formats are unchanged for the
+values that 0.5.0 accepted.
 """
 
 from __future__ import annotations
@@ -23,6 +30,14 @@ import json
 import os
 from collections.abc import Mapping
 from typing import Any
+
+__all__ = [
+    "canonical",
+    "canonical_json",
+    "canonical_payload",
+    "sha256_text",
+    "stable_hash",
+]
 
 
 def sha256_text(text: str) -> str:
@@ -65,7 +80,7 @@ def canonical(value: Any) -> Any:
     if isinstance(value, set | frozenset):
         items = [canonical(item) for item in value]
         return sorted(items, key=lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False))
-    dump = getattr(value, "model_dump", None)  # objets Pydantic
+    dump = getattr(value, "model_dump", None)  # Pydantic models
     if callable(dump):
         return canonical(dump(mode="json"))
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
@@ -78,9 +93,29 @@ def canonical(value: Any) -> Any:
     )
 
 
+def canonical_json(value: Any, *, compact: bool = False, ensure_ascii: bool = False) -> str:
+    """Canonical JSON text of ``value``: the basis of every fingerprint (0.5.1, m2).
+
+    Keys sorted, value reduced by :func:`canonical` (``TypeError`` for a value without
+    canonical form, never ``repr``), ``NaN``/infinities refused (``ValueError``).
+
+    Args:
+        value: value to serialize.
+        compact: no spaces after ``,`` and ``:`` (audit chaining, checkpoint MAC).
+        ensure_ascii: escape non-ASCII characters (conformal calibration fingerprint).
+    """
+    return json.dumps(
+        canonical(value),
+        sort_keys=True,
+        ensure_ascii=ensure_ascii,
+        allow_nan=False,
+        separators=(",", ":") if compact else None,
+    )
+
+
 def canonical_payload(value: Any) -> str:
     """Text hashed by :func:`stable_hash` (0.3.0 format for native JSON)."""
-    return json.dumps(canonical(value), sort_keys=True, ensure_ascii=False)
+    return canonical_json(value)
 
 
 def stable_hash(value: Any) -> str:

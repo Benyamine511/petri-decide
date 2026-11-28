@@ -20,6 +20,17 @@ from pathlib import Path
 
 from .errors import ConfigError
 
+__all__ = [
+    "PROVIDERS",
+    "TEMPLATES",
+    "TEMPLATE_ALIASES",
+    "Provider",
+    "render_project",
+    "render_workflow",
+    "template_name",
+    "write_project",
+]
+
 TEMPLATES = ("no-llm", "openai", "gliner")
 TEMPLATE_ALIASES: Mapping[str, str] = {"sans-llm": "no-llm"}
 """Former template names, still accepted (``sans-llm`` was the 0.4 name of ``no-llm``)."""

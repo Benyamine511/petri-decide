@@ -9,6 +9,24 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+__all__ = [
+    "BudgetExceeded",
+    "BudgetExceededError",
+    "CheckpointError",
+    "ConfigError",
+    "ContractViolation",
+    "ContractViolationError",
+    "EgressBlocked",
+    "EgressBlockedError",
+    "ExecutionError",
+    "MalformedInput",
+    "MalformedInputError",
+    "PetriDecideError",
+    "RunError",
+    "RunLockedError",
+    "VerificationError",
+]
+
 if TYPE_CHECKING:
     from .verify.report import VerificationReport
 

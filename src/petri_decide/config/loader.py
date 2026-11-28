@@ -38,6 +38,12 @@ from ..routing.point import (
     Example,
 )
 
+__all__ = [
+    "WorkflowConfig",
+    "load_config",
+    "read_config_file",
+]
+
 # Identifier: a letter (accented ones included) or "_", then letters, digits, "_" or "-".
 _NAME = re.compile(r"^[^\W\d][\w-]*$")
 

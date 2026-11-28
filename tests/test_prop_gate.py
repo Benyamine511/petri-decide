@@ -314,8 +314,15 @@ def test_final_guard_redirects_a_forbidden_label(monkeypatch):
 
     def leaky(probabilities, flags, forbidden, content_hash, *rest):
         d = real_select(probabilities, flags, frozenset(), content_hash, *rest)
-        return gate_module.Decision(
-            d.point, "ta", "a", 0.9, CONFIDENT, d.probabilities, d.flags, None, d.content_hash
+        return gate_module.Decision.route(
+            d.point,
+            "ta",
+            label="a",
+            score=0.9,
+            reason=CONFIDENT,
+            probabilities=d.probabilities,
+            flags=d.flags,
+            content_hash=d.content_hash,
         )
 
     monkeypatch.setattr(g, "_select", leaky)

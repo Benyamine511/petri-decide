@@ -99,7 +99,7 @@ def test_calibration_does_not_run_detectors():
 def test_sweep_tau_measures_the_router_alone():
     rows = sweep_tau(_gate(), _samples(), taus=(0.5, 0.95))
     reference = sweep_tau(_gate((), ()), _samples(), taus=(0.5, 0.95))
-    assert rows == reference
+    assert repr(rows) == repr(reference)  # repr: nan (nothing routed) != nan
     # 0.4.0: half of the examples (zero probabilities) counted as fallback.
     assert (rows[0].auto_rate, rows[0].accuracy) == (1.0, 1.0)
     assert rows[1].auto_rate == 0.0

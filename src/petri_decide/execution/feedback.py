@@ -13,6 +13,13 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 
+__all__ = [
+    "MAX_CHARS",
+    "MAX_ERRORS",
+    "summarize_error",
+    "summarize_errors",
+]
+
 MAX_ERRORS = 3
 MAX_CHARS = 200
 

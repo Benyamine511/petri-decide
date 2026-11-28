@@ -24,20 +24,36 @@ ROWS = [
 
 
 def test_recommend_tau_maximizes_auto_routing_at_target():
-    assert recommend_tau(ROWS, 0.9).tau == 0.7
-    assert recommend_tau(ROWS, 0.95).tau == 0.8
-    assert recommend_tau(ROWS, 0.5).tau == 0.5
-    assert recommend_tau([TauRow(0.5, 1.0, 0.6, 0.0)], 0.9) is None
+    # 0.5.0 rule (observed accuracy); the default Wilson rule is in test_api_lot_e.py.
+    assert recommend_tau(ROWS, 0.9, conservative=False).tau == 0.7
+    assert recommend_tau(ROWS, 0.95, conservative=False).tau == 0.8
+    assert recommend_tau(ROWS, 0.5, conservative=False).tau == 0.5
+    assert recommend_tau([TauRow(0.5, 1.0, 0.6, 0.0)], 0.9, conservative=False) is None
+    # Rows without a routed count cannot prove the target with the default rule.
+    assert recommend_tau(ROWS, 0.5) is None
     with pytest.raises(ValueError):
         recommend_tau(ROWS, 1.5)
 
 
 def test_cli_recommends_a_tau():
     code, out, _ = call(
-        "calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--target-accuracy", "90"
+        "calibrate",
+        TEMPLATE,
+        EXAMPLES / "labeled.jsonl",
+        "--target-accuracy",
+        "90",
+        "--observed-accuracy",
     )
     assert code == 0
     assert "recommended tau: " in out and "← recommended" in out and "tau: 0." in out
+
+
+def test_cli_recommendation_needs_the_confidence_bound_by_default():
+    # 18 examples: even 18/18 correct only proves 82 % at 95 % confidence (Wilson).
+    code, out, _ = call(
+        "calibrate", TEMPLATE, EXAMPLES / "labeled.jsonl", "--target-accuracy", "90"
+    )
+    assert code == 0 and "No tau reaches 90%" in out and "(95% low)" in out
 
 
 def test_cli_unreachable_target():

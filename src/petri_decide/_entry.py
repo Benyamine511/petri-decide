@@ -9,6 +9,11 @@ from typing import Any
 from .config import WorkflowConfig
 from .orchestrator import Orchestrator
 
+__all__ = [
+    "example_config",
+    "load",
+]
+
 
 def load(config: str | Path | dict[str, Any] | WorkflowConfig, **options: Any) -> Orchestrator:
     """Load a workflow, **prove** it, and return the orchestrator ready to ``run``.

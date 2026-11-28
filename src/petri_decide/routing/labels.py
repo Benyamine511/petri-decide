@@ -12,6 +12,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
 
+__all__ = [
+    "LabelSpec",
+    "Router",
+    "describe_component",
+]
+
 
 @dataclass(frozen=True)
 class LabelSpec:

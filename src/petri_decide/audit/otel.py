@@ -12,6 +12,10 @@ from typing import Any
 
 from .events import AuditEvent
 
+__all__ = [
+    "OtelObserver",
+]
+
 
 class OtelObserver:
     """Audit sink that emits one span per event.

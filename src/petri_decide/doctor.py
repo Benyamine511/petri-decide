@@ -29,6 +29,17 @@ from .audit.chain import (
 )
 from .errors import PetriDecideError
 
+__all__ = [
+    "EXTRAS",
+    "MIN_PYTHON",
+    "SAFE_TRANSFORMERS",
+    "Check",
+    "DoctorReport",
+    "Status",
+    "diagnose",
+    "render",
+]
+
 Status = Literal["ok", "info", "warn", "error"]
 
 MIN_PYTHON = (3, 11)

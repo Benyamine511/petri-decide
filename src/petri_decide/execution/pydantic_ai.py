@@ -49,6 +49,10 @@ from .settings import (
 )
 from .task import TaskView
 
+__all__ = [
+    "PydanticAIExecutor",
+]
+
 _OPENAI_PREFIXES = ("openai:", "openai-chat:")
 
 

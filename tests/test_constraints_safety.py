@@ -136,7 +136,16 @@ def test_final_guard_sends_a_forbidden_label_to_fallback():
     """Final safeguard: even if the selection produced a forbidden label, it is refused."""
     from petri_decide.routing.gate import FORBIDDEN_LABEL, Decision, _enforce_forbidden
 
-    leaked = Decision("p", "ta", "a", 0.9, "confident", {"a": 0.9}, ("pii",), None, "sha256:x")
+    leaked = Decision.route(
+        "p",
+        "ta",
+        label="a",
+        score=0.9,
+        reason="confident",
+        probabilities={"a": 0.9},
+        flags=("pii",),
+        content_hash="sha256:x",
+    )
     guarded = _enforce_forbidden(leaked, frozenset({"a"}), "fb")
     assert (guarded.transition, guarded.label) == ("fb", None)
     assert guarded.reason == f"confident+{FORBIDDEN_LABEL}"

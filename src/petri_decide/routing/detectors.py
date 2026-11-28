@@ -48,6 +48,16 @@ import unicodedata
 import urllib.parse
 from collections.abc import Callable, Iterator
 
+__all__ = [
+    "BUILTIN_DETECTORS",
+    "Detector",
+    "detect_pii",
+    "detection_variants",
+    "iban_ok",
+    "nir_ok",
+    "normalize_for_detection",
+]
+
 Detector = Callable[[str], bool]
 
 _AT = r"(?:\s*@\s*|\s*[\(\[\{<]\s*(?:at|arobase|@)\s*[\)\]\}>]\s*|\s+(?:at|arobase)\s+)"

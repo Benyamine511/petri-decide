@@ -9,6 +9,11 @@ from typing import Any
 from ..errors import ConfigError
 from .builtin import EchoExecutor, Executor, PythonExecutor, import_callable
 
+__all__ = [
+    "EXECUTOR_TYPES",
+    "build_executor",
+]
+
 EXECUTOR_TYPES = ("echo", "openai", "pydantic-ai", "python")
 
 # Names shared by both LLM executors (0.4); the old names remain aliases.

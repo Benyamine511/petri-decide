@@ -2,6 +2,7 @@
 
 from .adjust import LabelBias, adjust_probabilities
 from .calibration import (
+    MIN_RELIABLE_ROUTED,
     LabeledSample,
     TauRow,
     TemperatureFit,
@@ -11,7 +12,9 @@ from .calibration import (
     fit_temperature,
     load_labeled,
     load_texts,
+    recommend_tau,
     sweep_tau,
+    wilson_lower_bound,
 )
 from .conformal import (
     ConformalCalibration,
@@ -23,7 +26,7 @@ from .conformal import (
 from .detectors import BUILTIN_DETECTORS, Detector, detect_pii
 from .entities import GlinerEntitiesDetector
 from .factory import build_router
-from .gate import Decision, DecisionGate
+from .gate import Decision, DecisionGate, Reason
 from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
 from .keyword import KeywordRouter
 from .labels import LabelSpec, Router
@@ -32,6 +35,7 @@ from .point import FALLBACK, Constraint, DecisionPoint, Example
 __all__ = [
     "BUILTIN_DETECTORS",
     "FALLBACK",
+    "MIN_RELIABLE_ROUTED",
     "ConformalCalibration",
     "ConformalReport",
     "Constraint",
@@ -47,6 +51,7 @@ __all__ = [
     "LabelBias",
     "LabelSpec",
     "LabeledSample",
+    "Reason",
     "Router",
     "TauRow",
     "TemperatureFit",
@@ -63,5 +68,7 @@ __all__ = [
     "fit_temperature",
     "load_labeled",
     "load_texts",
+    "recommend_tau",
     "sweep_tau",
+    "wilson_lower_bound",
 ]

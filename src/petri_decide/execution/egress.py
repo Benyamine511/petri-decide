@@ -29,6 +29,15 @@ from ..routing.detectors import Detector
 from .feedback import summarize_errors
 from .task import TaskView
 
+__all__ = [
+    "PROTECTIVE_DETECTORS",
+    "EgressGuard",
+    "default_outgoing_text",
+    "guard_wanted",
+    "outgoing_text",
+    "sends_to_llm",
+]
+
 PROTECTIVE_DETECTORS = frozenset({"pii", "gliner-entities"})
 """Detectors that protect the egress wherever they are declared, even without constraint."""
 

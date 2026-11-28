@@ -39,6 +39,15 @@ from .._importing import declared_code_path, import_callable
 from ..errors import ConfigError
 from .detectors import Detector
 
+__all__ = [
+    "DETECTOR_KEYS",
+    "DETECTOR_TYPES",
+    "ROUTER_KEYS",
+    "build_detector",
+    "build_python_router",
+    "parse_detector_spec",
+]
+
 DETECTOR_KEYS = frozenset({"class", "callable", "options", "type"})
 DETECTOR_TYPES = ("gliner-entities",)
 """Built-in detector types declared with ``type`` (0.5.0)."""

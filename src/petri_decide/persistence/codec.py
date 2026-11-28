@@ -28,6 +28,15 @@ from typing import Any
 
 from ..errors import CheckpointError
 
+__all__ = [
+    "decode",
+    "encode",
+    "executor_models",
+    "model_key",
+    "model_registry",
+    "to_json",
+]
+
 _TAG = "__petri__"
 _LEGACY_MODEL_TAG = "__pydantic__"
 _RESERVED = (_TAG, _LEGACY_MODEL_TAG)

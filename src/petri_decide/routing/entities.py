@@ -39,6 +39,17 @@ from ..errors import ConfigError
 from .detectors import detect_pii, normalize_for_detection
 from .gliner import DEFAULT_MODEL, _hub_options, _shared_model, check_prompt_text, check_revision
 
+__all__ = [
+    "DEFAULT_ENTITIES",
+    "DEFAULT_PERSON_LABEL",
+    "DEFAULT_THRESHOLD",
+    "DETECTOR_TYPE",
+    "OPTIONS",
+    "GlinerEntitiesDetector",
+    "build_entities_detector",
+    "check_options",
+]
+
 DETECTOR_TYPE = "gliner-entities"
 DEFAULT_ENTITIES: Mapping[str, str] = {
     "personne": "nom et prénom d'une personne",

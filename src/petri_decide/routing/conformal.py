@@ -30,6 +30,22 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Literal
 
+from ..audit.hashing import canonical_json
+
+__all__ = [
+    "FORMAT",
+    "FORMAT_V1",
+    "GLOBAL_KEY",
+    "MODES",
+    "ConformalCalibration",
+    "ConformalReport",
+    "Mode",
+    "conformal_quantile",
+    "evaluate_conformal",
+    "fit_conformal",
+    "minimum_calibration_size",
+]
+
 Mode = Literal["global", "mondrian"]
 MODES: tuple[Mode, ...] = ("global", "mondrian")
 _EPS = 1e-12
@@ -194,7 +210,8 @@ class ConformalCalibration:
     @property
     def fingerprint(self) -> str:
         """SHA-256 fingerprint of the calibration (traced in the provenance)."""
-        payload = json.dumps(self.to_dict(), sort_keys=True).encode()
+        # 0.5.0 format (ASCII), through the package's single canonical JSON (0.5.1, m2).
+        payload = canonical_json(self.to_dict(), ensure_ascii=True).encode()
         return "sha256:" + hashlib.sha256(payload).hexdigest()
 
     @classmethod
@@ -331,7 +348,7 @@ class ConformalReport:
     singleton_rate: float
     """Share routed automatically (single-label set, properly calibrated)."""
     singleton_accuracy: float
-    """Accuracy on the share routed automatically."""
+    """Accuracy on the share routed automatically; ``nan`` if nothing is (0.5.1)."""
     mean_set_size: float
 
 
@@ -361,6 +378,6 @@ def evaluate_conformal(
         n=n,
         coverage=covered / n,
         singleton_rate=singletons / n,
-        singleton_accuracy=correct / singletons if singletons else 0.0,
+        singleton_accuracy=correct / singletons if singletons else math.nan,
         mean_set_size=total_size / n,
     )

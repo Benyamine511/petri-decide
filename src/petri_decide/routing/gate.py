@@ -31,6 +31,7 @@ import weakref
 from collections.abc import Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
+from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
@@ -40,6 +41,25 @@ from .adjust import adjust_probabilities, check_bias, check_temperature
 from .detectors import Detector
 from .labels import Router, describe_component
 from .point import DecisionPoint, routes_automatically
+
+__all__ = [
+    "ALL_FORBIDDEN",
+    "BELOW_TAU",
+    "CONFIDENT",
+    "CONFORMAL_AMBIGUOUS",
+    "CONFORMAL_EMPTY",
+    "CONFORMAL_REDIRECTED",
+    "CONFORMAL_SINGLETON",
+    "CONFORMAL_UNDERCALIBRATED",
+    "FORBIDDEN_LABEL",
+    "MALFORMED",
+    "NOT_ENABLED",
+    "ROUTER_ERROR",
+    "Decision",
+    "DecisionGate",
+    "Reason",
+    "router_lock",
+]
 
 _ROUTER_LOCKS: weakref.WeakKeyDictionary[object, threading.Lock] = weakref.WeakKeyDictionary()
 _STRONG_ROUTER_LOCKS: dict[int, tuple[object, threading.Lock]] = {}
@@ -70,29 +90,62 @@ def _without_runtime_knobs(described: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in described.items() if k not in _RUNTIME_KNOBS}
 
 
-# Decision reasons, traced in the audit.
-CONFIDENT = "confident"
-BELOW_TAU = "below_tau"
-CONFORMAL_SINGLETON = "conformal_singleton"
-CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
-CONFORMAL_EMPTY = "conformal_empty"
-CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
-"""The predicted set contains a label without guarantee (too few examples, zero threshold)."""
-CONFORMAL_REDIRECTED = "conformal_redirected"
-"""0.5.1: every label of the predicted set (computed on the router probabilities, BEFORE
-the constraints) is forbidden and the active constraints redirect them to a single allowed
-label: a deterministic rule, **without** conformal guarantee (in 0.5.0 the redirected
-label wrongly came out as ``conformal_singleton``)."""
-MALFORMED = "malformed"
-NOT_ENABLED = "not_enabled"
-ALL_FORBIDDEN = "all_forbidden"
-"""All labels are forbidden by the active constraints: fallback imposed by a rule (tau or
-conformal mode), as opposed to a fallback through uncertainty (``below_tau``,
-``conformal_empty``, ``conformal_ambiguous``, ``conformal_undercalibrated``)."""
-FORBIDDEN_LABEL = "forbidden_label"
-"""Final guard: the selection designated a forbidden label, the decision goes to fallback."""
-ROUTER_ERROR = "router_error"
-"""The router raised an exception or broke its contract during a run: fallback."""
+class Reason(StrEnum):
+    """Reason of a decision, traced in the audit (0.5.1, RevueCode S1).
+
+    A ``str`` enum: ``Reason.CONFIDENT == "confident"``, so the serialized values (audit,
+    checkpoints, ``decision.reason``) are those of 0.5.0. A redirected decision joins two
+    reasons with ``+`` (``"conformal_singleton+not_enabled"``): see
+    :attr:`Decision.reasons`.
+
+    * ``CONFIDENT``: the best label reaches its ``tau``;
+    * ``BELOW_TAU``: below the threshold → fallback;
+    * ``CONFORMAL_SINGLETON`` / ``CONFORMAL_AMBIGUOUS`` / ``CONFORMAL_EMPTY``: predicted
+      set of one, several or no label;
+    * ``CONFORMAL_UNDERCALIBRATED``: the predicted set contains a label without guarantee
+      (too few examples, zero threshold) → fallback;
+    * ``CONFORMAL_REDIRECTED`` (0.5.1): every label of the predicted set (router
+      probabilities, BEFORE the constraints) is forbidden and the constraints redirect
+      them to a single allowed label: a deterministic rule **without** conformal guarantee
+      (0.5.0 wrongly said ``conformal_singleton``);
+    * ``MALFORMED``: invalid input → ``error`` transition;
+    * ``NOT_ENABLED``: the chosen transition is not enabled → fallback;
+    * ``ALL_FORBIDDEN``: every label is forbidden by the active constraints → fallback
+      imposed by a rule (not by uncertainty);
+    * ``FORBIDDEN_LABEL``: final guard, the selection designated a forbidden label;
+    * ``ROUTER_ERROR``: the router raised or broke its contract during a run → fallback.
+    """
+
+    CONFIDENT = "confident"
+    BELOW_TAU = "below_tau"
+    CONFORMAL_SINGLETON = "conformal_singleton"
+    CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
+    CONFORMAL_EMPTY = "conformal_empty"
+    CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
+    CONFORMAL_REDIRECTED = "conformal_redirected"
+    MALFORMED = "malformed"
+    NOT_ENABLED = "not_enabled"
+    ALL_FORBIDDEN = "all_forbidden"
+    FORBIDDEN_LABEL = "forbidden_label"
+    ROUTER_ERROR = "router_error"
+
+    def __repr__(self) -> str:
+        return repr(self.value)  # reads like the 0.5.0 strings: 'confident'
+
+
+# Module constants kept as aliases of the enum members (0.5.0 names).
+CONFIDENT = Reason.CONFIDENT
+BELOW_TAU = Reason.BELOW_TAU
+CONFORMAL_SINGLETON = Reason.CONFORMAL_SINGLETON
+CONFORMAL_AMBIGUOUS = Reason.CONFORMAL_AMBIGUOUS
+CONFORMAL_EMPTY = Reason.CONFORMAL_EMPTY
+CONFORMAL_UNDERCALIBRATED = Reason.CONFORMAL_UNDERCALIBRATED
+CONFORMAL_REDIRECTED = Reason.CONFORMAL_REDIRECTED
+MALFORMED = Reason.MALFORMED
+NOT_ENABLED = Reason.NOT_ENABLED
+ALL_FORBIDDEN = Reason.ALL_FORBIDDEN
+FORBIDDEN_LABEL = Reason.FORBIDDEN_LABEL
+ROUTER_ERROR = Reason.ROUTER_ERROR
 
 _SUM_TOLERANCE = 1e-6
 # C0 and C1 controls (except tab and new lines) and bidi overrides/isolates (0.5.1: the
@@ -101,19 +154,82 @@ _CONTROL_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u
 _RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class Decision:
-    """Result of a decision, without the text (only its fingerprint)."""
+    """Result of a decision, without the text (only its fingerprint).
+
+    Keyword-only since 0.5.1 (RevueCode S2): ``Decision(point=..., transition=..., ...)``,
+    or the factories :meth:`fallback` and :meth:`route`.
+    """
 
     point: str
     transition: str
     label: str | None
     score: float | None
     reason: str
+    """A :class:`Reason`, or two joined by ``+`` after a redirection (see :attr:`reasons`)."""
     probabilities: Mapping[str, float]
     flags: tuple[str, ...]
     prediction_set: tuple[str, ...] | None
     content_hash: str
+
+    @classmethod
+    def fallback(
+        cls,
+        point: str,
+        transition: str,
+        reason: str,
+        *,
+        score: float | None = None,
+        probabilities: Mapping[str, float] | None = None,
+        flags: tuple[str, ...] = (),
+        prediction_set: tuple[str, ...] | None = None,
+        content_hash: str = "",
+    ) -> Decision:
+        """Decision without label (fallback, error transition...)."""
+        return cls(
+            point=point,
+            transition=transition,
+            label=None,
+            score=score,
+            reason=reason,
+            probabilities=dict(probabilities or {}),
+            flags=flags,
+            prediction_set=prediction_set,
+            content_hash=content_hash,
+        )
+
+    @classmethod
+    def route(
+        cls,
+        point: str,
+        transition: str,
+        *,
+        label: str,
+        score: float,
+        reason: str,
+        probabilities: Mapping[str, float],
+        flags: tuple[str, ...] = (),
+        prediction_set: tuple[str, ...] | None = None,
+        content_hash: str = "",
+    ) -> Decision:
+        """Decision routed to ``label``."""
+        return cls(
+            point=point,
+            transition=transition,
+            label=label,
+            score=score,
+            reason=reason,
+            probabilities=probabilities,
+            flags=flags,
+            prediction_set=prediction_set,
+            content_hash=content_hash,
+        )
+
+    @property
+    def reasons(self) -> tuple[Reason, ...]:
+        """The reason(s) as :class:`Reason` members, in order (0.5.1)."""
+        return tuple(Reason(part) for part in self.reason.split("+"))
 
     def redirected(self, transition: str, reason: str) -> Decision:
         """Redirected copy (for example to ``fallback`` if the route is not enabled)."""
@@ -388,15 +504,15 @@ class DecisionGate:
                 dict.fromkeys(name for t in texts for name in self._flags_fail_closed(t))
             )
             return Decision(
-                point.name,
-                point.error,
-                None,
-                None,
-                MALFORMED,
-                {},
-                malformed_flags,
-                None,
-                content_hash,
+                point=point.name,
+                transition=point.error,
+                label=None,
+                score=None,
+                reason=MALFORMED,
+                probabilities={},
+                flags=malformed_flags,
+                prediction_set=None,
+                content_hash=content_hash,
             )
 
         if not isinstance(text, str):  # pragma: no cover (problem() refuses non-text)
@@ -456,15 +572,15 @@ class DecisionGate:
             # Fallback imposed by a rule, not by uncertainty: same reason in tau mode and
             # in conformal mode (in 0.4.0, conformal mode said conformal_empty).
             return Decision(
-                point.name,
-                point.fallback,
-                None,
-                max(probabilities.values()),
-                ALL_FORBIDDEN,
-                probabilities,
-                flags,
-                () if point.conformal is not None else None,
-                content_hash,
+                point=point.name,
+                transition=point.fallback,
+                label=None,
+                score=max(probabilities.values()),
+                reason=ALL_FORBIDDEN,
+                probabilities=probabilities,
+                flags=flags,
+                prediction_set=() if point.conformal is not None else None,
+                content_hash=content_hash,
             )
 
         if point.conformal is not None:
@@ -483,15 +599,15 @@ class DecisionGate:
                 if target is not None:
                     label = point.label(target)
                     return Decision(
-                        point.name,
-                        label.transition,
-                        label.name,
-                        probabilities[label.name],
-                        CONFORMAL_REDIRECTED,
-                        probabilities,
-                        flags,
-                        (),
-                        content_hash,
+                        point=point.name,
+                        transition=label.transition,
+                        label=label.name,
+                        score=probabilities[label.name],
+                        reason=CONFORMAL_REDIRECTED,
+                        probabilities=probabilities,
+                        flags=flags,
+                        prediction_set=(),
+                        content_hash=content_hash,
                     )
                 reason = CONFORMAL_EMPTY
             elif len(predicted) > 1:
@@ -499,27 +615,27 @@ class DecisionGate:
             else:
                 label = point.label(predicted[0])
                 return Decision(
-                    point.name,
-                    label.transition,
-                    label.name,
-                    probabilities[label.name],
-                    CONFORMAL_SINGLETON,
-                    probabilities,
-                    flags,
-                    predicted,
-                    content_hash,
+                    point=point.name,
+                    transition=label.transition,
+                    label=label.name,
+                    score=probabilities[label.name],
+                    reason=CONFORMAL_SINGLETON,
+                    probabilities=probabilities,
+                    flags=flags,
+                    prediction_set=predicted,
+                    content_hash=content_hash,
                 )
             best = max(point.label_names, key=lambda n: probabilities[n])
             return Decision(
-                point.name,
-                point.fallback,
-                None,
-                probabilities[best],
-                reason,
-                probabilities,
-                flags,
-                predicted,
-                content_hash,
+                point=point.name,
+                transition=point.fallback,
+                label=None,
+                score=probabilities[best],
+                reason=reason,
+                probabilities=probabilities,
+                flags=flags,
+                prediction_set=predicted,
+                content_hash=content_hash,
             )
 
         # max() keeps the first one on a tie: declaration order breaks it.
@@ -527,26 +643,26 @@ class DecisionGate:
         label = point.label(best)
         if not routes_automatically(probabilities[best], point.threshold(best)):
             return Decision(
-                point.name,
-                point.fallback,
-                None,
-                probabilities[best],
-                BELOW_TAU,
-                probabilities,
-                flags,
-                None,
-                content_hash,
+                point=point.name,
+                transition=point.fallback,
+                label=None,
+                score=probabilities[best],
+                reason=BELOW_TAU,
+                probabilities=probabilities,
+                flags=flags,
+                prediction_set=None,
+                content_hash=content_hash,
             )
         return Decision(
-            point.name,
-            label.transition,
-            label.name,
-            probabilities[best],
-            CONFIDENT,
-            probabilities,
-            flags,
-            None,
-            content_hash,
+            point=point.name,
+            transition=label.transition,
+            label=label.name,
+            score=probabilities[best],
+            reason=CONFIDENT,
+            probabilities=probabilities,
+            flags=flags,
+            prediction_set=None,
+            content_hash=content_hash,
         )
 
 

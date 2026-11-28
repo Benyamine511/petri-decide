@@ -23,6 +23,8 @@ import argparse
 import contextlib
 import csv
 import json
+import math
+import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -49,6 +51,10 @@ from .routing.calibration import (
     usable_count,
 )
 from .scaffold import PROVIDERS, TEMPLATE_ALIASES, TEMPLATES, render_workflow, write_project
+
+__all__ = [
+    "main",
+]
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -142,7 +148,13 @@ def _parser() -> argparse.ArgumentParser:
     calibrate.add_argument(
         "--target-accuracy",
         type=_fraction,
-        help="target accuracy on the routed share (0.9 or 90): recommends a tau",
+        help="target accuracy on the routed share (0.9 or 90): recommends a tau whose 95%% "
+        "Wilson lower bound reaches it",
+    )
+    calibrate.add_argument(
+        "--observed-accuracy",
+        action="store_true",
+        help="recommend on the observed accuracy instead of its lower bound (0.5.0 rule)",
     )
     calibrate.add_argument(
         "--fit-temperature",
@@ -168,6 +180,13 @@ def _parser() -> argparse.ArgumentParser:
         "--key-env",
         default=DEFAULT_AUDIT_KEY_ENV,
         help=f"variable holding the audit key (default: {DEFAULT_AUDIT_KEY_ENV})",
+    )
+    audit_verify.add_argument(
+        "--previous-key-env",
+        action="append",
+        default=[],
+        metavar="VAR",
+        help="variable holding a previous audit key (key rotation; repeatable)",
     )
     audit_verify.add_argument(
         "--allow-incomplete", action="store_true", help="accept unfinished runs"
@@ -519,7 +538,11 @@ def _calibrate_sweep(
 ) -> int:
     rows = sweep_tau(gate, samples)
     target = args.target_accuracy
-    best = recommend_tau(rows, target) if target is not None else None
+    best = (
+        recommend_tau(rows, target, conservative=not args.observed_accuracy)
+        if target is not None
+        else None
+    )
     warnings: list[str] = []
     if args.eval:
         warnings.append("--eval is only used with --conformal: ignored")
@@ -538,7 +561,9 @@ def _calibrate_sweep(
                 {
                     "tau": r.tau,
                     "auto_rate": r.auto_rate,
-                    "accuracy": r.accuracy,
+                    "accuracy": _finite(r.accuracy),
+                    "accuracy_lower": r.accuracy_lower,
+                    "routed": r.routed,
                     "fallback_rate": r.fallback_rate,
                 }
                 for r in rows
@@ -550,12 +575,12 @@ def _calibrate_sweep(
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
         return 0
     print(f"Point {name!r}: {_counted(counts)}", file=out)
-    print("  tau   auto routing  auto accuracy    fallback", file=out)
+    print("  tau   auto routing  auto accuracy  (95% low)    fallback", file=out)
     for row in rows:
         mark = "  ← recommended" if best is not None and row.tau == best.tau else ""
         print(
-            f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {row.accuracy:6.1%}"
-            f"        {row.fallback_rate:6.1%}{mark}",
+            f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {_percent(row.accuracy)}"
+            f"     {row.accuracy_lower:6.1%}       {row.fallback_rate:6.1%}{mark}",
             file=out,
         )
     print(
@@ -573,7 +598,8 @@ def _calibrate_sweep(
         else:
             print(
                 f"recommended tau: {best.tau:.2f} (auto routing {best.auto_rate:.1%}, "
-                f"accuracy {best.accuracy:.1%} ≥ {target:.0%}); in the configuration, "
+                f"accuracy {best.accuracy:.1%}, 95% lower bound {best.accuracy_lower:.1%} "
+                f"≥ {target:.0%}); in the configuration, "
                 f"point {name!r}:  tau: {best.tau:.2f}",
                 file=out,
             )
@@ -608,7 +634,7 @@ def _calibrate_conformal(
             "coverage": report.coverage,
             "target_coverage": 1 - args.alpha,
             "auto_rate": report.singleton_rate,
-            "auto_accuracy": report.singleton_accuracy,
+            "auto_accuracy": _finite(report.singleton_accuracy),
             "mean_set_size": report.mean_set_size,
             "shared_with_calibration": len(shared),
         }
@@ -647,14 +673,32 @@ def _calibrate_conformal(
             f"Evaluation ({evaluation_payload['n']} ex.): conformal coverage "
             f"{evaluation_payload['coverage']:.1%} (true label in the predicted set; "
             f"target ≥ {1 - args.alpha:.0%}), auto routing {evaluation_payload['auto_rate']:.1%},"
-            f" auto accuracy {evaluation_payload['auto_accuracy']:.1%}",
+            f" auto accuracy {_percent(report.singleton_accuracy).strip()}",
             file=out,
         )
     return 0
 
 
+def _finite(value: float) -> float | None:
+    """``None`` instead of ``nan`` in JSON output (nothing measured, 0.5.1)."""
+    return None if math.isnan(value) else value
+
+
+def _percent(value: float) -> str:
+    return "     —" if math.isnan(value) else f"{value:6.1%}"
+
+
 def _cmd_audit_verify(args: argparse.Namespace, out: TextIO) -> int:
-    report = verify_audit(args.file, key_env=args.key_env, allow_incomplete=args.allow_incomplete)
+    previous = [os.environ[name] for name in args.previous_key_env if os.environ.get(name)]
+    missing = [name for name in args.previous_key_env if not os.environ.get(name)]
+    if missing:
+        raise PetriDecideError(f"--previous-key-env: variable(s) not set: {', '.join(missing)}")
+    report = verify_audit(
+        args.file,
+        keys=previous,
+        key_env=args.key_env,
+        allow_incomplete=args.allow_incomplete,
+    )
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
     else:

@@ -48,6 +48,20 @@ documentation, with the parameters (`Args:`) and often an executable example.
 
 The guides explain how to combine these objects: [Getting started](getting-started.md),
 [Concepts](concepts.md), [Configuration](configuration.md).
+
+## Stability policy
+
+petri-decide follows SemVer in its 0.x form: a **minor** version (0.5 → 0.6) may change
+the public API, always with a migration guide; a **patch** version (0.5.0 → 0.5.1) fixes
+defects and may only break behavior when a security or correctness fix requires it,
+each such change being listed under "Breaking changes" in the CHANGELOG and in the
+migration guide. The public API is what `petri_decide.__all__` exports (this page),
+plus the `__all__` of `petri_decide.routing`, `petri_decide.audit`,
+`petri_decide.execution` and `petri_decide.persistence`; every module declares
+`__all__` (0.5.1), and anything else, including names starting with `_`, is internal.
+The serialized values (audit events, checkpoints, reasons such as `"confident"`, run
+statuses such as `"terminé"`) are part of the contract and only change with a new
+format version (`checkpoint@2`, `conformal@2`...).
 """
 
 

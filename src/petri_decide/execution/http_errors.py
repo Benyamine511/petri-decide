@@ -7,6 +7,10 @@ It never contains a key or the response body.
 
 from __future__ import annotations
 
+__all__ = [
+    "explain_http_error",
+]
+
 
 def explain_http_error(
     status: int, *, url: str | None, model: str, key_env: str | None = None
