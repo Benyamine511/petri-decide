@@ -66,19 +66,38 @@ It spots, with regular expressions **and checksums** (to limit false positives):
 
 | Data | Recognized forms |
 |---|---|
-| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr` |
-| phone | `06 12 34 56 78`, `06.12.34.56.78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
+| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr`, `jean chez exemple point fr` |
+| phone | `06 12 34 56 78`, `06.12.34.56.78`, `06/12/34/56/78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
 | IBAN | upper or lower case, grouped or not, **mod 97 key checked** (country length checked) |
 | NIR (French social security number) | 15 digits grouped or not, Corsica `2A`/`2B`, **key checked** |
 | bank card | 13 to 19 digits, **Luhn checked** (a grouped SIRET `3-3-3-5` is ignored) |
+| street address (0.5.1) | a number followed by a street type: `12 rue de la Paix`, `3 bis avenue Foch` |
+| date of birth (0.5.1) | a date introduced by `né le`, `née le`, `date de naissance`, `DOB` or `born on` |
 
-**Limits**: it sees neither names, nor postal addresses, nor dates of birth, nor numbers
-written in words ("zéro six…") or deliberately scrambled; an IBAN or a NIR with a wrong
-key (typo) is not spotted. It is a safety net, not a guarantee.
+**Normalization (0.5.1).** The rules run on the raw text **and** on normalized variants,
+so that a copy-paste or a disguise does not hide a format the detector covers: Unicode
+NFKC (full-width characters), invisible characters removed (zero-width spaces, soft
+hyphens, bidi marks), non-ASCII digits (Arabic-Indic...) turned into ASCII, ideographic
+full stops, HTML entities (`&#64;`) and URL encoding (`%40`) decoded, runs of spaces
+collapsed, `/` `_` `.` separators, connector words between digit groups
+(`06 12 34 puis 56 78`), French numbers written in words (`zéro six, douze...`) and
+base64 chunks (decoded once). The e-mail rule is linear: 0.013 s on a 20,000-character
+input that took 12.4 s with 0.5.0.
 
-Measured on 300 texts with personal data and 300 without: **52.7 % recall for 0 % false
-alarms**; all the injected e-mails, IBANs, NIRs and phone numbers are spotted, none of the
-44 names nor of the 18 addresses. Combined with GLiNER2 entity extraction (PyTorch,
+**Limits**: it sees neither names, nor cities alone, nor a date of birth without one of
+the keywords above, nor numbers written in words in another language than French, nor
+identifiers without checksum or fixed format (driving licence, passport, tax number); an
+IBAN, a NIR or a card with a wrong key (typo) is not spotted, nor a value reworded in a
+way that needs understanding the sentence. It is a safety net, not a guarantee (see
+[SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
+
+Measured with 0.5.1: the 33 variants of the 0.5.0 security audit are all spotted (23
+reached the LLM with 0.5.0), 0 false alarm on 891 texts without personal data, and
+183/360 texts with personal data of the labeled corpus (158/360 with 0.5.0), none of the
+104 whose only personal data is a name. In the GLiNER study (300 texts with personal
+data and 300 without, measured with the rules of 0.5.0): **52.7 % recall for 0 % false
+alarms**; all the injected e-mails, IBANs, NIRs and phone numbers were spotted, none of
+the 44 names nor of the 18 addresses. Combined with GLiNER2 entity extraction (PyTorch,
 threshold 0.1, "personne" of at least two words), recall goes up to 86.0 % for 2.3 % false
 alarms. In production, plug in a real detector (Presidio, NER model…) with
 `Orchestrator(detectors={"pii": my_detector})` or by declaring it under another name in
@@ -122,8 +141,8 @@ safeguard).
 
 ### The built-in `gliner-entities` detector (0.5.0)
 
-The `pii` detector sees no names and no postal addresses (0/44 injected names and 0/18
-addresses in the GLiNER study). `gliner-entities` keeps the `pii` rules and adds a
+The `pii` detector sees no names (0/44 injected names in the GLiNER study; 0/18
+addresses with the rules of 0.5.0, which did not recognize street addresses). `gliner-entities` keeps the `pii` rules and adds a
 GLiNER2 entity extraction pass (PyTorch, extra `gliner`), declared without any code:
 
 ```yaml

@@ -4,6 +4,135 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.5.1 — 2026-11-28
+
+Fixes every finding of the three 0.5.0 reviews (code, security, tests). Several fixes
+change a default or refuse what 0.5.0 accepted: read
+[docs/migration-0.5.1.md](docs/migration-0.5.1.md) before upgrading.
+
+### Changed (breaking, safety or reliability)
+
+- **Egress guard**: before each call of an LLM executor (`openai`, `pydantic-ai`, or any
+  executor with `sends_to_llm = True`), the protective detectors of the workflow (`pii`,
+  `gliner-entities` and every detector used by a constraint) run on the exact content
+  about to be sent (request text and summary of previous failures). A raised flag
+  sends nothing: the execution fails with `EgressBlocked` and the net follows
+  `on_failure` (without it, `RunError`). Opt out per executor with `egress_guard: false`,
+  `Orchestrator(egress_exempt=[...])` or `egress_guard=False` (SecOps E1, E2, M1, M2).
+- The decision gate runs the detectors on a malformed input too, and treats C1 controls
+  (including NEL) and bidi overrides/isolates as a malformed input (`MalformedInput`,
+  transition `error`); a detector that returns a non-boolean value is a
+  `ContractViolation` (fail closed) (SecOps E1, F2, F3).
+- New decision reason `conformal_redirected`: the conformal set is computed on the router
+  probabilities **before** the constraints; when all of its labels are forbidden and
+  redirected to one allowed label, the decision is no longer reported as a
+  `conformal_singleton` (RevueCode M1).
+- Conformal calibrations are written as `conformal@2` with the fingerprint of the routing
+  context (`DecisionGate.routing_context`: router, model, revision, temperature, bias,
+  labels...); a calibration whose context differs from the point's is refused at load.
+  `conformal@1` files (0.5.0) are still read, without this check (RevueCode M2).
+- Checkpoints are written as `checkpoint@2`, signed (`mac`, HMAC with a sub-key of the
+  audit key, plain SHA-256 without key) with a `text_hash`; a modified checkpoint is
+  refused at resumption. A 0.5.0 `checkpoint@1` is resumed without key, or with
+  `force=True` / `--force` when a key is set (SecOps M3).
+- Audit without key: no content fingerprint is written (`input_hash` is `"unkeyed"`,
+  no `content_hash` / `output_hash` / `error_hash`): the plain SHA-256 of 0.5.0 could be
+  reversed by enumeration. A warning is logged and `verify` reports it;
+  `Orchestrator(require_audit_key=True)` / `--require-audit-key` refuses to start
+  without key (SecOps M5, RevueCode m11).
+- An audit key whose estimated entropy is below 64 bits is refused; `doctor` warns below
+  128 bits (SecOps I8).
+- Finished runs keep no raw data in their checkpoint by default
+  (`keep_finished_data=False`; CLI `--keep-finished-data`) (SecOps F5).
+- `base_url` of the `openai` executor: `http` or `https` only, plain `http` only to the
+  loopback unless `allow_insecure_http: true` (SecOps F4).
+- `[gliner]` extra: `transformers >= 5.10, < 6` and `gliner2 >= 2.2` (every 4.x has
+  published vulnerabilities); pip-audit of the extra: 9 advisories → 0 (SecOps E3).
+- Stricter Python API: `DecisionGate`, `ConformalCalibration` and `fit_conformal` validate
+  their arguments (unknown mode, duplicate labels, probabilities outside [0, 1] or not
+  finite, constraint and calibration labels absent from the point) and raise
+  `ValueError` / `ConfigError` where 0.5.0 failed later or silently; calibration mappings
+  are frozen (RevueCode M4, m1; Tests T-B2..T-B5).
+- `Decision` is keyword-only (`kw_only`), with the factories `Decision.fallback()` and
+  `Decision.route()`; decision reasons are a `Reason` `StrEnum`, equal to the 0.5.0
+  strings (RevueCode S1, S2).
+- `recommend_tau` / `calibrate --target-accuracy` require the 95 % Wilson lower bound of
+  the accuracy to reach the target (`conservative=True`); `--observed-accuracy`
+  (`conservative=False`) restores the 0.5.0 rule. A `tau` that routes nothing has an
+  accuracy of `nan` (`null` in `--json`) instead of 0 (RevueCode S4).
+- Lifecycle: the JSONL audit sink keeps its file open and the retention purge runs in a
+  background thread, so an `Orchestrator` must be closed (`with Orchestrator(...) as
+  orch:` or `orch.close()`), which closes its sinks, its thread pool and waits for a
+  purge in progress; `orch.purge()` is synchronous. `JsonlAuditSink(fsync=...)`:
+  `per_event` (default), `per_run`, `never` (RevueCode m3, m4, m5).
+- Failures: in a parallel batch, the executions that really ran and the fatal failure
+  (`execution_failed`, `extra.fatal`) are traced **before** `RunError`; a human policy
+  that raises is traced as `execution_failed` and stops the run with `RunError`
+  (RevueCode M6).
+- `threads` and `serialize` of a `gliner-onnx` router are no longer part of the
+  `routing_context` (they do not change the probabilities).
+- Internal modules moved: the orchestrator internals are in `petri_decide._run`
+  (`AuditEmitter`, `CheckpointManager`, `BatchRunner`, assembly), the configuration
+  loader is split into `config.reading`, `primitives`, `points`, `net`, `actors`; private
+  names (`_play`, `_implicit_reviewers`...) changed. Use the public API
+  (`Orchestrator.implicit_reviewers`, `Orchestrator.stats`) (RevueCode m9, m10).
+- Signed audit events carry `key_id`; `verify_audit(path, keys=[old], key=new)` and
+  `audit-verify --previous-key-env` verify a file spanning a key rotation (RevueCode S6).
+
+### Security
+
+- The `pii` detector normalizes its input before matching (Unicode NFKC, invisible
+  characters removed, non-ASCII digits, ideographic full stops, HTML entities and URL
+  encoding decoded, runs of spaces, `/` `_` `.` separators, connector words between
+  digit groups, French numbers written in words, base64 chunks) and detects street
+  addresses and dates of birth. On the 33 variants of the security audit, 23 reached the
+  LLM with 0.5.0, 0 with 0.5.1; 0 false alarm on 891 texts without personal data
+  (SecOps C1).
+- E-mail regular expression anchored: 12.4 s → 0.013 s on a 20,000-character input
+  (ReDoS, SecOps M4, RevueCode C1).
+- Model supply chain: `revision:` for `gliner` and `gliner-entities` (a 40-character
+  commit pins the weights), `sha256:` for an ONNX export (`gliner_onnx.py`, model,
+  tokenizer) checked **before** the export's code runs; `doctor` warns when they are not
+  pinned; richer provenance (SecOps E3, RevueCode M2).
+- Audit chained across runs (`extra.instance`, `extra.instance_seq` on `run_started`):
+  `audit-verify` reports a deleted run and a run replayed from another file (SecOps F1).
+- The interactive reviewer escapes ANSI and bidi characters before display (SecOps F2).
+- CI: actions pinned by commit, hashed requirements, build and pip-audit in CI, CI on
+  pushes to `main` or `master` and on every pull request, coverage gate (97 %), ruff and mypy on 3.11 and 3.13 (SecOps
+  M6, F6; RevueCode m7, m8, S5; Tests T-CI).
+- No `assert` left in the package (SecOps F7, RevueCode m6).
+
+### Fixed
+
+- Bias/temperature adjustment: no `NaN` for any accepted temperature or finite bias, and
+  the gate re-checks the router contract on the adjusted probabilities (Tests T-B1).
+- `fit_conformal` refuses non-finite or out-of-range probabilities; a `NaN` score counts
+  as the worst; malformed calibration files raise `ValueError` (Tests T-B2..T-B5,
+  RevueCode m1).
+- Concurrency: one lock per router **instance** (shared routers included), routers may
+  declare `thread_safe`, ONNX inferences run in parallel (`serialize: true` to opt out):
+  10.3 → 43.8 inferences/s with 4 threads and `threads: 1` (RevueCode M3).
+- Router, execution, hook and egress failures are logged (`petri_decide` logger: run id,
+  point or transition, error type, never the content) and counted in `Orchestrator.stats`
+  (RevueCode M5).
+- One shared thread pool per orchestrator instead of one per batch step (RevueCode m3).
+- One JSON canonicalization (`hashing.canonical_json`, `allow_nan=False`) (RevueCode m2).
+- The version is read from `_version.py` only (RevueCode m7).
+- Public API: `__all__` in every module, exports completed, stability policy in
+  `docs/api.md` (RevueCode m12); remaining French messages translated (RevueCode S3).
+- `run_many` reads its inputs lazily; `shared_examples` is linear; no discarded SHA-256
+  in keyed mode (RevueCode S7).
+- `OpenAICompatible` closes the HTTP error response (a socket was left open) (Tests
+  T-RW).
+
+### Tests
+
+- 42 hypothesis property tests (14 former strict xfails now pass), tests for every fix,
+  19 tests against surviving mutants of `gate` and `conformal`; `ResourceWarning` is an
+  error; every `pytest.raises` of a library error checks its message; re-runnable hook
+  test, quiet fake HTTP servers, no duplicated PII cases (Tests T-H, T-MUT, T-RW,
+  T-RAISES, T-HOOKS, T-NOISE, T-DUP).
+
 ## 0.5.0 — 2026-10-08
 
 What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).

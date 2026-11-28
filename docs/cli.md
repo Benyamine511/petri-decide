@@ -44,7 +44,7 @@ executors, use `type: python` or the API.
 
 ```console
 $ petri-decide doctor workflow.yaml
-petri-decide 0.5.0 — diagnosis
+petri-decide 0.5.1 — diagnosis
 ✓ python: Python 3.12.14 (≥ 3.11 required)
 ✓ pyyaml: installed (core dependency: YAML workflows)
 · extra gliner: missing, useful for: router type: gliner (pip install "petri-decide[gliner]")
