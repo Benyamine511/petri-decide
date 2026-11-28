@@ -1,6 +1,7 @@
 """Orchestrator: results, provenance, executor outcomes, hooks, safeguards."""
 
 import json
+import sys
 
 import pytest
 
@@ -161,7 +162,12 @@ def test_hooks(tmp_path):
 
     (tmp_path / "hookmod.py").write_text("def mark(task):\n    task.data['hooked'] = True\n")
     cfg["net"]["transitions"]["go"]["hook"] = "hookmod:mark"
-    assert Orchestrator(load_config(cfg, base_dir=tmp_path)).run("calcul").data["hooked"] is True
+    try:
+        assert (
+            Orchestrator(load_config(cfg, base_dir=tmp_path)).run("calcul").data["hooked"] is True
+        )
+    finally:  # unloaded: the test can run again in the same process (T-HOOKS)
+        sys.modules.pop("hookmod", None)
 
     cfg["net"]["transitions"]["go"]["hook"] = "inconnu"
     with pytest.raises(ConfigError, match="unknown hook"):
