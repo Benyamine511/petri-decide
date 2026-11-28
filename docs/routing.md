@@ -226,6 +226,27 @@ the router, as long as production resembles the calibration data.
 - set with several labels → `fallback` (`conformal_ambiguous`);
 - set that contains an **under-calibrated** label → `fallback`
   (`conformal_undercalibrated`), even if it is reduced to that label.
+- every label of the set (before the constraints) is forbidden and **redirected** by the
+  constraints to one single allowed label → automatic route to that label
+  (`conformal_redirected`, 0.5.1, empty `prediction_set`).
+
+**Why a redirected decision is routed automatically.** `conformal_redirected` carries no
+conformal guarantee on the label it routes to, and says so (0.5.0 wrongly reported it as
+`conformal_singleton`). The route is decided by a rule the workflow author wrote: with
+`{when: pii, forbid: [cloud], redirect: local}`, every request flagged `pii` that would
+have gone to `cloud` goes to `local`. The conformal set still bounds the router error
+("the right route is `cloud`, with probability ≥ 1 − α"), and the constraint states what
+to do with exactly those requests; the `tau` mode moves their probability to the same
+label (then subject to `tau`). The decision is only made when the whole set is redirected
+to **one** allowed label: if one label of the set has no `redirect`, or if the targets
+differ, the request goes to the fallback (`conformal_empty`). To keep the fallback for
+these requests too, declare the constraint **without** `redirect`: the forbidden labels
+then leave the set empty and the request goes to the fallback (`conformal_empty`). Count
+`conformal_redirected` separately in dashboards: it measures how often the rule, not the
+classifier, chose the route.
+
+An explicit option (for instance `conformal_redirect: fallback` on the decision point,
+default unchanged) is a possible addition; it is not in 0.5.1 and awaits a decision.
 
 Labels forbidden by an active constraint are removed from the predicted set
 (`prediction_set` in the decision and the audit is the set **after** this removal). The
