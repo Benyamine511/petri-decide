@@ -179,7 +179,12 @@ def test_onnx_inference_runs_in_parallel(onnx_export):
 def test_onnx_serialize_option_keeps_one_inference_at_a_time(onnx_export):
     router = GlinerOnnxRouter(onnx_export, serialize=True)
     _in_threads(*(lambda: router.probabilities("slow", LABELS, "") for _ in range(4)))
-    (module,) = [m for n, m in sys.modules.items() if n.startswith("petri_decide_gliner_onnx")]
+    runtime_file = str((onnx_export / "gliner_onnx.py").resolve())
+    (module,) = [
+        m
+        for n, m in list(sys.modules.items())
+        if n.startswith("petri_decide_gliner_onnx") and getattr(m, "__file__", None) == runtime_file
+    ]
     assert module.STATE["peak"] == 1
     assert router.describe()["serialize"] is True
 
