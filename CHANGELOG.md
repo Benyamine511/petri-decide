@@ -57,7 +57,18 @@ default or refuse what 0.5.0 accepted: read
 - `decide()` without audit key no longer exposes the plain SHA-256 of the text
   (`content_hash == ""`) (RevueCode RC-N5).
 - Tests: one red test per finding before its fix; coverage 97.06 % → 97.90 % after the
-  second-round fixes (RevueCode RC-N7, threshold 97 % kept).
+  second-round fixes (RevueCode RC-N7, threshold 97 % kept), then 98.16 % with `[onnx]`
+  and 97.27 % without (Python 3.13); `gate.py`, `conformal.py` and `egress.py` at 100 %.
+- CI: new job `tests-base` (install without `[onnx]`, Python 3.11 and 3.13) enforcing
+  95 % coverage (Tests T2-5).
+- Tests: fail-closed detectors on a malformed input and the content checked by the
+  egress guard are locked (Tests T2-1, T2-2); the suite can run twice in the same process
+  (modules imported from a temporary directory are forgotten, T2-3); strict assertions
+  restored on `describe()` and on the jobs the publication waits for (T2-6).
+- `doctor` reports a `pydantic-ai` provider model without `base_url` as "key read by the
+  provider itself" instead of "no key (local server localhost)".
+- Mutation score of `gate` and `conformal` (mutmut 3.9.0, whole test suite, same method
+  on both versions): 82.20 % (522/635) on 0.5.0 → 89.85 % (841/936) on 0.5.1 (T2-7).
 
 ### Changed (breaking, safety or reliability)
 
