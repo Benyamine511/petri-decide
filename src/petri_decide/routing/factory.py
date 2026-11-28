@@ -13,6 +13,7 @@ from .gliner import (
     GlinerOnnxRouter,
     GlinerRouter,
     check_prompt_text,
+    check_revision,
     check_task_name,
 )
 from .keyword import KeywordRouter
@@ -24,7 +25,16 @@ ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {
     "keyword": {"type", "prior", "weight", "ambiguity", "ambiguity_temperature"},
-    "gliner": {"type", "model", "device", "threads", "few_shot", "task", "default_instruction"},
+    "gliner": {
+        "type",
+        "model",
+        "revision",
+        "device",
+        "threads",
+        "few_shot",
+        "task",
+        "default_instruction",
+    },
     "gliner-onnx": {
         "type",
         "export_dir",
@@ -33,6 +43,7 @@ _ALLOWED: dict[str, set[str]] = {
         "threads",
         "task",
         "default_instruction",
+        "sha256",
     },
     "python": set(ROUTER_KEYS),
 }
@@ -116,6 +127,7 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             device=str(spec.get("device", "cpu")),
             threads=_threads(spec, where),
             examples=examples,
+            revision=check_revision(spec.get("revision"), where),
             **options,
         )
     if "export_dir" not in spec:
@@ -128,5 +140,6 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
         model_file=str(spec.get("model_file", "model.onnx")),
         examples=examples,
         threads=_threads(spec, where),
+        sha256=spec.get("sha256"),
         **options,
     )

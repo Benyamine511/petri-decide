@@ -107,8 +107,8 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 | `type` | Parameters |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
-| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
-| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`) |
+| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
+| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs) |
 | `python` | `class` (required, `"module:Class"`, outside the standard library), `options` (keyword arguments); the instance must have `probabilities(text, labels, instruction)` |
 
 ## `executors`

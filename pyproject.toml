@@ -36,8 +36,10 @@ dependencies = ["pyyaml>=6"]
 yaml = ["pyyaml>=6"]
 pydantic = ["pydantic>=2"]
 # gliner2 alone only installs the remote client: local inference needs [local]
-# (PyTorch, transformers < 5, peft, safetensors).
-gliner = ["gliner2[local]>=2,<3", "transformers>=4.38,<5"]
+# (PyTorch, transformers, peft, safetensors). transformers >= 5.10: every 4.x has
+# published vulnerabilities (PYSEC-2026-2288, -2289, -2290, -3929); gliner2 >= 2.2 is the
+# first to accept transformers 5 (0.5.1, SecOps E3).
+gliner = ["gliner2[local]>=2.2,<3", "transformers>=5.10,<6"]
 onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
 pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
 otel = ["opentelemetry-api>=1.20"]

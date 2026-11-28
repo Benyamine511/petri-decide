@@ -182,6 +182,12 @@ def test_declared_code_and_gliner_router_without_extra(tmp_path, monkeypatch):
             "info",
             "custom detector mod:fn (code imported at load time: trusted file)",
         ),
+        (
+            "supply chain",
+            "warn",
+            "router tri: model org/model without revision: a new upload of the repository "
+            "changes the model silently; pin it: revision: <40-character commit>",
+        ),
         ("orchestrator", "error", "not built: missing extra(s), see above"),
     ]
     assert needed == {"gliner"}

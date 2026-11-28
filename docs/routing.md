@@ -142,6 +142,7 @@ the `person_label` type needs at least `min_person_words` words.
 | Option | Default | Meaning |
 |---|---|---|
 | `model` | `fastino/GLiNER2.5-multi-Decide` | GLiNER2 model (Hugging Face repository or local path) |
+| `revision` | none | Hugging Face revision; a 40-character commit pins the weights (0.5.1, see [Supply chain](#supply-chain-pinning-models-and-exports)) |
 | `threshold` | `0.1` | minimum entity confidence, in ]0, 1] |
 | `min_person_words` | `2` | words required for a person (single first names, artists and wake words were the main false alarms) |
 | `entities` | 8 French types | `{type: description}` sent to GLiNER2: personne, email, telephone, adresse, iban, numero_securite_sociale, carte_bancaire, numero_identite |
@@ -273,7 +274,8 @@ Python.
   prefixes (`compar` matches "comparer", "comparaison").
 - `gliner`: GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
   (`pip install "petri-decide[gliner]"`, which installs `gliner2[local]`: PyTorch,
-  `transformers` < 5, `peft`).
+  `transformers` ≥ 5.10, `peft`). Pin the model with `revision:` (a 40-character
+  commit, see [Supply chain](#supply-chain-pinning-models-and-exports)).
 - `gliner-onnx`: ONNX export, onnxruntime without PyTorch (`pip install
   "petri-decide[onnx]"`). Stay on the **fp32** model (`model.onnx`, default): see
   [INT8](#int8-avoid-with-the-multilingual-export).
@@ -314,6 +316,52 @@ from petri_decide import GlinerRouter, Orchestrator
 
 Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MyScoring()})
 ```
+
+### Supply chain: pinning models and exports
+
+A GLiNER model is downloaded from Hugging Face and an ONNX export ships a `gliner_onnx.py`
+that is **executed** when it loads. Since 0.5.1 both can be pinned, and
+`petri-decide doctor` warns when they are not:
+
+```yaml
+routing:
+  router:
+    type: gliner
+    model: fastino/GLiNER2.5-multi-Decide
+    revision: 36e46e4c94b7307e8bd59b23b6dfa36519a23269   # commit, not a branch
+detectors:
+  pii_ner: {type: gliner-entities, options: {revision: 36e46e4c94b7307e8bd59b23b6dfa36519a23269}}
+```
+
+```yaml
+routing:
+  router:
+    type: gliner-onnx
+    export_dir: exports/decide
+    sha256:                       # sha256sum gliner_onnx.py model.onnx
+      gliner_onnx.py: <64 hexadecimal characters>
+      model.onnx: <64 hexadecimal characters>
+```
+
+- `revision` takes a commit, a tag or a branch; only a full commit (40 hexadecimal
+  characters) cannot move. The commit above is the head of
+  `fastino/GLiNER2.5-multi-Decide` on 2026-11-05 (read from the Hugging Face API on
+  2026-11-28). Two routers on the same model but different revisions do not share their
+  instance.
+- `sha256` accepts `gliner_onnx.py`, the `model_file` and `tokenizer.json`. The digests
+  are checked **before** `gliner_onnx.py` is executed; a mismatch raises `ConfigError`
+  and nothing runs. Hashing a 1.1 GB `model.onnx` took 0.8 to 2.2 s at startup on our
+  machine (2 ms for `gliner_onnx.py`): pinning `gliner_onnx.py` alone already covers the
+  executed code.
+- The provenance (`describe()`, and the `routing_context` of a conformal calibration)
+  now includes the revision, the task, the default instruction, the few-shot examples
+  and, for ONNX, the export directory, the fingerprints of `gliner_onnx.py` and
+  `tokenizer.json`, the size of the model and the threads: two different exports no
+  longer have the same provenance.
+- The `[gliner]` extra requires `transformers >= 5.10` (every 4.x has published
+  vulnerabilities, including code execution when loading a model) and `gliner2 >= 2.2`.
+  On four control texts, `gliner2 2.2.0` gave the same probabilities and entities with
+  `transformers 4.57.6` and `5.24.1` (0.5.1 measurement, pinned revision).
 
 ## Tuning a GLiNER router: what you need to know
 

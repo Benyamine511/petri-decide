@@ -93,11 +93,11 @@ def test_gliner_adapter_uses_the_real_api_shape(monkeypatch):
     assert seen["labels"] == {"simple": "résumé", "complexe": "comparaison", "humain": None}
     assert seen["instruction"] == "Quel traitement ?"
     assert seen["examples"] == (("Traduis", "simple"),)
-    assert router.describe() == {
-        "type": "gliner",
-        "model": "fastino/GLiNER2.5-multi-Decide",
-        "device": "cpu",
-    }
+    description = router.describe()  # 0.5.1: everything that changes the probabilities
+    assert description["type"] == "gliner" and description["device"] == "cpu"
+    assert description["model"] == "fastino/GLiNER2.5-multi-Decide"
+    assert description["revision"] is None and description["task"] == "route"
+    assert description["examples"].startswith("sha256:")
 
 
 def test_gliner_onnx_adapter(tmp_path, monkeypatch):

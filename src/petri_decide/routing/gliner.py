@@ -22,6 +22,7 @@ releases the cache.
 
 from __future__ import annotations
 
+import hashlib
 import importlib
 import inspect
 import logging
@@ -32,6 +33,7 @@ from pathlib import Path
 from typing import Any
 
 from .._importing import load_file_module
+from ..audit.hashing import stable_hash
 from ..errors import ConfigError
 from .labels import LabelSpec
 
@@ -57,6 +59,11 @@ RESERVED_MARKERS = (
 labels, descriptions, instruction, task name and few-shot examples, because they would
 corrupt the alignment between logits and labels."""
 _TASK_NAME = re.compile(r"^[^\W\d][\w-]*$")
+_REVISION = re.compile(r"^[\w][\w.\-/]*$")
+_PINNED_REVISION = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+RUNTIME_FILE = "gliner_onnx.py"
+TOKENIZER_FILE = "tokenizer.json"
 _LOG = logging.getLogger(__name__)
 
 INT8_WARNING = (
@@ -157,6 +164,71 @@ def check_task_name(value: Any, where: str) -> str:
     return value
 
 
+def check_revision(value: Any, where: str) -> str | None:
+    """Validate a Hugging Face ``revision`` (0.5.1): commit, tag or branch; ``None``: none.
+
+    Only a full commit (40 hexadecimal characters) **pins** the model: a branch or a tag
+    can move (see :func:`is_pinned_revision` and ``petri-decide doctor``).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _REVISION.match(value):
+        raise ConfigError(
+            f"{where}.revision: Git commit (40 hexadecimal characters), tag or branch "
+            f"expected, got {value!r}"
+        )
+    return value
+
+
+def is_pinned_revision(revision: str | None) -> bool:
+    """True if ``revision`` is a full Git commit, the only reference that cannot move."""
+    return revision is not None and bool(_PINNED_REVISION.match(revision))
+
+
+def _hub_options(revision: str | None) -> dict[str, Any]:
+    return {} if revision is None else {"revision": revision}
+
+
+def file_sha256(path: Path) -> str:
+    """SHA-256 of a file, read by blocks (an ONNX model weighs about 1 GB)."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_hashes(value: Any, allowed: Sequence[str], where: str) -> dict[str, str]:
+    """Validate ``sha256: {file: hex digest}`` (0.5.1) without reading any file."""
+    if value is None:
+        return {}
+    if not isinstance(value, Mapping):
+        raise ConfigError(f"{where}.sha256: mapping {{file: sha256}} expected")
+    checked: dict[str, str] = {}
+    for name, digest in value.items():
+        if name not in allowed:
+            raise ConfigError(
+                f"{where}.sha256: unknown file {name!r} (expected among {sorted(allowed)})"
+            )
+        if not isinstance(digest, str) or not _SHA256.match(digest.lower()):
+            raise ConfigError(
+                f"{where}.sha256.{name}: 64 hexadecimal characters expected (sha256sum)"
+            )
+        checked[str(name)] = digest.lower()
+    return checked
+
+
+def verify_hashes(directory: Path, hashes: Mapping[str, str], where: str) -> None:
+    """Refuse an export whose files do not match their pinned SHA-256 (``ConfigError``)."""
+    for name, expected in hashes.items():
+        actual = file_sha256(directory / name)
+        if actual != expected:
+            raise ConfigError(
+                f"{where}: {name} does not match its sha256 (expected {expected[:12]}…, "
+                f"found {actual[:12]}…): export modified or corrupted; nothing was executed"
+            )
+
+
 class GlinerRouter:
     """GLiNER2 through the ``gliner2.classification`` API (single-label task, softmax).
 
@@ -174,6 +246,9 @@ class GlinerRouter:
             model reads, so it can be tuned like the instruction (recalibrate after a change).
         default_instruction: instruction sent when the point's instruction is empty
             (default ``""``: none, as gliner2 does).
+        revision: Hugging Face revision of ``model`` (0.5.1). A full commit (40
+            hexadecimal characters) pins the weights: without it, a new upload of the
+            repository changes the model silently (``doctor`` warns).
     """
 
     def __init__(
@@ -186,7 +261,9 @@ class GlinerRouter:
         shared: bool = True,
         task: str = DEFAULT_TASK,
         default_instruction: str = "",
+        revision: str | None = None,
     ) -> None:
+        self.revision = check_revision(revision, "gliner")
         self.task = check_prompt_text(check_task_name(task, "gliner.task"), "gliner.task")
         self.default_instruction = check_prompt_text(
             default_instruction, "gliner.default_instruction"
@@ -200,9 +277,10 @@ class GlinerRouter:
             raise _missing(exc, "gliner", "gliner2[local]: PyTorch, transformers") from None
         self._schema_cls = classification.ClassificationSchema
         classifier_cls = classification.Classifier
+        hub = _hub_options(self.revision)
         self._shared = _shared_model(
-            ("gliner", model, device),
-            lambda: classifier_cls.from_pretrained(model, device=device).eval(),
+            ("gliner", model, device, *([f"revision={self.revision}"] if self.revision else [])),
+            lambda: classifier_cls.from_pretrained(model, device=device, **hub).eval(),
             shared,
         )
         self.model = model
@@ -247,8 +325,16 @@ class GlinerRouter:
         return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
-        """Description for the provenance."""
-        return {"type": "gliner", "model": self.model, "device": self.device}
+        """Description for the provenance: everything that changes the probabilities."""
+        return {
+            "type": "gliner",
+            "model": self.model,
+            "revision": self.revision,
+            "device": self.device,
+            "task": self.task,
+            "default_instruction": self.default_instruction,
+            "examples": stable_hash([list(pair) for pair in self.examples]),
+        }
 
 
 def _missing(exc: ModuleNotFoundError, extra: str, content: str) -> ConfigError:
@@ -284,25 +370,31 @@ def _check_threads(threads: int | None) -> None:
         raise ConfigError(f"gliner-onnx.threads: positive integer expected, got {threads!r}")
 
 
-def _load_export(directory: Path, model_file: str) -> tuple[Any, Path, Path, Path]:
-    """Load the export runtime; return it with its file, the model and the tokenizer paths."""
-    runtime_file = directory / "gliner_onnx.py"
+def _load_export(
+    directory: Path, model_file: str, hashes: Mapping[str, str] | None = None
+) -> tuple[Any, Path, Path, Path]:
+    """Load the export runtime; return it with its file, the model and the tokenizer paths.
+
+    The pinned SHA-256 (``hashes``) are checked **before** ``gliner_onnx.py`` is executed.
+    """
+    runtime_file = directory / RUNTIME_FILE
     if not runtime_file.is_file():
         raise ConfigError(
             f"incomplete GLiNER ONNX export: {runtime_file} not found (the "
             "gliner_onnx.py runtime is shipped with the export)"
         )
-    try:
-        runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
-    except ModuleNotFoundError as exc:
-        raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
-    model_path, tokenizer_path = directory / model_file, directory / "tokenizer.json"
+    model_path, tokenizer_path = directory / model_file, directory / TOKENIZER_FILE
     missing = [p.name for p in (model_path, tokenizer_path) if not p.is_file()]
     if missing:
         raise ConfigError(
             f"incomplete GLiNER ONNX export in {directory}: {', '.join(missing)} "
             "not found (check export_dir and model_file)"
         )
+    verify_hashes(directory, hashes or {}, "gliner-onnx.sha256")
+    try:
+        runtime: Any = load_file_module(runtime_file, "petri_decide_gliner_onnx")
+    except ModuleNotFoundError as exc:
+        raise _missing(exc, "onnx", "onnxruntime, tokenizers, numpy") from None
     return runtime, runtime_file, model_path, tokenizer_path
 
 
@@ -353,6 +445,10 @@ class GlinerOnnxRouter:
         default_instruction: instruction sent when the point's instruction is empty;
             ``""`` sends none, exactly like the ``gliner`` router; ``None`` (default) keeps
             the historical ``"Which label fits?"`` (or ``instruction`` if given).
+        sha256: ``{file: sha256}`` pinned digests of ``gliner_onnx.py``, the model file
+            and/or ``tokenizer.json`` (0.5.1), checked before ``gliner_onnx.py`` is
+            executed (``ConfigError`` on mismatch). Pin at least ``gliner_onnx.py``:
+            ``doctor`` warns otherwise.
     """
 
     def __init__(
@@ -366,12 +462,21 @@ class GlinerOnnxRouter:
         threads: int | None = None,
         task: str = DEFAULT_TASK,
         default_instruction: str | None = None,
+        sha256: Mapping[str, str] | None = None,
     ) -> None:
         self.task = check_prompt_text(check_task_name(task, "gliner-onnx.task"), "gliner-onnx.task")
         _check_threads(threads)
-        runtime, runtime_file, model_path, tokenizer_path = _load_export(
-            Path(export_dir), model_file
+        self.sha256 = check_hashes(
+            sha256, (RUNTIME_FILE, model_file, TOKENIZER_FILE), "gliner-onnx"
         )
+        """Pinned digests, checked at construction (0.5.1)."""
+        runtime, runtime_file, model_path, tokenizer_path = _load_export(
+            Path(export_dir), model_file, self.sha256
+        )
+        self.export_dir = str(export_dir)
+        self._runtime_sha256 = file_sha256(runtime_file)
+        self._tokenizer_sha256 = file_sha256(tokenizer_path)
+        self._model_size = model_path.stat().st_size
         self._task_cls = runtime.Task
         engine = runtime.GlinerOnnx
         options = _engine_options(engine, threads, runtime_file)
@@ -437,5 +542,21 @@ class GlinerOnnxRouter:
         return self._shared.loaded
 
     def describe(self) -> dict[str, Any]:
-        """Description for the provenance."""
-        return {"type": "gliner-onnx", "model_file": self.model_file}
+        """Description for the provenance: everything that changes the probabilities.
+
+        Two different exports give different descriptions (fingerprints of the runtime
+        and of the tokenizer, size of the model; its SHA-256 when it is pinned).
+        """
+        return {
+            "type": "gliner-onnx",
+            "export_dir": self.export_dir,
+            "model_file": self.model_file,
+            "model_size": self._model_size,
+            "runtime_sha256": self._runtime_sha256,
+            "tokenizer_sha256": self._tokenizer_sha256,
+            "sha256": dict(self.sha256),
+            "task": self.task,
+            "default_instruction": self.default_instruction,
+            "examples": stable_hash([list(pair) for pair in self.examples]),
+            "threads": self.threads,
+        }

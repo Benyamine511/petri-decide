@@ -248,7 +248,7 @@ Per-label offsets that remove the router's systematic preference, without labels
 *class* — `petri_decide.GlinerEntitiesDetector`
 
 ```text
-GlinerEntitiesDetector(*, model: str = 'fastino/GLiNER2.5-multi-Decide', threshold: float = 0.1, min_person_words: int = 2, entities: Mapping[str, str] | None = None, person_label: str | None = 'personne', backend: str = 'torch', device: str = 'cpu', threads: int | None = None, shared: bool = True, name: str = '')
+GlinerEntitiesDetector(*, model: str = 'fastino/GLiNER2.5-multi-Decide', revision: str | None = None, threshold: float = 0.1, min_person_words: int = 2, entities: Mapping[str, str] | None = None, person_label: str | None = 'personne', backend: str = 'torch', device: str = 'cpu', threads: int | None = None, shared: bool = True, name: str = '')
 ```
 
 `text -> bool`: the built-in `pii` rules OR a GLiNER2 entity (see the module).
@@ -258,7 +258,7 @@ GlinerEntitiesDetector(*, model: str = 'fastino/GLiNER2.5-multi-Decide', thresho
 *class* — `petri_decide.GlinerOnnxRouter`
 
 ```text
-GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True, threads: int | None = None, task: str = 'route', default_instruction: str | None = None)
+GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True, threads: int | None = None, task: str = 'route', default_instruction: str | None = None, sha256: Mapping[str, str] | None = None)
 ```
 
 GLiNER2 exported to ONNX, without PyTorch (CPU-optimized).
@@ -268,7 +268,7 @@ GLiNER2 exported to ONNX, without PyTorch (CPU-optimized).
 *class* — `petri_decide.GlinerRouter`
 
 ```text
-GlinerRouter(model: str = 'fastino/GLiNER2.5-multi-Decide', *, device: str = 'cpu', threads: int | None = None, examples: Sequence[tuple[str, str]] = (), shared: bool = True, task: str = 'route', default_instruction: str = '')
+GlinerRouter(model: str = 'fastino/GLiNER2.5-multi-Decide', *, device: str = 'cpu', threads: int | None = None, examples: Sequence[tuple[str, str]] = (), shared: bool = True, task: str = 'route', default_instruction: str = '', revision: str | None = None)
 ```
 
 GLiNER2 through the `gliner2.classification` API (single-label task, softmax).

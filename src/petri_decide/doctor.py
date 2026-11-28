@@ -8,8 +8,10 @@ cache; actual loading only with ``load_models=True``).
 
 from __future__ import annotations
 
+import importlib.metadata
 import importlib.util
 import os
+import re
 import sys
 from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
@@ -35,6 +37,10 @@ EXTRAS: Mapping[str, tuple[tuple[str, ...], str]] = {
 }
 _ROUTER_EXTRAS = {"gliner": "gliner", "gliner-onnx": "onnx"}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
+SAFE_TRANSFORMERS = (5, 10, 0)
+"""First transformers without the advisories known for 4.x (PYSEC-2026-2288, -2289, -2290,
+-3929; measured with pip-audit, 0.5.1)."""
+_SUPPLY = "supply chain"
 
 
 @dataclass(frozen=True)
@@ -111,6 +117,7 @@ def diagnose(
         else set()
     )
     _check_extras(report, needed)
+    _check_transformers(report)
     report.checks += workflow.checks
     _check_audit_key(report)
     return report
@@ -146,6 +153,107 @@ def _check_extras(report: DoctorReport, needed: set[str]) -> None:
             report.add(f"extra {extra}", "info", f"missing, useful for: {usage} ({hint})")
 
 
+def _dist_version(name: str) -> str | None:
+    """Installed version of a distribution (``None``: not installed)."""
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def _release(version: str) -> tuple[int, ...]:
+    """``"5.10.0rc1"`` → ``(5, 10, 0)`` (no dependency on ``packaging``)."""
+    numbers = []
+    for part in version.split(".")[:3]:
+        match = re.match(r"\d+", part)
+        if match is None:
+            break
+        numbers.append(int(match.group()))
+    return tuple(numbers)
+
+
+def _check_transformers(report: DoctorReport) -> None:
+    """Warn if the installed transformers has known vulnerabilities (SecOps E3)."""
+    version = _dist_version("transformers")
+    if version is None:
+        return
+    if _release(version) < SAFE_TRANSFORMERS:
+        report.add(
+            _SUPPLY,
+            "warn",
+            f"transformers {version} installed: versions < 5.10.0 have published "
+            "vulnerabilities (PYSEC-2026-2288, -2289, -2290, -3929: code execution when "
+            'loading a model, path traversal); pip install -U "petri-decide[gliner]"',
+        )
+    else:
+        report.add(_SUPPLY, "ok", f"transformers {version} (≥ 5.10.0)")
+
+
+def _local_model(model: str, base_dir: Path) -> bool:
+    """True if ``model`` designates a local directory rather than a Hugging Face repository."""
+    path = Path(model).expanduser()
+    return path.is_absolute() or model.startswith(".") or (base_dir / path).exists()
+
+
+def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
+    """GLiNER models without pinned revision, ONNX exports without SHA-256 (0.5.1, E3)."""
+    from .routing.gliner import DEFAULT_MODEL, RUNTIME_FILE, is_pinned_revision
+
+    pinned: list[tuple[str, str, Any]] = []
+    for point in cfg.points:
+        router = point.router
+        kind = router.get("type", "keyword")
+        if kind == "gliner":
+            pinned.append(
+                (
+                    f"router {point.name}",
+                    str(router.get("model", DEFAULT_MODEL)),
+                    router.get("revision"),
+                )
+            )
+        elif kind == "gliner-onnx":
+            where = f"router {point.name}"
+            if RUNTIME_FILE in (router.get("sha256") or {}):
+                report.add(_SUPPLY, "ok", f"{where}: {RUNTIME_FILE} pinned by sha256")
+            else:
+                report.add(
+                    _SUPPLY,
+                    "warn",
+                    f"{where}: the export's {RUNTIME_FILE} is executed without integrity "
+                    f"check; pin it: sha256: {{{RUNTIME_FILE}: <sha256sum>}} (and the model "
+                    "file)",
+                )
+    for name, spec in sorted(cfg.detectors.items()):
+        if spec.get("type") == "gliner-entities":
+            options = spec.get("options", {})
+            pinned.append(
+                (
+                    f"detector {name}",
+                    str(options.get("model", DEFAULT_MODEL)),
+                    options.get("revision"),
+                )
+            )
+    for where, model, revision in pinned:
+        if _local_model(model, cfg.base_dir):
+            continue
+        if is_pinned_revision(revision if isinstance(revision, str) else None):
+            report.add(_SUPPLY, "ok", f"{where}: {model} pinned at {revision}")
+        elif revision is None:
+            report.add(
+                _SUPPLY,
+                "warn",
+                f"{where}: model {model} without revision: a new upload of the repository "
+                "changes the model silently; pin it: revision: <40-character commit>",
+            )
+        else:
+            report.add(
+                _SUPPLY,
+                "warn",
+                f"{where}: model {model} at revision {revision!r}, a branch or tag that can "
+                "move; pin a full commit (40 hexadecimal characters)",
+            )
+
+
 def _check_audit_key(report: DoctorReport) -> None:
     value = os.environ.get(DEFAULT_AUDIT_KEY_ENV)
     if not value:
@@ -176,6 +284,7 @@ def _check_config(
         return needed
     _check_executors(report, cfg, needed)
     _check_declared_code(report, cfg)
+    _check_supply_chain(report, cfg)
     entity_detectors = _entity_detectors(report, cfg, needed)
     gliner_points = _gliner_points(cfg, needed)
     if any(_missing_modules(extra) for extra in needed):

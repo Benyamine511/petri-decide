@@ -37,7 +37,7 @@ from typing import Any
 
 from ..errors import ConfigError
 from .detectors import detect_pii, normalize_for_detection
-from .gliner import DEFAULT_MODEL, _shared_model, check_prompt_text
+from .gliner import DEFAULT_MODEL, _hub_options, _shared_model, check_prompt_text, check_revision
 
 DETECTOR_TYPE = "gliner-entities"
 DEFAULT_ENTITIES: Mapping[str, str] = {
@@ -58,6 +58,7 @@ DEFAULT_PERSON_LABEL = "personne"
 OPTIONS = frozenset(
     {
         "model",
+        "revision",
         "threshold",
         "min_person_words",
         "entities",
@@ -78,6 +79,8 @@ class GlinerEntitiesDetector:
 
     Args:
         model: Hugging Face repository or local path of the GLiNER2 model.
+        revision: Hugging Face revision (0.5.1); a full commit (40 hexadecimal characters)
+            pins the weights, otherwise ``doctor`` warns.
         threshold: minimum entity confidence, in ]0, 1] (0.1 measured; gliner2's default
             0.5 gave 9.3 % recall).
         min_person_words: words required for an entity of ``person_label`` (≥ 1).
@@ -96,6 +99,7 @@ class GlinerEntitiesDetector:
         self,
         *,
         model: str = DEFAULT_MODEL,
+        revision: str | None = None,
         threshold: float = DEFAULT_THRESHOLD,
         min_person_words: int = 2,
         entities: Mapping[str, str] | None = None,
@@ -110,6 +114,7 @@ class GlinerEntitiesDetector:
         settings = _validated(
             where,
             model=model,
+            revision=revision,
             threshold=threshold,
             min_person_words=min_person_words,
             entities=entities,
@@ -119,6 +124,7 @@ class GlinerEntitiesDetector:
             threads=threads,
         )
         self.model: str = settings["model"]
+        self.revision: str | None = settings["revision"]
         self.threshold: float = settings["threshold"]
         self.min_person_words: int = settings["min_person_words"]
         self.entities: dict[str, str] = settings["entities"]
@@ -138,11 +144,25 @@ class GlinerEntitiesDetector:
             ) from None
         extractor_cls = gliner2.AutoExtractor
         device_name = self.device
+        hub = _hub_options(self.revision)
         self._shared = _shared_model(
-            ("entities", model, device_name),
-            lambda: _eval(extractor_cls.from_pretrained(model), device_name),
+            ("entities", model, device_name, *([f"revision={revision}"] if revision else [])),
+            lambda: _eval(extractor_cls.from_pretrained(model, **hub), device_name),
             shared,
         )
+
+    def describe(self) -> dict[str, Any]:
+        """Description for the provenance (0.5.1)."""
+        return {
+            "type": DETECTOR_TYPE,
+            "model": self.model,
+            "revision": self.revision,
+            "threshold": self.threshold,
+            "min_person_words": self.min_person_words,
+            "entities": dict(self.entities),
+            "person_label": self.person_label,
+            "device": self.device,
+        }
 
     def __call__(self, text: str) -> bool:
         """True if ``text`` contains personal data (rules first, then GLiNER2)."""
@@ -206,6 +226,7 @@ def _validated(where: str, **options: Any) -> dict[str, Any]:
     threads = options.get("threads")
     return {
         "model": model,
+        "revision": check_revision(options.get("revision"), f"{where}.options"),
         "threshold": _threshold(options.get("threshold", DEFAULT_THRESHOLD), where),
         "min_person_words": _positive(
             options.get("min_person_words", 2), f"{where}.options.min_person_words"
