@@ -11,11 +11,12 @@ import json
 import threading
 import time
 import urllib.error
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 
 from petri_decide import ExecutionError, OpenAICompatible, Task
+from quiet_server import QuietThreadingHTTPServer
 
 BODY = json.dumps({"choices": [{"message": {"content": "ok"}}]}).encode()
 
@@ -54,7 +55,7 @@ def server():
         def log_message(self, *args):
             pass
 
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    httpd = QuietThreadingHTTPServer(("127.0.0.1", 0), Handler)
     httpd.daemon_threads = True
     threading.Thread(
         target=httpd.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True

@@ -2,7 +2,7 @@
 
 import json
 import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
 
 import pytest
 from pydantic import BaseModel
@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from helpers import TEMPLATE
 from petri_decide import BudgetExceeded, ExecutionError, OpenAICompatible, Orchestrator, Task
 from petri_decide.execution import extract_json
+from quiet_server import QuietHTTPServer
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -34,7 +35,7 @@ def answer(content):
 
 @pytest.fixture
 def server():
-    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    srv = QuietHTTPServer(("127.0.0.1", 0), Handler)
     srv.requests = []
     srv.reply = answer("bonjour")
     thread = threading.Thread(target=srv.serve_forever, daemon=True)
