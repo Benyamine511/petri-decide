@@ -21,7 +21,7 @@ from ..persistence.store import CheckpointStore, SupportsClaims, SupportsPurge, 
 from ..routing.gate import Decision
 from .state import RunState
 
-__all__ = ["CHECKPOINT_FORMAT", "CHECKPOINT_FORMAT_V1", "CheckpointManager"]
+__all__ = ["CHECKPOINT_FORMAT", "CHECKPOINT_FORMAT_V1", "CheckpointManager", "legacy_force"]
 
 CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
 # 0.5.0 format, without signature: resumable only without audit key, with
@@ -340,3 +340,16 @@ def _warn_integrity(what: str) -> None:
     )
     _LOG.warning(message)
     warnings.warn(message, CheckpointIntegrityWarning, stacklevel=4)
+
+
+def legacy_force(force: bool | None, force_config: bool) -> bool:
+    """``force_config`` after the deprecated ``resume(force=...)`` (SecOps N3)."""
+    if force is None:
+        return force_config
+    warnings.warn(
+        "resume(force=...) is deprecated: use force_config= (modified configuration) or "
+        "accept_unsigned= (unsigned 0.5.0 checkpoint, without audit key only)",
+        DeprecationWarning,
+        stacklevel=3,
+    )
+    return force_config or force

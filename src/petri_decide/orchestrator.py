@@ -21,7 +21,6 @@ import secrets
 import threading
 import time
 import uuid
-import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -32,6 +31,7 @@ from pathlib import Path
 from types import MappingProxyType, TracebackType
 from typing import Any
 
+from ._deprecated import ORCHESTRATOR_MOVED, moved
 from ._run.assembly import (
     build_egress_guard,
     build_executors,
@@ -42,7 +42,7 @@ from ._run.assembly import (
     supply_chain_warnings,
 )
 from ._run.batch import BatchRunner
-from ._run.checkpoints import CheckpointManager
+from ._run.checkpoints import CheckpointManager, legacy_force
 from ._run.emitter import AuditEmitter
 from ._run.state import Counters, Execution, RunState
 from ._version import __version__
@@ -549,14 +549,7 @@ class Orchestrator:
             accept_unsigned: accept an unsigned 0.5.0 checkpoint, only without audit key.
             force: deprecated alias of ``force_config`` (no longer accepts it unsigned).
         """
-        if force is not None:
-            warnings.warn(
-                "resume(force=...) is deprecated: use force_config= (modified configuration) "
-                "or accept_unsigned= (unsigned 0.5.0 checkpoint, without audit key only)",
-                DeprecationWarning,
-                stacklevel=2,
-            )
-            force_config = force_config or force
+        force_config = legacy_force(force, force_config)
         if self._checkpointing.store is None:
             raise CheckpointError("no checkpoint store configured")
         with self._claim(check_run_id(run_id)):
@@ -697,3 +690,6 @@ class Orchestrator:
             f"{state.last_failure} failed (abandonment after failure): no output replaces "
             "it, check result.errors",
         )
+
+
+__getattr__ = moved(__name__, ORCHESTRATOR_MOVED)  # 0.5.0 names (RevueCode RC-N4)

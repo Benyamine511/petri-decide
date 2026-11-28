@@ -20,6 +20,7 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+from .._deprecated import LOADER_MOVED, moved
 from ..audit.hashing import stable_hash
 from ..errors import ConfigError
 from ..net.engine import certain_store_conflicts
@@ -184,3 +185,6 @@ def _fingerprint(raw: Mapping[str, Any], points: list[DecisionPoint]) -> str:
             f"configuration: {exc}; a configuration only contains JSON/YAML values "
             "(texts, numbers, lists, objects)"
         ) from None
+
+
+__getattr__ = moved(__name__, LOADER_MOVED)  # 0.5.0 names (RevueCode RC-N4)
