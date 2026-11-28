@@ -203,7 +203,7 @@ def test_tampered_checkpoint_without_key_does_not_leak_to_a_function(reference, 
         reference, executors={"llm": function_llm(sent)}, checkpoints=store, audit_key_env=None
     )
     with contextlib.suppress(RunError):
-        resumed.resume("victim", force=True)
+        resumed.resume("victim", force_config=True)
     assert not _leaked(sent)
 
 

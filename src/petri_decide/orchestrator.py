@@ -21,6 +21,7 @@ import secrets
 import threading
 import time
 import uuid
+import warnings
 from collections import deque
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -527,22 +528,47 @@ class Orchestrator:
                     future.cancel()
         return results
 
-    def resume(self, run_id: str, *, force: bool = False) -> Result:
+    def resume(
+        self,
+        run_id: str,
+        *,
+        force_config: bool = False,
+        accept_unsigned: bool = False,
+        force: bool | None = None,
+    ) -> Result:
         """Resume an interrupted run from its last checkpoint.
 
         The step in progress at the time of the interruption is replayed (*at least
-        once*). ``force=True`` accepts a checkpoint created with a different configuration.
+        once*).
+
+        Args:
+            run_id: identifier of the run.
+            force_config: accept a checkpoint created with a different configuration.
+            accept_unsigned: accept an unsigned 0.5.0 checkpoint (``checkpoint@1``); only
+                without audit key, refused with a key whatever the options.
+            force: deprecated alias of ``force_config`` (since the second round of 0.5.1,
+                it no longer accepts an unsigned checkpoint).
         """
+        if force is not None:
+            warnings.warn(
+                "resume(force=...) is deprecated: use force_config= (modified configuration) "
+                "or accept_unsigned= (unsigned 0.5.0 checkpoint, without audit key only)",
+                DeprecationWarning,
+                stacklevel=2,
+            )
+            force_config = force_config or force
         if self._checkpointing.store is None:
             raise CheckpointError("no checkpoint store configured")
         with self._claim(check_run_id(run_id)):
-            result = self._resume(run_id, force)
+            result = self._resume(run_id, force_config, accept_unsigned)
         self._apply_retention()
         return result
 
-    def _resume(self, run_id: str, force: bool) -> Result:
+    def _resume(self, run_id: str, force_config: bool, accept_unsigned: bool) -> Result:
         """Resume a run from its checkpoint (configuration and audit key checked)."""
-        state = self._checkpointing.load(run_id, force=force)
+        state = self._checkpointing.load(
+            run_id, force_config=force_config, accept_unsigned=accept_unsigned
+        )
         if state.finished:
             return self._result(state)
         # Events may have been emitted after this checkpoint (up to seq_reserved): start

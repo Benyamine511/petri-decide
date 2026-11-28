@@ -99,6 +99,12 @@ Calibrate the conformal thresholds of a point on the **raw** probabilities of it
 
 Checkpoint unreadable, incompatible with the configuration or not serializable.
 
+### `CheckpointIntegrityWarning`
+
+*exception* — `petri_decide.CheckpointIntegrityWarning`
+
+A checkpoint is resumed while its integrity is not guaranteed (0.5.1, SecOps N3).
+
 ### `CheckpointStore`
 
 *protocol* — `petri_decide.CheckpointStore`

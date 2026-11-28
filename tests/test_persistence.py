@@ -102,7 +102,7 @@ def test_resume_refuses_a_changed_configuration(tmp_path):
     orch = Orchestrator(changed, executors={"llm": ok_llm}, checkpoints=store)
     with pytest.raises(CheckpointError, match="configuration changed"):
         orch.resume("r2")
-    assert orch.resume("r2", force=True).final_state == "deployed"
+    assert orch.resume("r2", force_config=True).final_state == "deployed"
 
 
 def test_resume_errors(tmp_path):
@@ -119,7 +119,7 @@ def test_resume_errors(tmp_path):
         "partial", {"format": "petri-decide/checkpoint@1", "config_hash": orch.config.fingerprint}
     )
     with pytest.raises(CheckpointError, match="incomplet"):
-        orch.resume("partial")
+        orch.resume("partial", accept_unsigned=True)
 
 
 def test_non_serializable_output_fails_early():

@@ -120,7 +120,7 @@ def test_checkpoint_manager_round_trips_a_state_on_its_own():
     )
     manager.save(state)
     assert state.seq_reserved == 9
-    restored = manager.load("r1", force=False)
+    restored = manager.load("r1")
     assert (restored.task.text, restored.task.data, restored.path) == ("hello", {"k": 1}, ["go"])
     assert manager.purge() == []  # no retention configured
 

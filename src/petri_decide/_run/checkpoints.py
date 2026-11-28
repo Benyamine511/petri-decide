@@ -14,7 +14,7 @@ from typing import Any
 from .._version import __version__
 from ..audit.chain import DEFAULT_AUDIT_KEY_ENV, AuditHasher
 from ..config.loader import WorkflowConfig
-from ..errors import CheckpointError, RunLockedError
+from ..errors import CheckpointError, CheckpointIntegrityWarning, RunLockedError
 from ..execution.task import Task
 from ..persistence.codec import decode, encode
 from ..persistence.store import CheckpointStore, SupportsClaims, SupportsPurge, locked_message
@@ -24,7 +24,8 @@ from .state import RunState
 __all__ = ["CHECKPOINT_FORMAT", "CHECKPOINT_FORMAT_V1", "CheckpointManager"]
 
 CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
-# 0.5.0 format, without signature: still resumable without audit key (or with force=True).
+# 0.5.0 format, without signature: resumable only without audit key, with
+# accept_unsigned=True (second round of 0.5.1, SecOps N3).
 CHECKPOINT_FORMAT_V1 = "petri-decide/checkpoint@1"
 
 # Runs in progress in this process, per checkpoint store (None: without store).
@@ -114,8 +115,16 @@ class CheckpointManager:
         checkpoint["mac"] = self._hasher.checkpoint_mac(checkpoint)
         self.store.save(state.run_id, checkpoint)
 
-    def load(self, run_id: str, *, force: bool) -> RunState:
-        """State of a saved run, after the format, audit key, integrity and config checks."""
+    def load(
+        self, run_id: str, *, force_config: bool = False, accept_unsigned: bool = False
+    ) -> RunState:
+        """State of a saved run, after the format, audit key, integrity and config checks.
+
+        Args:
+            run_id: identifier of the run.
+            force_config: accept a checkpoint created with another configuration.
+            accept_unsigned: accept an unsigned 0.5.0 checkpoint, without audit key only.
+        """
         if self.store is None:
             raise CheckpointError("resume requires a checkpoint store (checkpoints=...)")
         saved = self.store.load(run_id)
@@ -124,27 +133,39 @@ class CheckpointManager:
         if saved.get("format") not in (CHECKPOINT_FORMAT, CHECKPOINT_FORMAT_V1):
             raise CheckpointError("unknown checkpoint format")
         self._check_audit_key(saved)
-        self._check_integrity(saved, force)
-        if saved["config_hash"] != self._config.fingerprint and not force:
+        self._check_integrity(saved, accept_unsigned)
+        if saved["config_hash"] != self._config.fingerprint and not force_config:
             raise CheckpointError(
-                "the configuration changed since this checkpoint (force=True to override)"
+                "the configuration changed since this checkpoint (force_config=True, "
+                "CLI --force-config, to override)"
             )
         return self._restore(saved)
 
-    def _check_integrity(self, saved: Mapping[str, Any], force: bool) -> None:
-        """Refuse an altered checkpoint (0.5.1, SecOps M3).
+    def _check_integrity(self, saved: Mapping[str, Any], accept_unsigned: bool) -> None:
+        """Refuse an altered checkpoint (0.5.1, SecOps M3 then N3).
 
         The text must match its fingerprint, and the whole checkpoint its ``mac``: HMAC
         with the audit key (an attacker without the key cannot forge it), plain SHA-256
-        without key (detects corruption and naive edits only). A 0.5.0 checkpoint (no
-        signature) is resumed without key, or with ``force=True``.
+        without key (detects corruption and naive edits only: a
+        :class:`~petri_decide.errors.CheckpointIntegrityWarning` says so at each resume).
+        An unsigned 0.5.0 checkpoint (``checkpoint@1``) is always refused with an audit
+        key (a signed checkpoint rewritten as ``@1`` would bypass the signature), and
+        accepted without key only with ``accept_unsigned=True``.
         """
         if saved.get("format") == CHECKPOINT_FORMAT_V1:
-            if self._hasher.keyed and not force:
+            if self._hasher.keyed:
                 raise CheckpointError(
-                    "checkpoint without signature (petri-decide 0.5.0 format): its integrity "
-                    "cannot be checked; resume it with force=True if you trust its storage"
+                    "unsigned checkpoint (petri-decide 0.5.0 format) refused: an audit key "
+                    "is configured, and a signed checkpoint rewritten in this format would "
+                    "bypass its signature; finish the 0.5.0 runs with 0.5.0, or restart them"
                 )
+            if not accept_unsigned:
+                raise CheckpointError(
+                    "unsigned checkpoint (petri-decide 0.5.0 format): its integrity cannot "
+                    "be checked; resume it with accept_unsigned=True (CLI --accept-unsigned) "
+                    "if you trust its storage"
+                )
+            _warn_integrity("unsigned 0.5.0 checkpoint accepted (accept_unsigned=True)")
             return
         if not saved.get("redacted"):
             expected = saved.get("text_hash")
@@ -164,6 +185,8 @@ class CheckpointManager:
                 "invalid checkpoint signature (mac): checkpoint altered, or signed with "
                 "another audit key; resumption refused"
             )
+        if not self._hasher.keyed:
+            _warn_integrity("checkpoint resumed without audit key")
 
     def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
         """Refuse to extend an audit chain with another key (unverifiable afterwards)."""
@@ -307,3 +330,13 @@ def _decision(d: Mapping[str, Any]) -> Decision:
         prediction_set=tuple(prediction_set) if prediction_set is not None else None,
         content_hash=d["content_hash"],
     )
+
+
+def _warn_integrity(what: str) -> None:
+    """Warn (and log) that a resumed checkpoint is not protected against tampering."""
+    message = (
+        f"{what}: checkpoint integrity is not guaranteed (plain SHA-256, recomputable by "
+        f"anyone who can write the store); set {DEFAULT_AUDIT_KEY_ENV} to sign checkpoints"
+    )
+    _LOG.warning(message)
+    warnings.warn(message, CheckpointIntegrityWarning, stacklevel=4)

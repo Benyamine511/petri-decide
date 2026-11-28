@@ -137,7 +137,7 @@ def test_checkpoint_written_by_0_3_0_resumes_without_reusing_seq():
     saved["format"] = "petri-decide/checkpoint@1"
     store.save("r", saved)
     emitted_before = max(_seqs(memory, "r"))
-    Orchestrator(TEMPLATE, audit=memory, checkpoints=store).resume("r")
+    Orchestrator(TEMPLATE, audit=memory, checkpoints=store).resume("r", accept_unsigned=True)
     seqs = _seqs(memory, "r")
     _assert_unique_increasing(seqs)
     resumed = next(e for e in memory.events if e.kind == "run_resumed")

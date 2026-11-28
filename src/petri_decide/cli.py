@@ -128,7 +128,15 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("run_id")
     resume.add_argument("--checkpoints", required=True)
     resume.add_argument("--audit")
-    resume.add_argument("--force", action="store_true", help="accept a modified configuration")
+    resume.add_argument(
+        "--force-config", action="store_true", help="accept a modified configuration"
+    )
+    resume.add_argument(
+        "--accept-unsigned",
+        action="store_true",
+        help="accept an unsigned 0.5.0 checkpoint (without audit key only)",
+    )
+    resume.add_argument("--force", action="store_true", help="deprecated alias of --force-config")
     resume.add_argument("--retention", help="as for run: 30d, 12h...")
     resume.add_argument("--allow-approve-all", action="store_true", help="as for run")
     resume.add_argument("--require-audit-key", action="store_true", help="as for run")
@@ -448,7 +456,11 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
     )
     _check_reviewers(orchestrator, args)
     with orchestrator:
-        result = orchestrator.resume(args.run_id, force=args.force)
+        result = orchestrator.resume(
+            args.run_id,
+            force_config=args.force_config or args.force,
+            accept_unsigned=args.accept_unsigned,
+        )
     print(json.dumps(result.to_dict(), ensure_ascii=False), file=out)
     return 0
 

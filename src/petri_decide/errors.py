@@ -13,6 +13,7 @@ __all__ = [
     "BudgetExceeded",
     "BudgetExceededError",
     "CheckpointError",
+    "CheckpointIntegrityWarning",
     "ConfigError",
     "ContractViolation",
     "ContractViolationError",
@@ -73,6 +74,15 @@ class RunError(PetriDecideError):
 
 class CheckpointError(PetriDecideError):
     """Checkpoint unreadable, incompatible with the configuration or not serializable."""
+
+
+class CheckpointIntegrityWarning(UserWarning):
+    """A checkpoint is resumed while its integrity is not guaranteed (0.5.1, SecOps N3).
+
+    Without audit key, the checkpoint ``mac`` is a plain SHA-256 that anyone able to
+    write the store can recompute: it detects corruption, not an attacker. Also emitted
+    when an unsigned 0.5.0 checkpoint is accepted with ``accept_unsigned=True``.
+    """
 
 
 class RunLockedError(CheckpointError):

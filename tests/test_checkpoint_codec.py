@@ -150,7 +150,7 @@ def test_resume_reads_a_0_3_0_checkpoint(tmp_path):
     store.save("r1", saved)
     result = Orchestrator(
         TEMPLATE, executors={"llm": _ok}, checkpoints=store, checkpoint_models=[Reco]
-    ).resume("r1")
+    ).resume("r1", accept_unsigned=True)  # unsigned format: explicit since 0.5.1
     assert result.data == {"m": Reco(reco="C"), "l": [1]}
 
 
