@@ -444,7 +444,7 @@ def test_keyed_gate_does_not_hash_the_content_twice(monkeypatch):
     def forbidden(text):
         raise AssertionError("sha256 of the content computed then discarded")
 
-    monkeypatch.setattr(gate_module, "sha256_text", forbidden)
+    monkeypatch.setattr(gate_module, "sha256_text", forbidden, raising=False)
     sink = MemoryAuditSink()
     Orchestrator(TEMPLATE, audit=sink, audit_key=KEY).run(SIMPLE)
     decisions = [e for e in sink.events if e.kind == "decision"]

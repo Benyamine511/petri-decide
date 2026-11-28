@@ -10,7 +10,6 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from petri_decide import ContractViolation, MalformedInput
-from petri_decide.audit.hashing import sha256_text
 from petri_decide.routing import Constraint, DecisionGate, DecisionPoint, LabelSpec
 from petri_decide.routing.adjust import adjust_probabilities
 from petri_decide.routing.conformal import fit_conformal
@@ -129,7 +128,7 @@ def test_decision_invariants(p, constraints, flags, tau, cal_index):
     json.dumps(d.to_dict())
     # 6. deterministic / idempotent
     assert gate.decide(TEXTS[flags]) == d
-    assert d.content_hash == sha256_text(TEXTS[flags])
+    assert d.content_hash == ""  # RC-N5: no plain SHA-256 without a caller hash
 
 
 @SETTINGS

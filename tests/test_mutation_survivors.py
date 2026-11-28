@@ -14,7 +14,6 @@ import pytest
 
 from helpers import FixedRouter
 from petri_decide import ConformalCalibration, ContractViolation
-from petri_decide.audit import sha256_text
 from petri_decide.routing import (
     Constraint,
     DecisionGate,
@@ -230,7 +229,10 @@ def test_label_already_moved_does_not_stop_the_next_ones():
 def test_malformed_decision_fields():
     decision = _gate({"a": 1.0, "b": 0.0, "h": 0.0}).decide(None)
     assert decision == Decision.fallback(
-        "p", "err", Reason.MALFORMED, content_hash=sha256_text(repr(None))
+        "p",
+        "err",
+        Reason.MALFORMED,
+        content_hash="",  # RC-N5: no plain SHA-256
     )
     assert decision.probabilities == {} and decision.point == "p"
 

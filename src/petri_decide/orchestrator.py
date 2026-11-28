@@ -434,7 +434,9 @@ class Orchestrator:
         name = point or next(iter(self.gates))
         if name not in self.gates:
             raise ConfigError(f"unknown decision point {name!r}")
-        return self.gates[name].decide(text)
+        # HMAC with a key, "" without: no unsalted SHA-256 (second round, RevueCode RC-N5).
+        content_hash = self._hasher.fingerprint_text(text if isinstance(text, str) else repr(text))
+        return self.gates[name].decide(text, content_hash=content_hash or "")
 
     # -- execution -------------------------------------------------------------------
 

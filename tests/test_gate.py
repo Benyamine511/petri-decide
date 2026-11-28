@@ -129,7 +129,7 @@ def test_unknown_detector_is_rejected():
 
 def test_decision_never_contains_the_text():
     d = gate({"a": 0.8, "b": 0.1, "h": 0.1}).decide("CONFIDENTIEL-123")
-    assert d.content_hash.startswith("sha256:")
+    assert d.content_hash == ""  # no plain SHA-256 of the text (RC-N5)
     assert "CONFIDENTIEL" not in str(d.to_dict())
 
 

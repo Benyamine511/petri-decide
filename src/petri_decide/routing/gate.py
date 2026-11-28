@@ -35,7 +35,7 @@ from enum import StrEnum
 from types import MappingProxyType
 from typing import Any
 
-from ..audit.hashing import sha256_text, stable_hash
+from ..audit.hashing import stable_hash
 from ..errors import ConfigError, ContractViolation, MalformedInput
 from .adjust import adjust_probabilities, check_bias, check_temperature
 from .detectors import Detector
@@ -498,13 +498,14 @@ class DecisionGate:
             also_check: other texts the detectors must inspect (0.5.1): with ``field``,
                 the request text that the executors will receive. Their flags apply to
                 the decision like those of ``text``.
-            content_hash: fingerprint of ``text`` already computed by the caller (0.5.1:
-                the orchestrator passes its HMAC, or ``""`` without audit key); ``None``:
-                SHA-256 of the text, as before.
+            content_hash: fingerprint of ``text`` computed by the caller (0.5.1: the
+                orchestrator passes its HMAC, or ``""`` without audit key); ``None``:
+                ``""`` since the second round of 0.5.1 (RevueCode RC-N5; it was the plain
+                SHA-256 of the text, which a dictionary of short texts reverses).
         """
         point = self.point
         if content_hash is None:
-            content_hash = sha256_text(text if isinstance(text, str) else repr(text))
+            content_hash = ""
         problem = self.problem(text)
         if problem is not None:
             if point.error is None:
