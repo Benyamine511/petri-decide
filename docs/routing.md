@@ -66,35 +66,46 @@ It spots, with regular expressions **and checksums** (to limit false positives):
 
 | Data | Recognized forms |
 |---|---|
-| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr`, `jean chez exemple point fr` |
-| phone | `06 12 34 56 78`, `06.12.34.56.78`, `06/12/34/56/78`, `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …` |
+| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr`, `jean.dupont chez exemple point bzh` (any domain; a bare `chez` needs an address-like name, with `.`, `_` or a digit: `jean chez exemple point bzh` is not flagged), `jean at-sign exemple.fr`, `jean ⓐ exemple.fr`; the SSH forms `git@host:repo` (also `hg@`, `svn@`) are not e-mails |
+| phone | `06 12 34 56 78` with one consistent separator (space, `.`, `-`), `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …`; digit groups separated by anything (`06|12|34|56|78`, `06 12 34 suivi de 56 78`), written in words (`zéro six douze…`, `zero six one two…`) or mixed, as long as the groups are regular and start with 0 or +33 |
 | IBAN | upper or lower case, grouped or not, **mod 97 key checked** (country length checked) |
 | NIR (French social security number) | 15 digits grouped or not, Corsica `2A`/`2B`, **key checked** |
-| bank card | 13 to 19 digits, **Luhn checked** (a grouped SIRET `3-3-3-5` is ignored) |
-| street address (0.5.1) | a number followed by a street type: `12 rue de la Paix`, `3 bis avenue Foch` |
-| date of birth (0.5.1) | a date introduced by `né le`, `née le`, `date de naissance`, `DOB` or `born on` |
+| bank card | 13 to 19 digits, grouped by any separator, **Luhn checked** (a grouped SIRET `3-3-3-5` is ignored) |
+| street address (0.5.1) | a number, a street type and a name: `12 rue de la Paix`, `12 r. de la Paix`, `3 bis avenue Foch`, `5 place Bellecour`, `10 Downing Street` |
+| date of birth (0.5.1) | a date introduced by `né le`, `née le`, `date de naissance`, `DOB`, `date of birth` or `born on`, numeric or with the month in letters (`née le 3 avril 1985`) |
 
-**Normalization (0.5.1).** The rules run on the raw text **and** on normalized variants,
-so that a copy-paste or a disguise does not hide a format the detector covers: Unicode
-NFKC (full-width characters), invisible characters removed (zero-width spaces, soft
-hyphens, bidi marks), non-ASCII digits (Arabic-Indic...) turned into ASCII, ideographic
-full stops, HTML entities (`&#64;`) and URL encoding (`%40`) decoded, runs of spaces
-collapsed, `/` `_` `.` separators, connector words between digit groups
-(`06 12 34 puis 56 78`), French numbers written in words (`zéro six, douze...`) and
-base64 chunks (decoded once). The e-mail rule is linear: 0.013 s on a 20,000-character
-input that took 12.4 s with 0.5.0.
+**Normalization (0.5.1, second round).** The rules run on the raw text **and** on
+normalized variants, so that a copy-paste or a disguise does not hide a format the
+detector covers: Unicode NFKC (full-width characters), every invisible format character
+removed (category Cf: zero-width spaces, soft hyphens, bidi marks, tag characters; and
+variation selectors), non-ASCII and circled digits turned into ASCII, the letter O
+inside digit groups read as 0, `@` lookalikes, HTML entities (`&#64;`), URL encoding
+(`%40`), `\uXXXX`, `\xXX` and quoted-printable escapes decoded, characters spaced out
+or joined by separators (`j.e.a.n`, `0-6-1-2`) put back together, French and English
+numbers written in words, and base64 chunks (decoded up to twice). The rules stay
+linear: under 0.25 s on 40,000-character adversarial inputs.
 
-**Limits**: it sees neither names, nor cities alone, nor a date of birth without one of
-the keywords above, nor numbers written in words in another language than French, nor
-identifiers without checksum or fixed format (driving licence, passport, tax number); an
-IBAN, a NIR or a card with a wrong key (typo) is not spotted, nor a value reworded in a
-way that needs understanding the sentence. It is a safety net, not a guarantee (see
+**False alarms (second round).** A date with a time (`12/03/2025 14:30`), a list of
+numbers (`articles 3, 7, 12 et 15`), a version, an amount or a reference no longer
+looks like a phone number: recombined groups must form a phone number with a regular
+grouping or a card passing Luhn. A street needs a number, a street type and a name
+(`5 place` alone is not an address). Technical e-mail addresses (`support@…`,
+`noreply@…`) **are** flagged: they are e-mail addresses.
+
+**Limits**: it sees neither names, nor cities alone, nor an address without a number,
+nor a date of birth without one of the keywords above, nor IP addresses, licence
+plates, passports, driving licences, tax numbers and other identifiers without checksum
+or fixed format; an IBAN, a NIR or a card with a wrong key (typo) is not spotted, nor a
+value encoded in hexadecimal, base32 or ROT13, reversed, or reworded in a way that needs
+understanding the sentence. It is a safety net, not a guarantee (see
 [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
 
-Measured with 0.5.1: the 33 variants of the 0.5.0 security audit are all spotted (23
-reached the LLM with 0.5.0), 0 false alarm on 891 texts without personal data, and
-183/360 texts with personal data of the labeled corpus (158/360 with 0.5.0), none of the
-104 whose only personal data is a name. In the GLiNER study (300 texts with personal
+Measured with the second round of 0.5.1: the 33 variants of the 0.5.0 security audit
+are all spotted; of the 40 variants of the 0.5.1 counter-audit, 30 are spotted (the 22
+in a declared format all are) and 10 are not (the limits above); 0/265 false alarms on
+the counter-audit's benign corpus (41/265 before) and 0 on the author's 891 texts
+without personal data; 185/360 texts with personal data of the labeled corpus (183/360
+before, 158/360 with 0.5.0), none of the 104 whose only personal data is a name. In the GLiNER study (300 texts with personal
 data and 300 without, measured with the rules of 0.5.0): **52.7 % recall for 0 % false
 alarms**; all the injected e-mails, IBANs, NIRs and phone numbers were spotted, none of
 the 44 names nor of the 18 addresses. Combined with GLiNER2 entity extraction (PyTorch,

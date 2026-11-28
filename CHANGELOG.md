@@ -6,14 +6,64 @@ French, as they were published; a French README is available in
 
 ## 0.5.1 — 2026-11-28
 
-Fixes every finding of the three 0.5.0 reviews (code, security, tests). Several fixes
-change a default or refuse what 0.5.0 accepted: read
+Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the
+findings of the counter-review of 0.5.1 (second round, below). Several fixes change a
+default or refuse what 0.5.0 accepted: read
 [docs/migration-0.5.1.md](docs/migration-0.5.1.md) before upgrading.
+
+### Second round (counter-review of 0.5.1)
+
+- **Every executor is egress-guarded** (SecOps N1): Python functions and objects too,
+  not only `openai` / `pydantic-ai` (a function can call a model itself). For an
+  executor that is not a built-in LLM executor, the task `data` is checked as well.
+  Opt-outs, all listed by `verify`: `sends_to_llm = False` on local code (the built-in
+  `echo` declares it), `egress_guard: false` (now also on `python` executors),
+  `egress_exempt`, `Orchestrator(egress_guard=False)`.
+- Without any protective detector (no routing point, no `pii`), the egress guard uses
+  the built-in `pii` detector, and `verify` says so (SecOps N5).
+- `pii` detector generalized (SecOps N2): every invisible format character removed,
+  circled digits, letter O for zero, `@` lookalikes, `chez` with any domain, at-sign
+  forms, spaced characters, `\uXXXX` / `\xXX` / quoted-printable escapes, nested base64,
+  English numbers in words, digit groups separated by anything but kept only when they
+  form a regular phone grouping or a Luhn-valid card, street types abbreviated, birth
+  dates with the month in letters. Counter-audit: 36/40 new variants missed → 10/40
+  (0/22 in a declared format); recall on the labeled corpus 183 → 185/360.
+- False alarms down (SecOps N4): one consistent separator for French phone numbers,
+  dates with times and lists of numbers no longer flagged, stricter street rule, SSH
+  `git@` remotes ignored. Counter-audit benign corpus: 41/265 → 0/265; author corpora
+  unchanged at 0/891.
+- Checkpoints (SecOps N3): `resume(force_config=, accept_unsigned=)` and CLI
+  `--force-config` / `--accept-unsigned` replace `force` (deprecated alias of
+  `force_config`, which no longer accepts an unsigned checkpoint); `checkpoint@1` is
+  always refused with an audit key; `CheckpointIntegrityWarning` at each resume without
+  key.
+- Audit (SecOps F1, N6): `run_started` events are emitted in the order of their number
+  and `verify_audit` refuses runs out of order (`ordered=False` for an export sorted by
+  run); `JsonlAuditSink` keeps the head of each instance in `FILE.head`, and
+  `verify_audit` / `audit-verify --head` report the last runs deleted.
+- Audit keys (SecOps I8): the entropy estimate discounts sequences, keyboard rows,
+  repeated blocks and common words; no more "-0 bits" message.
+- Supply chain (SecOps E3): `SupplyChainWarning` (logged, listed by `verify`) for a
+  GLiNER model without a pinned commit and for an ONNX export without the `sha256` of
+  `gliner_onnx.py`.
+- Calibration context (RevueCode RC-N1, RC-N2): no longer bound to the export path nor
+  to the `device`, but to the export content (model SHA-256); a calibration fitted or
+  loaded without context warns.
+- `recommend_tau` raises `ValueError` in conservative mode for rows without `routed`
+  instead of returning `None` silently (RevueCode RC-N3).
+- The 11 constants removed from `petri_decide.orchestrator` and
+  `petri_decide.config.loader` are importable again, with a `DeprecationWarning`
+  (RevueCode RC-N4).
+- `decide()` without audit key no longer exposes the plain SHA-256 of the text
+  (`content_hash == ""`) (RevueCode RC-N5).
+- Tests: one red test per finding before its fix; coverage 97.06 % → 97.90 % after the
+  second-round fixes (RevueCode RC-N7, threshold 97 % kept).
 
 ### Changed (breaking, safety or reliability)
 
 - **Egress guard**: before each call of an LLM executor (`openai`, `pydantic-ai`, or any
-  executor with `sends_to_llm = True`), the protective detectors of the workflow (`pii`,
+  executor with `sends_to_llm = True`; every executor since the second round), the
+  protective detectors of the workflow (`pii`,
   `gliner-entities` and every detector used by a constraint) run on the exact content
   about to be sent (request text and summary of previous failures). A raised flag
   sends nothing: the execution fails with `EgressBlocked` and the net follows
@@ -33,8 +83,8 @@ change a default or refuse what 0.5.0 accepted: read
   `conformal@1` files (0.5.0) are still read, without this check (RevueCode M2).
 - Checkpoints are written as `checkpoint@2`, signed (`mac`, HMAC with a sub-key of the
   audit key, plain SHA-256 without key) with a `text_hash`; a modified checkpoint is
-  refused at resumption. A 0.5.0 `checkpoint@1` is resumed without key, or with
-  `force=True` / `--force` when a key is set (SecOps M3).
+  refused at resumption. A 0.5.0 `checkpoint@1` is resumed only without key, with
+  `accept_unsigned=True` (second round; first round: `force=True`) (SecOps M3, N3).
 - Audit without key: no content fingerprint is written (`input_hash` is `"unkeyed"`,
   no `content_hash` / `output_hash` / `error_hash`): the plain SHA-256 of 0.5.0 could be
   reversed by enumeration. A warning is logged and `verify` reports it;
@@ -95,7 +145,9 @@ change a default or refuse what 0.5.0 accepted: read
   tokenizer) checked **before** the export's code runs; `doctor` warns when they are not
   pinned; richer provenance (SecOps E3, RevueCode M2).
 - Audit chained across runs (`extra.instance`, `extra.instance_seq` on `run_started`):
-  `audit-verify` reports a deleted run and a run replayed from another file (SecOps F1).
+  `audit-verify` reports a deleted run and a run replayed from another file; since the
+  second round, also runs out of order and, with the head kept next to the file, the
+  last runs deleted (SecOps F1, N6).
 - The interactive reviewer escapes ANSI and bidi characters before display (SecOps F2).
 - CI: actions pinned by commit, hashed requirements, build and pip-audit in CI, CI on
   pushes to `main` or `master` and on every pull request, coverage gate (97 %), ruff and mypy on 3.11 and 3.13 (SecOps

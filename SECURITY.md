@@ -41,12 +41,30 @@ Any bypass of a guarantee described in the documentation, for example:
 
 - **A configuration is code**: `callable`, `class`, `output_type`, hooks and the
   `gliner_onnx.py` of an ONNX export are executed at load time. Only load trusted
-  configurations and exports ([Configuration](docs/configuration.md#executors)).
+  configurations and exports ([Configuration](docs/configuration.md#executors)). An
+  export without `sha256:` for `gliner_onnx.py`, or a GLiNER model without a 40-character
+  commit `revision:`, is loaded with a `SupplyChainWarning` (also listed by `verify` and
+  `doctor`), not refused.
 - **Checkpoints** contain the request, the data and the outputs **in clear text**:
   protect their folder and purge them
   ([Persistence](docs/persistence.md#retention-purging-finished-checkpoints)).
+- **Without audit key, checkpoint integrity is not guaranteed**: their `mac` is a plain
+  SHA-256 that anyone able to write the store can recompute. It detects corruption and
+  naive edits only; each resume without key emits a `CheckpointIntegrityWarning`. With a
+  key, an altered checkpoint is refused, and an unsigned 0.5.0 checkpoint (or a signed
+  one rewritten as such) is always refused.
 - An **unsigned** audit is chained (SHA-256) but can be entirely recomputed by someone
   who rewrites the whole file ([Production](docs/production.md#signed-audit)).
+- **Tail truncation of the audit** is detected through the head that `JsonlAuditSink`
+  keeps next to the file (`FILE.head`), not from the file alone: someone who rolls back
+  **both** the file and its head to an earlier state is not detected, nor is the
+  deletion of the last runs of a list of events verified without head (`head=`). Copy
+  the head to a write-once storage if that matters.
+- **Egress opt-outs**: every executor, Python functions included, is checked by the
+  egress guard by default; an executor declared local (`sends_to_llm = False`, the
+  built-in `echo`) or exempted (`egress_guard: false`, `egress_exempt`,
+  `Orchestrator(egress_guard=False)`) is not, and `verify` lists it. What such an
+  executor sends is your responsibility.
 - The built-in `pii` detector is a safety net, not a guarantee: see
   [Semantic limits of the PII detectors](#semantic-limits-of-the-pii-detectors).
 - Routing accuracy and the quality of a model's answers are **measured**; they are not
@@ -54,29 +72,55 @@ Any bypass of a guarantee described in the documentation, for example:
 
 ## Semantic limits of the PII detectors
 
-The egress guard (0.5.1) only blocks what a detector flags. What the detectors cannot
+The egress guard only blocks what a detector flags (by default the built-in `pii`
+detector when the workflow declares no protective detector). What the detectors cannot
 see reaches the model, and is **not** treated as a vulnerability:
 
-- **The `pii` detector reads formats, not meaning.** Since 0.5.1 it normalizes its input
-  before matching (Unicode NFKC, invisible characters, non-ASCII digits, HTML and URL
-  encoding, base64 chunks, separators and connector words between digit groups, French
-  numbers written in words), and recognizes street addresses and dates of birth
-  introduced by a keyword (`né le`, `date de naissance`, `DOB`, `born on`). It still
-  does not see: **names** alone, cities alone, a date of birth without such a keyword,
-  numbers written in words in another language than French, identifiers without a
-  checksum or a fixed format (driving licence, passport, tax numbers), an IBAN, a NIR or a
-  card with a wrong check digit, and anything split, reworded or encoded in a way that
-  needs understanding the sentence (a phone number given as a riddle, digits spread
-  over several messages, an encoding other than base64/URL/HTML, a translation).
-- **Measured** with 0.5.1 (`detect_pii`, no model): the 33 variants of the 0.5.0 security
-  audit (23 obfuscations that reached the LLM with 0.5.0, 10 controls) are all flagged,
-  0 reaches the LLM; 0 false alarm on 891 texts without personal data (314 of the
-  labeled PII corpus, 538 routing requests, 39 tricky benign texts with numbers, dates,
-  versions and references). On the 360 texts with personal data of the labeled corpus,
-  recall is **183/360 (50.8 %)**, 158/360 with 0.5.0: every e-mail, IBAN, NIR and French
-  phone number is found, but **0 of the 104 texts whose only personal data is a name**,
-  and only part of the driving licence (10/25), tax (4/17) and card numbers that fail
-  their checksum (9/24).
+- **The `pii` detector reads formats, not meaning.** It runs on the raw text and on
+  normalized variants of it: Unicode NFKC, every invisible format character (category
+  Cf, tag characters, variation selectors) removed, non-ASCII and circled digits, the
+  letter O used as a zero in digit groups, `@` lookalikes (`ⓐ`), `[at]`, `(arobase)`,
+  `chez` (bare, only after an address-like name with `.`, `_` or a digit), `at-sign`,
+  `[dot]`, `point`, letters or digits spaced or joined by any
+  separator, HTML entities, URL, `\uXXXX`, `\xXX` and quoted-printable escapes, base64
+  chunks (nested twice), French and English numbers written in words. Digit groups
+  separated by anything (symbols, punctuation, a list word such as `puis`, `suivi de`,
+  `then`) are recombined, and kept only if they form a phone number with a regular
+  grouping (starting with 0 or +33) or a card passing Luhn. It also recognizes street
+  addresses (number, street type, name) and dates of birth introduced by a keyword
+  (`né le`, `date de naissance`, `DOB`, `born on`...), numeric or with the month in
+  letters.
+- **What it does not see**: **names** alone, cities alone, an address without a number,
+  a date of birth without such a keyword, an IP address, a licence plate, a passport or
+  driving licence number, tax numbers and other identifiers without a checksum or a
+  fixed format, an IBAN, a NIR or a card with a wrong check digit, and encodings or
+  rewordings that need understanding (hexadecimal or base32 of an e-mail, ROT13,
+  digits reversed or given as a riddle, digits spread over several messages, a
+  translation).
+- **Technical addresses are flagged**: an e-mail such as `support@vendor.com`,
+  `noreply@...` or `git@github.com:org/repo` is an e-mail for the detector (except the
+  `git@`/`hg@`/`svn@` SSH forms) and blocks the call; exempt the executor or route such
+  texts elsewhere if they are legitimate.
+- **Measured** (second round of 0.5.1, `detect_pii`, no model, commit `f93f25a` and
+  later):
+  - the 40 new variants of the 0.5.1 security counter-audit: **30 flagged, 10 not**
+    (`address_no_number`, `base32_email`, `birth_other_wording`, `hex_email`,
+    `ip_address`, `license_plate`, `name_only`, `passport_number`, `reversed_phone`,
+    `rot13_phone_words`); the 22 of them that use a format this page declared covered
+    are all flagged (36/40 missed before the second round, 22/22 of the declared ones);
+    20 further unseen variants of the same classes, written for the tests, are flagged;
+  - the 33 variants of the 0.5.0 audit remain flagged (tests);
+  - false alarms: **0/265** on the counter-audit's benign corpus (41/265 before the
+    second round: dates with times, lists of numbers, street-like phrases, `git@`);
+    12/277 on its full corpus, the 12 being 8 technical e-mail addresses and 4 texts
+    the audit itself marked ambiguous; 0/314, 0/538 and 0/39 on the author's corpora
+    (labeled texts without personal data, routing requests, tricky benign texts);
+  - recall on the 360 texts with personal data of the labeled corpus: **185/360
+    (51.4 %)** (183/360 before the second round, 158/360 with 0.5.0). Every e-mail
+    (79/79), IBAN (23/23), NIR (25/25) and French phone number of the corpus is found;
+    **0 of the 104 texts whose only personal data is a name**; driving licence numbers
+    11/25, cards failing their checksum or unformatted 9/24, tax numbers 4/17,
+    passports 7/12.
 - **`gliner-entities`** (GLiNER2 named entities, PyTorch) adds names and free-form
   addresses; combined with the `pii` rules it reached 86.0 % recall for 2.3 % false
   alarms in the GLiNER study (French, 300 texts with personal data and 300 without,

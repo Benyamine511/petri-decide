@@ -97,6 +97,14 @@ workflow = petri_decide.load("my-project/workflow.yaml", executors={"llm": analy
 print(workflow.run("Compare les offres A et B").output)
 ```
 
+Like every executor, `analyze` is protected by the **egress guard**: if the text (or the
+task `data`) carries personal data that a detector flags, it is not called and the
+execution fails with `EgressBlocked`. A function that never sends its input to a model
+can say so with `analyze.sends_to_llm = False`; an executor allowed to read personal data
+is exempted explicitly (`egress_exempt=["llm"]`, or `egress_guard: false` in YAML).
+`workflow.verify()` lists every executor left unguarded
+([Configuration](configuration.md#executors)).
+
 ## 5. Call a real LLM
 
 ```bash
