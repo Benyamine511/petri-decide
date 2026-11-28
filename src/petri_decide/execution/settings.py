@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import math
 from typing import Any
+from urllib.parse import urlparse
 
 
 def check_generation_settings(temperature: object, max_tokens: object) -> None:
@@ -55,3 +56,36 @@ def alias(name: str, value: Any, old_name: str, old_value: Any) -> Any:
     if value is not None:
         raise ValueError(f"{name} and {old_name} designate the same setting: give only one")
     return old_value
+
+
+LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
+"""Hosts reached in plain HTTP without ``allow_insecure_http`` (loopback)."""
+
+
+def check_base_url(base_url: object, allow_insecure_http: bool = False) -> str:
+    """Validate the address of an LLM server (0.5.1, SecOps F4).
+
+    Only ``http`` and ``https`` are accepted (no ``file:``, no ``ftp:``), with a host.
+    Plain ``http`` to a host other than the loopback sends the key and the prompts in
+    clear: refused unless ``allow_insecure_http=True`` (trusted local network).
+
+    Raises:
+        ValueError: with a message that names ``base_url``.
+    """
+    if not isinstance(base_url, str):
+        raise ValueError("base_url: text expected")
+    parsed = urlparse(base_url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise ValueError(
+            f"base_url {base_url!r}: http(s)://host[:port]/... expected (scheme "
+            f"{parsed.scheme or 'missing'!r} refused)"
+        )
+    host = parsed.hostname.lower()
+    local = host in LOCAL_HOSTS or host.startswith("127.")
+    if parsed.scheme == "http" and not local and not allow_insecure_http:
+        raise ValueError(
+            f"base_url {base_url!r}: plain http to a remote host sends the API key and the "
+            "prompts in clear; use https, or allow_insecure_http=True for a trusted local "
+            "network"
+        )
+    return base_url

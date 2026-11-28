@@ -149,7 +149,7 @@ def test_yaml_keys_for_both_executors():
         {
             "type": "pydantic-ai",
             "model": "m",
-            "base_url": "http://x/v1",
+            "base_url": "https://x/v1",
             "timeout": 20,
             "temperature": 0,
             "settings": {"seed": 1},
@@ -168,7 +168,7 @@ def test_yaml_keys_for_both_executors():
         {"type": "openai", "model": "m", "max_tokens": "beaucoup"},
         {"type": "openai", "model": "m", "max_tokens": 0},
         {"type": "openai", "model": "m", "extra_body": [1]},
-        {"type": "pydantic-ai", "model": "m", "base_url": "http://x/v1", "settings": "x"},
+        {"type": "pydantic-ai", "model": "m", "base_url": "https://x/v1", "settings": "x"},
     ],
 )
 def test_yaml_invalid_settings_are_config_errors(spec):

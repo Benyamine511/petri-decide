@@ -30,9 +30,17 @@ def test_finished_checkpoint_can_drop_raw_data(tmp_path):
     assert dict(again.data) == {} and again.output is None
 
 
-def test_default_keeps_finished_data(tmp_path):
+def test_default_erases_finished_data_since_0_5_1(tmp_path):
     store = FileCheckpointStore(tmp_path)
     Orchestrator(TEMPLATE, checkpoints=store).run(TEXT, run_id="r1", data={"client": "Jean"})
+    saved = store.load("r1")
+    assert saved["text"] == "" and saved["data"] == {} and saved["redacted"]
+
+
+def test_keep_finished_data_is_opt_in(tmp_path):
+    store = FileCheckpointStore(tmp_path)
+    orch = Orchestrator(TEMPLATE, checkpoints=store, keep_finished_data=True)
+    orch.run(TEXT, run_id="r1", data={"client": "Jean"})
     saved = store.load("r1")
     assert saved["text"] == TEXT and saved["data"] == {"client": "Jean"}
     assert "redacted" not in saved

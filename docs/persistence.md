@@ -114,16 +114,18 @@ purge that fails (disk, permissions) never makes the run fail: it emits a
 `RuntimeWarning`. `retention` without a storage able to purge (`SupportsPurge`) raises
 `ConfigError` at construction.
 
-To **never** keep the raw data of a finished run, even before the purge:
+Since 0.5.1 the raw data of a finished run are **not kept by default**
+(`keep_finished_data=False`, SecOps F5); to keep them (replay, debugging), opt in
+explicitly (CLI: `--keep-finished-data`):
 
 <!-- doc-test: fragment (context variables: cfg, store) -->
 ```python
 from petri_decide import Orchestrator
 
-Orchestrator(cfg, checkpoints=store, keep_finished_data=False)
+Orchestrator(cfg, checkpoints=store, keep_finished_data=True)
 ```
 
-The last checkpoint of a finished run then only keeps the path, the decisions (without
+By default, the last checkpoint of a finished run only keeps the path, the decisions (without
 content: fingerprints only), the counters and the final state (`"redacted": true`);
 `resume` of such a run returns this result, without text, `data`, outputs or error
 messages. The result returned by `run` stays complete. An interrupted run keeps

@@ -113,7 +113,7 @@ def test_yaml_accepts_the_same_names_for_both_executors(tmp_path):
     )
     common = {
         "model": "m",
-        "base_url": "http://x/v1",
+        "base_url": "https://x/v1",
         "instructions": "Bref.",
         "output_type": "modeles:S",
         "settings": {"seed": 2},
@@ -133,7 +133,7 @@ def test_yaml_accepts_the_same_names_for_both_executors(tmp_path):
     assert legacy.instructions == "Bref." and legacy.settings == {"seed": 2}
     no_deadline = build_executor(
         "a",
-        {"type": "pydantic-ai", "model": "m", "base_url": "http://x/v1", "timeout": None},
+        {"type": "pydantic-ai", "model": "m", "base_url": "https://x/v1", "timeout": None},
         tmp_path,
     )
     assert no_deadline.timeout is None
@@ -147,7 +147,7 @@ def test_yaml_accepts_the_same_names_for_both_executors(tmp_path):
         {
             "type": "pydantic-ai",
             "model": "m",
-            "base_url": "http://x/v1",
+            "base_url": "https://x/v1",
             "system": "a",
             "instructions": "b",
         },

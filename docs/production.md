@@ -9,7 +9,7 @@ automatically checks those that can be checked without a network.
 | Human reviews | replace `approve_all` with a real policy |
 | Audit | `JsonlAuditSink` (or SQL) + `PETRI_AUDIT_KEY`: signed chain, regular `audit-verify` |
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
-| Retention | `retention="30d"` or a scheduled `purge`; `keep_finished_data=False` if possible |
+| Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.5.1) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
 | Deadlines | `timeout` (60 s by default, total deadline of the call) suited to your models |
 | Monitoring | `OtelObserver` + your alerts on `execution_failed` and fallbacks |
@@ -77,8 +77,9 @@ petri_decide.load("workflow.yaml", checkpoints=FileCheckpointStore("ck/"), reten
 
 purges, after each run (at most once a minute), the checkpoints of finished runs older
 than 30 days; or schedule `petri-decide purge ck/ --older-than 30d`.
-`keep_finished_data=False` erases the raw data as soon as the run ends. The audit itself
-only contains fingerprints.
+The raw data are erased from the checkpoint as soon as the run ends (default since
+0.5.1; `keep_finished_data=True` keeps them). The audit itself only contains
+fingerprints, and none at all without audit key.
 
 ## Routing calibration
 

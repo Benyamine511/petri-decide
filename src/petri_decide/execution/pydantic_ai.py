@@ -40,7 +40,13 @@ from ..errors import BudgetExceeded, ConfigError, ExecutionError
 from .feedback import summarize_errors
 from .http_errors import explain_http_error
 from .secrets import Secret, missing_key_error
-from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
+from .settings import (
+    DEFAULT_TIMEOUT,
+    alias,
+    check_base_url,
+    check_generation_settings,
+    check_timeout,
+)
 from .task import TaskView
 
 _OPENAI_PREFIXES = ("openai:", "openai-chat:")
@@ -104,6 +110,8 @@ class PydanticAIExecutor:
         egress_guard: ``False`` exempts this executor from the orchestrator's egress
             guard (0.5.1, see :mod:`petri_decide.execution.egress`). The guard checks the
             prompt; the results of the agent's own tools are not checked.
+        allow_insecure_http: accept a plain ``http`` ``base_url`` to a host other than
+            the loopback (0.5.1).
     """
 
     sends_to_llm = True
@@ -126,7 +134,10 @@ class PydanticAIExecutor:
         system: str | None = None,
         output_model: Any = None,
         egress_guard: bool = True,
+        allow_insecure_http: bool = False,
     ) -> None:
+        if base_url is not None:
+            check_base_url(base_url, allow_insecure_http)
         self.egress_guard = egress_guard
         instructions = alias("instructions", instructions, "system", system)
         output_type = alias("output_type", output_type, "output_model", output_model)

@@ -20,7 +20,13 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from ._version import __version__
-from .audit.chain import DEFAULT_AUDIT_KEY_ENV, MIN_KEY_LENGTH
+from .audit.chain import (
+    DEFAULT_AUDIT_KEY_ENV,
+    MIN_KEY_BITS,
+    MIN_KEY_LENGTH,
+    RECOMMENDED_KEY_BITS,
+    estimated_key_bits,
+)
 from .errors import PetriDecideError
 
 Status = Literal["ok", "info", "warn", "error"]
@@ -268,6 +274,20 @@ def _check_audit_key(report: DoctorReport) -> None:
             "audit key",
             "error",
             f"{DEFAULT_AUDIT_KEY_ENV} too short: at least {MIN_KEY_LENGTH} random characters",
+        )
+    elif (bits := estimated_key_bits(value)) < MIN_KEY_BITS:
+        report.add(
+            "audit key",
+            "error",
+            f"{DEFAULT_AUDIT_KEY_ENV} too weak: estimated entropy {bits:.0f} bits (at least "
+            f"{MIN_KEY_BITS}); use secrets.token_urlsafe(32)",
+        )
+    elif bits < RECOMMENDED_KEY_BITS:
+        report.add(
+            "audit key",
+            "warn",
+            f"{DEFAULT_AUDIT_KEY_ENV} set but weak: estimated entropy {bits:.0f} bits (< "
+            f"{RECOMMENDED_KEY_BITS} recommended); use secrets.token_urlsafe(32)",
         )
     else:
         report.add("audit key", "ok", f"{DEFAULT_AUDIT_KEY_ENV} set: signed audit (HMAC)")

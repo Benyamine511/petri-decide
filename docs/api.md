@@ -396,7 +396,7 @@ Provided hook: replaces any run of spaces in the text with a single space.
 *class* — `petri_decide.OpenAICompatible`
 
 ```text
-OpenAICompatible(model: str, *, base_url: str = 'http://localhost:11434/v1', api_key: str | Secret | None = None, api_key_env: str | None = None, instructions: str | None = None, output_type: type[Any] | None = None, temperature: float | None = 0.0, max_tokens: int | None = None, settings: Mapping[str, Any] | None = None, timeout: float | None = 60.0, json_mode: bool = False, headers: Mapping[str, str] | None = None, opener: Opener | None = None, max_response_bytes: int = 10485760, system: str | None = None, output_model: type[Any] | None = None, extra_body: Mapping[str, Any] | None = None, egress_guard: bool = True)
+OpenAICompatible(model: str, *, base_url: str = 'http://localhost:11434/v1', api_key: str | Secret | None = None, api_key_env: str | None = None, instructions: str | None = None, output_type: type[Any] | None = None, temperature: float | None = 0.0, max_tokens: int | None = None, settings: Mapping[str, Any] | None = None, timeout: float | None = 60.0, json_mode: bool = False, headers: Mapping[str, str] | None = None, opener: Opener | None = None, max_response_bytes: int = 10485760, system: str | None = None, output_model: type[Any] | None = None, extra_body: Mapping[str, Any] | None = None, egress_guard: bool = True, allow_insecure_http: bool = False)
 ```
 
 Call a model through the OpenAI-compatible `chat/completions` API.
@@ -406,7 +406,7 @@ Call a model through the OpenAI-compatible `chat/completions` API.
 *class* — `petri_decide.Orchestrator`
 
 ```text
-Orchestrator(config: str | Path | Mapping[str, Any] | WorkflowConfig, *, router: Router | Mapping[str, Router] | None = None, executors: Mapping[str, Executor] | None = None, human: HumanPolicy | Mapping[str, HumanPolicy] | None = None, detectors: Mapping[str, Detector] | None = None, hooks: Mapping[str, Hook] | None = None, audit: AuditSink | Sequence[AuditSink] = (), checkpoints: CheckpointStore | None = None, checkpoint_models: Iterable[type] = (), keep_finished_data: bool = True, retention: str | float | timedelta | None = None, audit_key: str | Secret | None = None, audit_key_env: str | None = 'PETRI_AUDIT_KEY', require_verified: bool = True, max_workers: int = 8, clock: Callable[[], float] = <built-in function time>, egress_guard: bool = True, egress_exempt: Iterable[str] = ())
+Orchestrator(config: str | Path | Mapping[str, Any] | WorkflowConfig, *, router: Router | Mapping[str, Router] | None = None, executors: Mapping[str, Executor] | None = None, human: HumanPolicy | Mapping[str, HumanPolicy] | None = None, detectors: Mapping[str, Detector] | None = None, hooks: Mapping[str, Hook] | None = None, audit: AuditSink | Sequence[AuditSink] = (), checkpoints: CheckpointStore | None = None, checkpoint_models: Iterable[type] = (), keep_finished_data: bool = False, retention: str | float | timedelta | None = None, audit_key: str | Secret | None = None, audit_key_env: str | None = 'PETRI_AUDIT_KEY', require_verified: bool = True, max_workers: int = 8, clock: Callable[[], float] = <built-in function time>, egress_guard: bool = True, egress_exempt: Iterable[str] = (), require_audit_key: bool = False)
 ```
 
 Run a verified workflow.
@@ -442,7 +442,7 @@ Root of all the framework's errors.
 *class* — `petri_decide.PydanticAIExecutor`
 
 ```text
-PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True)
+PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True, allow_insecure_http: bool = False)
 ```
 
 Run a `pydantic_ai.Agent` with the guarantees described in the module.

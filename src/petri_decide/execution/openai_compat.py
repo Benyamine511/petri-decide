@@ -33,7 +33,13 @@ from ..errors import ExecutionError
 from .feedback import summarize_errors
 from .http_errors import explain_http_error
 from .secrets import Secret, redact, require_secret
-from .settings import DEFAULT_TIMEOUT, alias, check_generation_settings, check_timeout
+from .settings import (
+    DEFAULT_TIMEOUT,
+    alias,
+    check_base_url,
+    check_generation_settings,
+    check_timeout,
+)
 from .task import TaskView
 
 _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
@@ -97,6 +103,11 @@ class OpenAICompatible:
         output_model: former name of ``output_type`` (alias).
         extra_body: former name of ``settings`` (alias). Giving a name and its alias raises
             ``ValueError``.
+        egress_guard: ``False`` exempts this executor from the orchestrator's egress
+            guard (0.5.1, see :mod:`petri_decide.execution.egress`): only for a model
+            allowed to read personal data.
+        allow_insecure_http: accept plain ``http`` to a host other than the loopback
+            (0.5.1; refused by default: the key and the prompts would travel in clear).
     """
 
     def __init__(
@@ -120,7 +131,9 @@ class OpenAICompatible:
         output_model: type[Any] | None = None,
         extra_body: Mapping[str, Any] | None = None,
         egress_guard: bool = True,
+        allow_insecure_http: bool = False,
     ) -> None:
+        check_base_url(base_url, allow_insecure_http)
         instructions = alias("instructions", instructions, "system", system)
         output_type = alias("output_type", output_type, "output_model", output_model)
         extra_body = alias("settings", settings, "extra_body", extra_body)

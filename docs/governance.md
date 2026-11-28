@@ -18,8 +18,12 @@ audit key).
 
 With an audit key (see below), these content fingerprints are HMAC-SHA256 (prefix
 `hmac-sha256:`): a short request ("Bonjour", a file number) can no longer be recovered by
-trying a dictionary of texts. Without a key, they are SHA-256 (prefix `sha256:`), as in
-0.3.0.
+trying a dictionary of texts. **Without a key (0.5.1), no content fingerprint is
+written**: `input_hash` is `"unkeyed"` and `content_hash`, `output_hash`, `error_hash` are
+absent. Up to 0.5.0 they were plain SHA-256, and a French mobile number (2·10⁸
+candidates) was found back by enumeration in minutes. `Orchestrator` logs a warning and
+`verify` reports it when an audit sink is used without key;
+`Orchestrator(require_audit_key=True)` (CLI `--require-audit-key`) refuses to start.
 
 ## Chained audit and verification
 
@@ -74,7 +78,9 @@ a warning.
 ### Audit key (recommended in production)
 
 Set the environment variable `PETRI_AUDIT_KEY` (at least 16 random characters, for
-example `python -c "import secrets; print(secrets.token_urlsafe(32))"`), in the process
+example `python -c "import secrets; print(secrets.token_urlsafe(32))"`; since 0.5.1 a key
+whose estimated entropy is below 64 bits, such as `"k" * 32`, is refused and `doctor`
+warns below 128 bits), in the process
 that runs **and** in the one that verifies. Nothing else to change: `Orchestrator`,
 `run`, `resume` and `audit-verify` read it automatically. In Python,
 `Orchestrator(..., audit_key=...)` or `audit_key_env="OTHER_VARIABLE"` (`None`: never a
@@ -94,9 +100,17 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   able to rewrite the whole file: they can recompute the whole chain. `audit-verify`
   reminds it with a warning. Use a key (kept out of reach of those who can write the
   audit) for a proof of integrity.
-- Chaining is **per run**: deleting a whole run from the file cannot be detected from the
-  file alone. Compare the list of runs (`report.runs`) to your source of truth (business
-  database, request log) if needed.
+- Chaining is per run, and since 0.5.1 also **across runs**: each `run_started` carries
+  the orchestrator instance (`extra.instance`, random) and its run counter
+  (`extra.instance_seq`, 1, 2, 3…). Deleting a whole run leaves a gap, and a run copied
+  into another file arrives with a counter that does not belong there: `audit-verify`
+  reports both (with `--allow-incomplete`, a missing beginning, for example after a
+  log rotation, is only a warning; verify rotated files together). Still not
+  detectable: the **last** runs of an instance cut off from the end of the file (tail
+  truncation), and a run whose `run_started` could not be written leaves a gap that is
+  reported. Export the head of the chain to a write-once storage if that matters, and
+  compare `report.runs` to your source of truth. Audits written before 0.5.1 have no
+  counter: deleting a whole run stays undetectable there.
 - The end of a step interrupted by a crash (events emitted after the last checkpoint)
   cannot be verified: these events are not part of the path finally followed.
 - An audit file written by 0.3.0 (without `hash`) is reported as "unchained event".

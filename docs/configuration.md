@@ -117,7 +117,7 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 |---|---|
 | `echo` | — |
 | `python` | `callable: "module:function"` (the folder of the configuration is importable) |
-| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`, `egress_guard` (default `true`); aliases: `system`, `output_model`, `extra_body` |
+| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`, `egress_guard` (default `true`), `allow_insecure_http` (default `false`: `base_url` must be `https`, or `http` to the loopback); aliases: `system`, `output_model`, `extra_body` |
 | `pydantic-ai` | same keys as `openai` (except `json_mode`, `headers`); aliases: `system`, `output_model` |
 
 Executors passed in Python (`Orchestrator(executors=...)`) replace those of the

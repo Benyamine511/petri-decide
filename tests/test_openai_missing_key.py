@@ -37,7 +37,7 @@ def test_missing_key_env_is_a_clear_error_without_request(monkeypatch, value):
     opener = Recorder()
     executor = OpenAICompatible(
         "mon-modele",
-        base_url="http://exemple.invalid/v1",
+        base_url="https://exemple.invalid/v1",
         api_key_env="PD_ABSENT_KEY",
         opener=opener,
     )

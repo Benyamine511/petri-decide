@@ -106,6 +106,16 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="accept automatic approval of the reviews of an unconfigured reviewer (trials only)",
     )
+    run.add_argument(
+        "--require-audit-key",
+        action="store_true",
+        help=f"refuse to start without audit key ({DEFAULT_AUDIT_KEY_ENV})",
+    )
+    run.add_argument(
+        "--keep-finished-data",
+        action="store_true",
+        help="keep the raw request in the checkpoints of finished runs (erased by default)",
+    )
 
     resume = sub.add_parser("resume", help="resume an interrupted run")
     resume.add_argument("config")
@@ -115,6 +125,8 @@ def _parser() -> argparse.ArgumentParser:
     resume.add_argument("--force", action="store_true", help="accept a modified configuration")
     resume.add_argument("--retention", help="as for run: 30d, 12h...")
     resume.add_argument("--allow-approve-all", action="store_true", help="as for run")
+    resume.add_argument("--require-audit-key", action="store_true", help="as for run")
+    resume.add_argument("--keep-finished-data", action="store_true", help="as for run")
 
     calibrate = sub.add_parser("calibrate", help="tau sweep or conformal calibration")
     calibrate.add_argument("config")
@@ -363,7 +375,7 @@ def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> No
             f"humans.{implicit[0]}: {{type: approve_all}}"
         )
     for warning in orchestrator.verify(smoke=False).warnings:
-        if warning.startswith("reviewer "):
+        if warning.startswith(("reviewer ", "audit without audit key")):
             print(f"warning: {warning}", file=args.err)
 
 
@@ -373,6 +385,8 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
         audit=[JsonlAuditSink(args.audit)] if args.audit else [],
         checkpoints=FileCheckpointStore(args.checkpoints) if args.checkpoints else None,
         retention=_retention(args),
+        require_audit_key=args.require_audit_key,
+        keep_finished_data=args.keep_finished_data,
     )
     _check_reviewers(orchestrator, args)
     items = _read_items(args.input)
@@ -408,6 +422,8 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
         audit=[JsonlAuditSink(args.audit)] if args.audit else [],
         checkpoints=FileCheckpointStore(args.checkpoints),
         retention=_retention(args),
+        require_audit_key=args.require_audit_key,
+        keep_finished_data=args.keep_finished_data,
     )
     _check_reviewers(orchestrator, args)
     result = orchestrator.resume(args.run_id, force=args.force)

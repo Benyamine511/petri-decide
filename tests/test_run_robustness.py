@@ -62,7 +62,7 @@ def test_router_failure_goes_to_fallback_and_is_traced(tmp_path, router, error_t
     assert any(error_type in e for e in result.errors)
     event = next(e for e in memory.events if e.kind == "decision")
     assert event.reason == "router_error" and event.error_type == error_type
-    assert event.error_hash and event.error_hash.startswith("sha256:")
+    assert event.error_hash is None  # no reversible fingerprint without key (0.5.1)
     assert SECRET_MESSAGE not in path.read_text(encoding="utf-8")
     assert verify_audit(path).ok
 

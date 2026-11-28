@@ -13,7 +13,14 @@ detects it.
   recovered by trying a dictionary of texts.
 * **Without a key** (default), chaining uses SHA-256 (``sha256:`` prefix): it detects
   accidents and naive edits, but **not** someone able to rewrite the whole file, who can
-  recompute the whole chain.
+  recompute the whole chain. Since 0.5.1 no content fingerprint is written without a key
+  (``input_hash`` is ``"unkeyed"``; ``content_hash``, ``output_hash`` and ``error_hash``
+  are absent): a plain SHA-256 of a phone number is found back by enumeration.
+* **Across runs** (0.5.1), each ``run_started`` carries the orchestrator instance
+  (``extra.instance``, random) and its run counter (``extra.instance_seq``): deleting a
+  whole run, or copying a run into another file, leaves a gap that :func:`verify_audit`
+  reports. The last runs of an instance can still be cut off unnoticed (tail
+  truncation): export the head of the chain to a write-once storage if that matters.
 
 The key never appears in an event, an error message, a ``repr`` or the provenance; only
 derived subkeys (HMAC of the key) are used in the computations.
@@ -28,7 +35,9 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import os
+from collections import Counter
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -43,6 +52,12 @@ DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
 """Environment variable read by default for the audit key."""
 
 MIN_KEY_LENGTH = 16
+MIN_KEY_BITS = 64
+"""Below this estimated entropy, a key is refused (``"k" * 32``: 0 bit), 0.5.1."""
+RECOMMENDED_KEY_BITS = 128
+"""Below this estimate, ``doctor`` warns; ``secrets.token_urlsafe(32)`` gives about 200."""
+UNKEYED = "unkeyed"
+"""``input_hash`` written without audit key (0.5.1): no reversible fingerprint."""
 _PLAIN = "sha256:"
 _KEYED = "hmac-sha256:"
 
@@ -61,32 +76,53 @@ def _default(value: Any) -> Any:
     return repr(value)
 
 
+def estimated_key_bits(value: str) -> float:
+    """Rough entropy estimate of a key, in bits: length × Shannon entropy of its characters.
+
+    A heuristic (it cannot see that a long dictionary phrase is guessable), used to refuse
+    trivial keys and to warn about weak ones.
+    """
+    if not value:
+        return 0.0
+    total = len(value)
+    per_char = -sum(n / total * math.log2(n / total) for n in Counter(value).values())
+    return per_char * total
+
+
 def resolve_audit_key(
     key: str | Secret | None, key_env: str | None = DEFAULT_AUDIT_KEY_ENV
 ) -> Secret | None:
     """Given key, otherwise the ``key_env`` environment variable if set, otherwise ``None``.
 
-    A key that is too short is refused with a message that does not contain its value.
+    A key that is too short, or whose estimated entropy is below ``MIN_KEY_BITS`` (0.5.1),
+    is refused with a message that does not contain its value.
 
     Args:
         key: given key (takes precedence).
         key_env: environment variable read otherwise (``None``: none).
     """
+    secret: Secret
     if isinstance(key, Secret):
-        secret: Secret | None = key
-        origin = "audit_key"
+        secret, origin = key, "audit_key"
     elif key:
         secret, origin = Secret(key), "audit_key"
     elif key_env and os.environ.get(key_env):
         secret, origin = Secret(os.environ[key_env]), key_env
     else:
         return None
-    assert secret is not None
+    advice = (
+        'for example the output of `python -c "import secrets; print(secrets.token_urlsafe(32))"`'
+    )
     if len(secret.reveal()) < MIN_KEY_LENGTH:
         raise ConfigError(
             f"audit key too short ({origin}): use at least {MIN_KEY_LENGTH} random "
-            'characters, for example the output of `python -c "import secrets; '
-            'print(secrets.token_urlsafe(32))"`'
+            f"characters, {advice}"
+        )
+    bits = estimated_key_bits(secret.reveal())
+    if bits < MIN_KEY_BITS:
+        raise ConfigError(
+            f"audit key too weak ({origin}): estimated entropy {bits:.0f} bits, at least "
+            f"{MIN_KEY_BITS} required (repeated characters?); use a random key, {advice}"
         )
     return secret
 
@@ -162,6 +198,15 @@ class AuditHasher:
         """
         body = json.loads(json.dumps({k: v for k, v in state.items() if k != "mac"}))
         return self._digest(self._checkpoint_key, canonical_json(body))
+
+    def fingerprint_text(self, text: str) -> str | None:
+        """Content fingerprint for the audit: HMAC with a key, ``None`` without (0.5.1)."""
+        return self.text(text) if self.keyed else None
+
+    def fingerprint_value(self, value: Any) -> str | None:
+        """Like :meth:`fingerprint_text` for a value (``TypeError`` if not canonical)."""
+        payload = canonical_payload(value)  # TypeError even without key: reported
+        return self._digest(self._content_key, payload) if self.keyed else None
 
     def seal(self, event: AuditEvent) -> AuditEvent:
         """Return ``event`` completed with its ``hash``."""
@@ -242,6 +287,10 @@ _UNKEYED_WARNING = (
 _LIMITS_WARNING = (
     "deleting a whole run is not detectable in a file (chaining per run): "
     "compare the list of runs with your source of truth if needed"
+)
+_TAIL_WARNING = (
+    "the last runs of an orchestrator instance can be cut off without a trace (tail "
+    "truncation): export the head of the chain to a write-once storage if that matters"
 )
 
 
@@ -335,6 +384,7 @@ class _AuditCheck:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     tracks: dict[str, _RunTrack] = field(default_factory=dict)
+    instances: dict[str, list[tuple[int, str]]] = field(default_factory=dict)
     count: int = 0
     missing_key_reported: bool = False
     signed_events: int = 0
@@ -362,10 +412,49 @@ class _AuditCheck:
             track.input_hash = input_hash
         elif input_hash != track.input_hash:
             self.errors.append(f"{label}: input_hash differs from the rest of the run")
+        if kind == RUN_STARTED:
+            self._note_instance(label, run_id, data.get("extra"))
         track.seen[claimed] = seq
         track.last_hash = claimed
         track.last_seq = max(track.last_seq, seq)
         track.last_kind = kind
+
+    def _note_instance(self, label: str, run_id: str, extra: Any) -> None:
+        """Record the instance counter of a ``run_started`` (0.5.1, cross-run chain)."""
+        if not isinstance(extra, Mapping) or "instance" not in extra:
+            return  # audit written before 0.5.1
+        instance, number = extra.get("instance"), extra.get("instance_seq")
+        if not isinstance(instance, str) or isinstance(number, bool) or not isinstance(number, int):
+            self.errors.append(f"{label}: invalid instance or instance_seq")
+            return
+        self.instances.setdefault(instance, []).append((number, run_id))
+
+    def _check_instances(self, allow_incomplete: bool) -> None:
+        """Each instance must number its runs 1, 2, 3... without gap nor duplicate."""
+        for instance, started in self.instances.items():
+            counts = Counter(number for number, _ in started)
+            duplicates = sorted(n for n, seen in counts.items() if seen > 1)
+            if duplicates:
+                self.errors.append(
+                    f"instance {instance}: run number(s) {duplicates} appear several times "
+                    "(run copied from another audit?)"
+                )
+            present = set(counts)
+            inside = [n for n in range(min(present), max(present) + 1) if n not in present]
+            if inside:
+                self.errors.append(
+                    f"instance {instance}: run number(s) {inside} missing between "
+                    f"{min(present)} and {max(present)} (whole run deleted?)"
+                )
+            if min(present) > 1:
+                message = (
+                    f"instance {instance}: run number(s) 1 to {min(present) - 1} missing "
+                    "(earlier runs deleted, run copied from another audit, or file rotated)"
+                )
+                if allow_incomplete:
+                    self.warnings.append(message)
+                else:
+                    self.errors.append(message)
 
     def _check_hash(self, label: str, claimed: str, data: Mapping[str, Any]) -> None:
         """1. The event hash: signed (HMAC) or plain (SHA-256), and consistent with the key."""
@@ -460,13 +549,14 @@ class _AuditCheck:
     def result(self, allow_incomplete: bool) -> AuditVerification:
         """Final checks (complete runs, warnings) and the verification result."""
         runs, interrupted = self._summarize_runs(allow_incomplete)
+        self._check_instances(allow_incomplete)
         if self.count == 0:
             self.errors.append("no event")
         if not self.hasher.keyed and self.plain_events:
             # Only for files really chained without a key (a signed file checked without a
             # key is already an explicit error).
             self.warnings.append(_UNKEYED_WARNING)
-        self.warnings.append(_LIMITS_WARNING)
+        self.warnings.append(_TAIL_WARNING if self.instances else _LIMITS_WARNING)
         return AuditVerification(
             ok=not self.errors,
             keyed=self.hasher.keyed,

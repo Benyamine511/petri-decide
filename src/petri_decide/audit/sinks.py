@@ -12,6 +12,7 @@ from collections.abc import Callable
 from concurrent.futures import Future
 from dataclasses import dataclass
 from pathlib import Path
+from types import TracebackType
 from typing import Any
 
 from .._fs import fsync_directory
@@ -20,7 +21,25 @@ from .events import AuditEvent
 _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-class MemoryAuditSink:
+class _Closing:
+    """``with sink: ...`` closes the sink on exit (0.5.1, every provided sink)."""
+
+    def close(self) -> None:
+        """Release the resources of the sink (nothing to release by default)."""
+
+    def __enter__(self) -> Any:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
+
+
+class MemoryAuditSink(_Closing):
     """Keep the events in memory (tests, interactive inspection)."""
 
     def __init__(self) -> None:
@@ -33,7 +52,7 @@ class MemoryAuditSink:
             self.events.append(event)
 
 
-class JsonlAuditSink:
+class JsonlAuditSink(_Closing):
     """Append one event per line to a JSON Lines file (thread-safe).
 
     With ``fsync=True`` (default), ``emit`` returns only once the line is written **to
@@ -68,7 +87,7 @@ class JsonlAuditSink:
                 fsync_directory(self.path.parent)
 
 
-class DbApiAuditSink:
+class DbApiAuditSink(_Closing):
     """Write the events to a SQL table through any DB-API 2.0 driver.
 
     ``connect`` is a connection factory (``lambda: sqlite3.connect("audit.db")``,
@@ -117,7 +136,8 @@ class DbApiAuditSink:
                     daemon=True,
                 )
                 self._writer.start()
-            assert self._queue is not None
+            if self._queue is None:  # set just above; kept under python -O
+                raise RuntimeError("audit writer queue missing")
             self._queue.put(job)
 
     def _open(self) -> Any:

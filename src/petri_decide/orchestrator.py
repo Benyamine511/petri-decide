@@ -16,6 +16,9 @@ step if a store is given.
 from __future__ import annotations
 
 import hmac
+import itertools
+import logging
+import secrets
 import threading
 import time
 import uuid
@@ -30,7 +33,7 @@ from types import MappingProxyType
 from typing import Any
 
 from ._version import __version__
-from .audit.chain import DEFAULT_AUDIT_KEY_ENV, AuditHasher, resolve_audit_key
+from .audit.chain import DEFAULT_AUDIT_KEY_ENV, UNKEYED, AuditHasher, resolve_audit_key
 from .audit.events import (
     DECISION,
     EXECUTION_FAILED,
@@ -93,6 +96,13 @@ Hook = Callable[[Task], None]
 # Runs in progress in this process, per checkpoint store (None: without store).
 _ACTIVE_RUNS: set[tuple[int | None, str]] = set()
 _ACTIVE_RUNS_LOCK = threading.Lock()
+_LOG = logging.getLogger(__name__)
+_UNKEYED_AUDIT = (
+    f"audit without audit key ({DEFAULT_AUDIT_KEY_ENV} not set): the chain is plain SHA-256, "
+    "recomputable by anyone who can write the file, and no content fingerprint is written; "
+    f"set {DEFAULT_AUDIT_KEY_ENV} to a random key in production (require_audit_key=True "
+    "to refuse to start without it)"
+)
 _CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
 # 0.5.0 format, without signature: still resumable without audit key (or with force=True).
 _CHECKPOINT_FORMAT_V1 = "petri-decide/checkpoint@1"
@@ -249,7 +259,7 @@ class Orchestrator:
         audit: AuditSink | Sequence[AuditSink] = (),
         checkpoints: CheckpointStore | None = None,
         checkpoint_models: Iterable[type] = (),
-        keep_finished_data: bool = True,
+        keep_finished_data: bool = False,
         retention: str | float | timedelta | None = None,
         audit_key: str | Secret | None = None,
         audit_key_env: str | None = DEFAULT_AUDIT_KEY_ENV,
@@ -258,6 +268,7 @@ class Orchestrator:
         clock: Callable[[], float] = time.time,
         egress_guard: bool = True,
         egress_exempt: Iterable[str] = (),
+        require_audit_key: bool = False,
     ) -> None:
         self.config = config if isinstance(config, WorkflowConfig) else load_config(config)
         self.net = self.config.net
@@ -282,6 +293,18 @@ class Orchestrator:
         self._last_purge = float("-inf")
         self._purge_lock = threading.Lock()
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
+        if not self._hasher.keyed:
+            if require_audit_key:
+                raise ConfigError(
+                    f"no audit key (require_audit_key=True): set {DEFAULT_AUDIT_KEY_ENV} or "
+                    "audit_key= to a random key"
+                )
+            if self._audit:
+                _LOG.warning("%s", _UNKEYED_AUDIT)
+        # Cross-run chain (0.5.1): run_started carries the instance and its run counter.
+        self._instance = secrets.token_hex(8)
+        self._instance_runs = itertools.count(1)
+        self._instance_lock = threading.Lock()
         # Size of the seq block reserved at each checkpoint: at least all the events of a
         # step (at most 4 per transition of the batch: start, failure or review, firing,
         # hook failure) plus end and resumption.
@@ -508,7 +531,12 @@ class Orchestrator:
         """Formal proof of the net, plus the control examples of each point."""
         if self._report is None:
             report = verify_net(self.net)
-            extra = self._reviewer_warnings() + self._length_warnings() + self._egress_warnings()
+            extra = (
+                self._reviewer_warnings()
+                + self._length_warnings()
+                + self._egress_warnings()
+                + ((_UNKEYED_AUDIT,) if self._audit and not self._hasher.keyed else ())
+            )
             self._report = replace(report, warnings=report.warnings + extra)
         if not smoke:
             return self._report
@@ -603,12 +631,14 @@ class Orchestrator:
         state = _RunState(
             task=Task(run_id=run_id, text=text, data=dict(data or {})),
             marking=self.net.initial_marking(),
-            input_hash=self._hasher.text(text),
+            input_hash=self._hasher.text(text) if self._hasher.keyed else UNKEYED,
         )
         # The first checkpoint (seq reservation) precedes any event: if saving fails,
         # nothing was emitted and the same run_id can be run again.
         self._save(state)
-        self._emit(state, RUN_STARTED)
+        with self._instance_lock:
+            number = next(self._instance_runs)
+        self._emit(state, RUN_STARTED, extra={"instance": self._instance, "instance_seq": number})
         self._save(state)
         return self._loop(state)
 
@@ -678,7 +708,8 @@ class Orchestrator:
 
     def _resume(self, run_id: str, force: bool) -> Result:
         """Resume a run from its checkpoint (configuration and audit key checked)."""
-        assert self._checkpoints is not None
+        if self._checkpoints is None:  # checked by resume(); kept under python -O
+            raise CheckpointError("resume requires a checkpoint store (checkpoints=...)")
         saved = self._checkpoints.load(run_id)
         if saved is None:
             raise CheckpointError(f"unknown run {run_id!r}")
@@ -759,9 +790,8 @@ class Orchestrator:
                 point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
             )
             state.task.errors.append(f"{point.name}: router: {type(exc).__name__}: {exc}")
-        if self._hasher.keyed or failure is not None:
-            # HMAC fingerprint with a key (no dictionary attack).
-            decision = replace(decision, content_hash=self._hasher.text(routed))
+        # HMAC fingerprint with a key (no dictionary attack); none without (0.5.1, M5).
+        decision = replace(decision, content_hash=self._hasher.fingerprint_text(routed) or "")
         transition = self.net.transitions[decision.transition]
         if not self.net.enabled(state.marking, transition):
             decision = decision.redirected(point.fallback, NOT_ENABLED)
@@ -776,9 +806,9 @@ class Orchestrator:
             score=decision.score,
             reason=decision.reason,
             flags=decision.flags,
-            content_hash=decision.content_hash,
+            content_hash=decision.content_hash or None,
             error_type=None if failure is None else type(failure).__name__,
-            error_hash=None if failure is None else self._hasher.text(str(failure)),
+            error_hash=None if failure is None else self._hasher.fingerprint_text(str(failure)),
         )
         state.marking = consume(state.marking, transition.pre)
         self._commit(state, _Execution(transition, transition.name))
@@ -849,8 +879,8 @@ class Orchestrator:
         """Play a batch representative; does not modify the state (runnable in parallel)."""
         if transition.kind is Kind.APPROVE:
             view, _ = state.task.view(transition.name, 0)
-            assert transition.reviewer is not None
-            assert transition.reject is not None
+            if transition.reviewer is None or transition.reject is None:  # loader invariant
+                raise RunError(f"{transition.name}: review without reviewer or reject")
             approved = bool(self.humans[transition.reviewer](view))
             return _Execution(
                 transition, transition.name if approved else transition.reject, approved=approved
@@ -858,7 +888,8 @@ class Orchestrator:
         if transition.kind is not Kind.EXECUTE:
             return _Execution(transition, transition.name)
 
-        assert transition.executor is not None
+        if transition.executor is None:  # loader invariant, kept under python -O
+            raise RunError(f"{transition.name}: execution without executor")
         if budget == 0 and transition.max_calls > 0:  # run budget exhausted: no call
             return _Execution(
                 transition,
@@ -931,7 +962,7 @@ class Orchestrator:
                 EXECUTION_FAILED,
                 transition=representative.name,
                 error_type=outcome.error_type,
-                error_hash=self._hasher.text(outcome.error_message or ""),
+                error_hash=self._hasher.fingerprint_text(outcome.error_message or ""),
                 calls=outcome.calls,
                 latency_ms=outcome.latency_ms,
             )
@@ -953,7 +984,7 @@ class Orchestrator:
         unhashable: dict[str, Any] = {}
         if representative.kind is Kind.EXECUTE and not outcome.failed:
             try:
-                output_hash = self._hasher.value(outcome.output)
+                output_hash = self._hasher.fingerprint_value(outcome.output)
             except TypeError:  # output without canonical form: reported, no fake hash
                 unhashable = {"output_unhashable": type(outcome.output).__name__}
         self._emit(
@@ -988,7 +1019,7 @@ class Orchestrator:
                     HOOK_FAILED,
                     transition=chosen.name,
                     error_type=type(exc).__name__,
-                    error_hash=self._hasher.text(str(exc)),
+                    error_hash=self._hasher.fingerprint_text(str(exc)),
                     extra={"hook": chosen.hook},
                 )
 
