@@ -29,8 +29,10 @@ def test_recommend_tau_maximizes_auto_routing_at_target():
     assert recommend_tau(ROWS, 0.95, conservative=False).tau == 0.8
     assert recommend_tau(ROWS, 0.5, conservative=False).tau == 0.5
     assert recommend_tau([TauRow(0.5, 1.0, 0.6, 0.0)], 0.9, conservative=False) is None
-    # Rows without a routed count cannot prove the target with the default rule.
-    assert recommend_tau(ROWS, 0.5) is None
+    # Rows without a routed count cannot prove the target with the default rule: since
+    # the second round of 0.5.1 (RC-N3) this raises instead of returning None silently.
+    with pytest.raises(ValueError, match="without routed"):
+        recommend_tau(ROWS, 0.5)
     with pytest.raises(ValueError, match="target_accuracy must be in"):
         recommend_tau(ROWS, 1.5)
 

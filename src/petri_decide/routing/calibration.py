@@ -347,9 +347,21 @@ def recommend_tau(
     bound** of its accuracy (:attr:`TauRow.accuracy_lower`) reaches it, so that 9 lucky
     examples out of 10 no longer win against 190 out of 200. ``conservative=False``
     restores the 0.5.0 rule (observed accuracy, optimistic on the calibration set).
+
+    Raises:
+        ValueError: ``target_accuracy`` outside ]0, 1]; in conservative mode, a row that
+            routes examples but has no :attr:`TauRow.routed` (built by hand, as with
+            0.5.0): the Wilson bound needs that count (second round of 0.5.1, RC-N3; it
+            silently returned ``None``). Pass ``routed=``, or ``conservative=False``.
     """
     if not 0.0 < target_accuracy <= 1.0:
         raise ValueError("target_accuracy must be in ]0, 1] (for example 0.9)")
+    if conservative and any(r.coverage > 0 and r.routed <= 0 for r in rows):
+        raise ValueError(
+            "recommend_tau: TauRow without routed (number of examples routed), needed by "
+            "the conservative Wilson bound; build the rows with sweep_tau, pass routed=, "
+            "or use conservative=False (0.5.0 rule, observed accuracy)"
+        )
 
     def holds(row: TauRow) -> bool:
         measured = row.accuracy_lower if conservative else row.accuracy
