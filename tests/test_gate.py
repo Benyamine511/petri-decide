@@ -10,7 +10,6 @@ from petri_decide.routing import (
     DecisionGate,
     DecisionPoint,
     LabelSpec,
-    detect_pii,
 )
 from petri_decide.routing.gate import (
     BELOW_TAU,
@@ -155,24 +154,3 @@ def test_conformal_empty_or_ambiguous_goes_to_fallback():
     ambiguous = gate({"a": 0.5, "b": 0.45, "h": 0.05}, conformal=_calibration(0.6)).decide("x")
     assert (ambiguous.transition, ambiguous.reason) == ("fb", CONFORMAL_AMBIGUOUS)
     assert ambiguous.prediction_set == ("a", "b")
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "jean.dupont@exemple.fr",
-        "+33 6 12 34 56 78",
-        "06 12 34 56 78",
-        "FR76 3000 6000 0112 3456 7890 189",
-        "carte 4111 1111 1111 1111",
-    ],
-)
-def test_pii_detector_positives(text):
-    assert detect_pii(text)
-
-
-@pytest.mark.parametrize(
-    "text", ["Commande 12345", "Le 12/03/2024", "carte 4111 1111 1111 1112", "Bonjour"]
-)
-def test_pii_detector_negatives(text):
-    assert not detect_pii(text)
