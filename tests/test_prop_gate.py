@@ -118,7 +118,11 @@ def test_decision_invariants(p, constraints, flags, tau, cal_index):
         if CALS[cal_index] is None:
             assert d.reason == CONFIDENT and d.probabilities[d.label] >= tau
         else:
-            assert d.reason == CONFORMAL_SINGLETON and d.prediction_set == (d.label,)
+            # 0.5.1: conformal_redirected = deterministic redirection, empty set
+            assert (d.reason, d.prediction_set) in {
+                (CONFORMAL_SINGLETON, (d.label,)),
+                ("conformal_redirected", ()),
+            }
     if forbidden >= set(NAMES):
         assert d.reason == ALL_FORBIDDEN
     # 5. serializable
@@ -308,8 +312,8 @@ def test_final_guard_redirects_a_forbidden_label(monkeypatch):
     g = make_gate({"a": 0.9, "b": 0.0, "h": 0.0}, [Constraint("pii", ("a",))], tau=0.0)
     real_select = g._select
 
-    def leaky(probabilities, flags, forbidden, content_hash, raw=None):
-        d = real_select(probabilities, flags, frozenset(), content_hash, raw)
+    def leaky(probabilities, flags, forbidden, content_hash, *rest):
+        d = real_select(probabilities, flags, frozenset(), content_hash, *rest)
         return gate_module.Decision(
             d.point, "ta", "a", 0.9, CONFIDENT, d.probabilities, d.flags, None, d.content_hash
         )
