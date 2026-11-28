@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.util
+import math
 import os
 import re
 import sys
@@ -290,14 +291,15 @@ def _check_audit_key(report: DoctorReport) -> None:
         report.add(
             "audit key",
             "error",
-            f"{DEFAULT_AUDIT_KEY_ENV} too weak: estimated entropy {bits:.0f} bits (at least "
-            f"{MIN_KEY_BITS}); use secrets.token_urlsafe(32)",
+            f"{DEFAULT_AUDIT_KEY_ENV} too weak: estimated entropy {math.floor(bits)} bits (at "
+            f"least {MIN_KEY_BITS}; repeated characters, sequence, keyboard row or common "
+            "word?); use secrets.token_urlsafe(32)",
         )
     elif bits < RECOMMENDED_KEY_BITS:
         report.add(
             "audit key",
             "warn",
-            f"{DEFAULT_AUDIT_KEY_ENV} set but weak: estimated entropy {bits:.0f} bits (< "
+            f"{DEFAULT_AUDIT_KEY_ENV} set but weak: estimated entropy {math.floor(bits)} bits (< "
             f"{RECOMMENDED_KEY_BITS} recommended); use secrets.token_urlsafe(32)",
         )
     else:

@@ -16,7 +16,7 @@ from petri_decide import doctor
 from petri_decide.doctor import diagnose, render
 from test_cli import call
 
-FAKE_KEY = "valeur-secrete-de-test-0123456789"
+FAKE_KEY = "valeur-factice-de-test-T7m2Kp9Lx4Vw8Rz3"
 
 
 @pytest.fixture(autouse=True)

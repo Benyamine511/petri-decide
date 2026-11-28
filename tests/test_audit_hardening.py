@@ -103,10 +103,12 @@ def test_trivial_audit_key_is_refused(weak):
 
 
 def test_doctor_warns_on_a_low_entropy_key(monkeypatch):
-    monkeypatch.setenv("PETRI_AUDIT_KEY", "abcdefgh-abcdefgh-abcd")  # accepted, but weak
+    # accepted (about 73 estimated bits), but weak; "abcdefgh-abcdefgh-abcd" is refused
+    # since the second round of 0.5.1 (sequences).
+    monkeypatch.setenv("PETRI_AUDIT_KEY", "Kq3-Vz8-Lm2-Wx5-Rt9")
     checks = [(c.status, c.message) for c in diagnose().checks if c.name == "audit key"]
     assert any(s == "warn" and "entropy" in m for s, m in checks), checks
-    assert not any("abcdefgh" in m for _, m in checks)
+    assert not any("Kq3" in m for _, m in checks)
 
 
 # -- F1: whole-run deletion and cross-file replay ------------------------------------------

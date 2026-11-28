@@ -46,6 +46,7 @@ from typing import Any
 
 from ..errors import ConfigError
 from ..execution.secrets import Secret
+from ._key_strength import estimated_key_bits
 from .events import RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditEvent
 from .hashing import canonical_json as _canonical_json
 from .hashing import canonical_payload
@@ -71,7 +72,11 @@ DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
 
 MIN_KEY_LENGTH = 16
 MIN_KEY_BITS = 64
-"""Below this estimated entropy, a key is refused (``"k" * 32``: 0 bit), 0.5.1."""
+"""Below this estimated entropy, a key is refused (``"k" * 32``: 0 bit), 0.5.1.
+
+Since the second round of 0.5.1 the estimate discounts sequences, keyboard rows, runs,
+repeated blocks and common words (``"abcd…"``, ``"azerty…"``, ``"0123…"``,
+``"password…"``)."""
 RECOMMENDED_KEY_BITS = 128
 """Below this estimate, ``doctor`` warns; ``secrets.token_urlsafe(32)`` gives about 200."""
 UNKEYED = "unkeyed"
@@ -88,19 +93,6 @@ def canonical_json(value: Any) -> str:
     for ``NaN`` or an infinity.
     """
     return _canonical_json(value, compact=True)
-
-
-def estimated_key_bits(value: str) -> float:
-    """Rough entropy estimate of a key, in bits: length × Shannon entropy of its characters.
-
-    A heuristic (it cannot see that a long dictionary phrase is guessable), used to refuse
-    trivial keys and to warn about weak ones.
-    """
-    if not value:
-        return 0.0
-    total = len(value)
-    per_char = -sum(n / total * math.log2(n / total) for n in Counter(value).values())
-    return per_char * total
 
 
 def resolve_audit_key(
@@ -135,8 +127,10 @@ def resolve_audit_key(
     bits = estimated_key_bits(secret.reveal())
     if bits < MIN_KEY_BITS:
         raise ConfigError(
-            f"audit key too weak ({origin}): estimated entropy {bits:.0f} bits, at least "
-            f"{MIN_KEY_BITS} required (repeated characters?); use a random key, {advice}"
+            f"audit key too weak ({origin}): estimated entropy {math.floor(bits)} bits, at "
+            f"least {MIN_KEY_BITS} required (repeated characters or blocks, sequence such as "
+            f"abcd or 0123, keyboard row, common word such as password?); use a random "
+            f"key, {advice}"
         )
     return secret
 
