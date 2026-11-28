@@ -36,7 +36,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from ..errors import ConfigError
-from .detectors import detect_pii
+from .detectors import detect_pii, normalize_for_detection
 from .gliner import DEFAULT_MODEL, _shared_model, check_prompt_text
 
 DETECTOR_TYPE = "gliner-entities"
@@ -148,7 +148,9 @@ class GlinerEntitiesDetector:
         """True if ``text`` contains personal data (rules first, then GLiNER2)."""
         if detect_pii(text):
             return True  # structured identifier: no model pass needed
-        return bool(self.entities_found(text))
+        # The model reads the normalized text (0.5.1): full-width characters, invisible
+        # characters and URL/HTML encodings disturb it as much as the rules.
+        return bool(self.entities_found(normalize_for_detection(text)))
 
     def entities_found(self, text: str) -> list[tuple[str, str, float | None]]:
         """Entities that raise the flag: ``(type, text, confidence)`` (GLiNER2 pass only)."""

@@ -19,21 +19,51 @@ Found by ``detect_pii``:
 * bank cards (13 to 19 digits, **validated by Luhn**; a grouped SIRET
   ``123 456 789 01234`` is not taken for a card).
 
-Not found (known limits): names, postal addresses, dates of birth, numbers written in
-words ("zéro six..."), rare or deliberately scrambled formats.
+* street addresses (``12 rue de la Paix``, ``3 bis avenue Foch``...) and dates of birth
+  introduced by ``né le``, ``née le``, ``date de naissance``, ``DOB`` or ``born on``
+  (0.5.1).
+
+**Normalization (0.5.1).** The rules are applied to the raw text **and** to normalized
+variants, so that a copy-paste or a deliberate disguise does not hide a format the
+module covers: Unicode NFKC (full-width characters), removal of invisible characters
+(zero-width spaces, soft hyphens, bidi marks), non-ASCII decimal digits (Arabic-Indic...)
+turned into ASCII, ideographic full stops, HTML entities (``&#64;``) and URL encoding
+(``%40``) decoded, runs of spaces collapsed, ``/``, ``_`` and ``.`` separators between
+digits or letters, connector words between digit groups (``06 12 34 puis 56 78``),
+French numbers written in words (``zéro six, douze...``) and base64 chunks (decoded once).
+See :func:`normalize_for_detection` and :func:`detection_variants`.
+
+Not found (known limits): names alone, cities alone, numbers written in words in another
+language than French, and formats split or reworded in a way that needs understanding
+the meaning (use ``gliner-entities`` or your own NER detector for them).
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
+import html
 import re
-from collections.abc import Callable
+import unicodedata
+import urllib.parse
+from collections.abc import Callable, Iterator
 
 Detector = Callable[[str], bool]
 
 _AT = r"(?:\s*@\s*|\s*[\(\[\{<]\s*(?:at|arobase|@)\s*[\)\]\}>]\s*|\s+(?:at|arobase)\s+)"
 _DOT = r"(?:\.|\s*[\(\[\{<]\s*(?:dot|point)\s*[\)\]\}>]\s*|\s+(?:dot|point)\s+)"
+# The look-behind anchors the local part on a token boundary: without it, every start
+# position re-scanned the rest of the text (quadratic, 12 s for 20,000 characters, 0.5.0).
 _EMAIL = re.compile(
-    rf"[\w.+-]+(?:@|{_AT})[\w-]+(?:{_DOT}[\w-]+)*{_DOT}[a-z]{{2,24}}\b", re.IGNORECASE
+    rf"(?<![\w.+-])[\w.+-]+(?:@|{_AT})[\w-]+(?:{_DOT}[\w-]+)*{_DOT}[a-z]{{2,24}}\b",
+    re.IGNORECASE,
+)
+# "jean chez exemple point fr": only with a common top-level domain (``chez`` is an
+# everyday French word).
+_EMAIL_CHEZ = re.compile(
+    rf"(?<![\w.+-])[\w.+-]+\s+chez\s+[\w-]+(?:{_DOT}[\w-]+)*{_DOT}"
+    r"(?:fr|com|net|org|eu|io|be|ch|de|uk|es|it|ca|lu|info|biz|me|co)\b",
+    re.IGNORECASE,
 )
 
 # French phone numbers: 0X XX XX XX XX (space, dot or dash separators), +33 / 0033.
@@ -58,6 +88,18 @@ _IBAN_LENGTHS = {
 _NIR = re.compile(
     r"(?<![\dA-Za-z])([1-478])[\s.-]?(\d{2})[\s.-]?(0[1-9]|1[0-2]|[2-9]\d)[\s.-]?"
     r"(\d{2}|2[ABab])[\s.-]?(\d{3})[\s.-]?(\d{3})[\s.-]?(\d{2})(?![\dA-Za-z])"
+)
+
+_STREET = re.compile(
+    r"(?<![\w,.])\d{1,4}(?:\s?(?:bis|ter|b|t))?,?\s+(?:rue|avenue|av\.|boulevard|bd|"
+    r"place|allée|allee|impasse|chemin|route|quai|cours|square|passage|sentier|résidence|"
+    r"lotissement|faubourg|rond-point|street|st\.|road|rd\.|lane)\s+\w",
+    re.IGNORECASE,
+)
+_BIRTH_DATE = re.compile(
+    r"\b(?:née?|date\s+de\s+naissance|dob|born(?:\s+on)?)\s*(?:le|:)?\s*"
+    r"\d{1,2}\s*[/.\- ]\s*\d{1,2}\s*[/.\- ]\s*\d{2,4}\b",
+    re.IGNORECASE,
 )
 
 _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d[\s-]?){13,19}(?!\d)")
@@ -131,20 +173,24 @@ def _digits_count(text: str) -> int:
     return sum(char.isdigit() for char in text)
 
 
-def detect_pii(text: str) -> bool:
-    """True if ``text`` seems to contain personal data (see the module).
-
-    Example:
-        >>> detect_pii("Écrivez-moi à jean@exemple.fr"), detect_pii("Bonjour")
-        (True, False)
-    """
-    if _EMAIL.search(text) or _PHONE_FR.search(text):
+def _has_phone(text: str) -> bool:
+    """French or international phone number in ``text`` as is."""
+    if _PHONE_FR.search(text):
         return True
     for match in _PHONE_INTL.finditer(text):
         number = match.group()
         count = _digits_count(number) - (2 if number.startswith("00") else 0)
         if (9 if number.startswith("00") else 8) <= count <= 15:
             return True
+    return False
+
+
+def _detect_raw(text: str) -> bool:
+    """The rules, on ``text`` as is (no normalization)."""
+    if _EMAIL.search(text) or _EMAIL_CHEZ.search(text) or _has_phone(text):
+        return True
+    if _STREET.search(text) or _BIRTH_DATE.search(text):
+        return True
     if any(nir_ok(match) for match in _NIR.finditer(text)):
         return True
     if _contains_iban(text):
@@ -157,6 +203,167 @@ def detect_pii(text: str) -> bool:
         if 13 <= len(digits) <= 19 and _luhn_ok(digits):
             return True
     return False
+
+
+# -- normalization (0.5.1) -------------------------------------------------------------
+
+_INVISIBLE = re.compile(
+    "[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f"
+    "\u202a-\u202e\u2060-\u206f\u3164\ufe00-\ufe0f\ufeff]"
+)
+_FULL_STOPS = str.maketrans({"\u3002": ".", "\uff61": ".", "\u2024": ".", "\ufe52": "."})
+_SPACES = re.compile(r"\s{2,}")
+_SEPARATORS = re.compile(r"(?<=[^\W_])[._/]+(?=[^\W_])")
+_CONNECTORS = re.compile(
+    r"(?<=\d)\s*(?:,|\s(?:puis|et|ensuite|then|and|ou|or))\s+(?=\d)", re.IGNORECASE
+)
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{16,}={0,2}")
+_MAX_DECODE_ROUNDS = 3
+
+_UNITS = {
+    "zéro": 0, "zero": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4,
+    "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "onze": 11,
+    "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
+}  # fmt: skip
+_TENS = {"vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60}
+_WORD = r"\b(?:" + "|".join(sorted([*_UNITS, *_TENS, "et"], key=len, reverse=True)) + r")\b"
+_NUMBER_WORDS = re.compile(rf"{_WORD}(?:[\s,;.-]+{_WORD})+", re.IGNORECASE)
+
+
+def _words_to_digits(words: list[str]) -> str:
+    """French number words (0 to 99, one number after another) as a digit string.
+
+    ``["zéro", "six", "douze"]`` → ``"0612"``; ``soixante-dix-huit`` → ``"78"``;
+    ``quatre-vingt-douze`` → ``"92"``.
+    """
+    digits: list[str] = []
+    current: int | None = None
+
+    def flush() -> None:
+        nonlocal current
+        if current is not None:
+            digits.append(str(current))
+            current = None
+
+    index = 0
+    while index < len(words):
+        word = words[index]
+        following = words[index + 1] if index + 1 < len(words) else ""
+        if word == "et":
+            index += 1
+            continue
+        if word == "quatre" and following in ("vingt", "vingts"):
+            flush()
+            current = 80
+            index += 2
+            continue
+        if word in _TENS:
+            flush()
+            current = _TENS[word]
+        elif current is not None and current % 10 == 0 and current >= 20:
+            value = _UNITS[word]
+            limit = 19 if current in (60, 80) else 9
+            if 1 <= value <= limit:
+                current += value
+            else:
+                flush()
+                current = value
+        else:
+            flush()
+            current = _UNITS[word]
+            if current == 0:
+                flush()
+        index += 1
+    flush()
+    return "".join(digits)
+
+
+def _spelled_numbers(text: str) -> str:
+    """``text`` with the runs of French number words replaced by their digits."""
+
+    def replace(match: re.Match[str]) -> str:
+        words = [w.lower() for w in re.findall(r"[^\W\d_]+", match.group())]
+        return _words_to_digits(words)
+
+    return _NUMBER_WORDS.sub(replace, text)
+
+
+def _ascii_digits(text: str) -> str:
+    return "".join(
+        str(unicodedata.decimal(char)) if not char.isascii() and char.isdecimal() else char
+        for char in text
+    )
+
+
+def normalize_for_detection(text: str) -> str:
+    """Canonical form of ``text`` for the rules (see the module).
+
+    NFKC, invisible characters removed, ideographic full stops and non-ASCII digits made
+    ASCII, HTML entities and URL encoding decoded (a few rounds, for double encodings).
+
+    >>> normalize_for_detection("jean\uff20exemple\u3002fr \u0660\u0666 %40 &#64;")
+    'jean@exemple.fr 06 @ @'
+    """
+    normalized = unicodedata.normalize("NFKC", text)
+    for _ in range(_MAX_DECODE_ROUNDS):
+        decoded = urllib.parse.unquote(html.unescape(normalized))
+        if decoded == normalized:
+            break
+        normalized = unicodedata.normalize("NFKC", decoded)
+    normalized = _INVISIBLE.sub("", normalized).translate(_FULL_STOPS)
+    return _ascii_digits(normalized)
+
+
+def _decoded_chunks(text: str) -> Iterator[str]:
+    """Base64 (standard or URL-safe) chunks of ``text`` that decode to UTF-8 text."""
+    for chunk in _BASE64.findall(text):
+        standard = chunk.replace("-", "+").replace("_", "/").rstrip("=")
+        standard += "=" * (-len(standard) % 4)
+        try:
+            yield base64.b64decode(standard, validate=True).decode("utf-8")
+        except (binascii.Error, ValueError):  # UnicodeDecodeError is a ValueError
+            continue
+
+
+def _separated(normalized: str) -> str:
+    """Runs of spaces collapsed, ``.``/``_``/``/`` between letters or digits made spaces."""
+    return _SPACES.sub(" ", _SEPARATORS.sub(" ", _SPACES.sub(" ", normalized)))
+
+
+def detection_variants(text: str) -> Iterator[str]:
+    """Normalized variants of ``text`` checked by :func:`detect_pii` (raw text excluded)."""
+    normalized = normalize_for_detection(text)
+    yield normalized
+    yield _SPACES.sub(" ", normalized)
+    yield _separated(normalized)
+    for decoded in _decoded_chunks(normalized):
+        inner = normalize_for_detection(decoded)
+        yield inner
+        yield _separated(inner)
+
+
+def detect_pii(text: str) -> bool:
+    """True if ``text`` seems to contain personal data (see the module).
+
+    The rules are applied to the raw text, then to its normalized variants
+    (:func:`detection_variants`).
+
+    Example:
+        >>> detect_pii("Écrivez-moi à jean@exemple.fr"), detect_pii("Bonjour")
+        (True, False)
+        >>> detect_pii("jean.dupont\uff20exemple.fr"), detect_pii("06/12/34/56/78")
+        (True, True)
+    """
+    if _detect_raw(text):
+        return True
+    if any(_detect_raw(variant) for variant in dict.fromkeys(detection_variants(text))):
+        return True
+    # Phone numbers only (joining digit groups is too loose for cards and IBANs): groups
+    # split by connector words, and French numbers written in words.
+    separated = _separated(normalize_for_detection(text))
+    joined = _CONNECTORS.sub(" ", separated)
+    spelled = _CONNECTORS.sub(" ", _SPACES.sub(" ", _spelled_numbers(separated)))
+    return _has_phone(joined) or _has_phone(spelled)
 
 
 BUILTIN_DETECTORS: dict[str, Detector] = {"pii": detect_pii}
