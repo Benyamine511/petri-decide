@@ -88,7 +88,7 @@ def test_ci_enforces_coverage_with_onnx():
 
 
 def test_ci_enforces_coverage_without_onnx_too():
-    """Tests T2-5: the code paths of a base install are covered too (95 %, measured 96.8 %)."""
+    """Tests T2-5: the code paths of a base install are covered too (95 %, measured 97.3 % on 3.13)."""
     job = _load(CI)["jobs"]["tests-base"]
     commands = _commands(job)
     assert '".[dev]"' in commands and "onnx" not in commands

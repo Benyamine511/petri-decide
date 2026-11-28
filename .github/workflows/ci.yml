@@ -72,7 +72,7 @@ jobs:
 
   tests-base:
     # Base install without [onnx] (Tests T2-5): the paths taken when the optional
-    # modules are absent are covered too; 95 % enforced (measured 96.8 % on 3.13).
+    # modules are absent are covered too; 95 % enforced (measured 97.3 % on 3.13).
     name: tests base install (no onnx) / Python ${{ matrix.python }}
     runs-on: ubuntu-latest
     strategy:
