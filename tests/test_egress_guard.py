@@ -208,6 +208,7 @@ def test_error_feedback_does_not_leak_data(capture):
     def crm_lookup(task):
         raise ExecutionError(f"CRM lookup failed for {task.data['client_email']}")
 
+    crm_lookup.sends_to_llm = False  # local code: reads the data, sends nothing out
     config = {
         "name": "leak",
         "net": {

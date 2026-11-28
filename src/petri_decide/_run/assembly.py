@@ -10,13 +10,19 @@ from collections.abc import Callable, Iterable, Mapping
 
 from ..config.loader import WorkflowConfig
 from ..errors import ConfigError
-from ..execution.builtin import Executor, import_callable
-from ..execution.egress import PROTECTIVE_DETECTORS, EgressGuard, guard_wanted, sends_to_llm
+from ..execution.builtin import EchoExecutor, Executor, import_callable
+from ..execution.egress import (
+    PROTECTIVE_DETECTORS,
+    EgressGuard,
+    declared_local,
+    guard_wanted,
+    sends_to_llm,
+)
 from ..execution.factory import build_executor
 from ..execution.task import Task
 from ..human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
 from ..net.model import Net
-from ..routing.detectors import BUILTIN_DETECTORS, Detector
+from ..routing.detectors import BUILTIN_DETECTORS, Detector, detect_pii
 from ..routing.factory import build_router
 from ..routing.gate import DecisionGate
 from ..routing.labels import Router
@@ -151,10 +157,12 @@ def build_egress_guard(
     enabled: bool,
     exempt: Iterable[str],
 ) -> tuple[EgressGuard, frozenset[str]]:
-    """Egress guard (0.5.1): protective detectors and guarded LLM executors.
+    """Egress guard (0.5.1): protective detectors and guarded executors.
 
     Protective detectors: those used by a constraint of their point, plus ``pii`` and
-    ``gliner-entities`` wherever they are declared (see :mod:`.execution.egress`).
+    ``gliner-entities`` wherever they are declared; the built-in ``pii`` detector when
+    there is none. Guarded executors: all of them, except those declaring
+    ``sends_to_llm = False`` and the explicit exemptions (see :mod:`.execution.egress`).
     """
     exempt = frozenset(exempt) if not isinstance(exempt, str) else frozenset({exempt})
     unknown = sorted(exempt - set(executors))
@@ -169,9 +177,19 @@ def build_egress_guard(
     guarded = frozenset(
         name
         for name, executor in executors.items()
-        if enabled and name not in exempt and sends_to_llm(executor) and guard_wanted(executor)
+        if enabled
+        and name not in exempt
+        and guard_wanted(executor)
+        and not declared_local(executor)
     )
+    if guarded and not detectors:
+        # No protective detector declared (no routing point, or no pii): fail safe.
+        detectors[BUILTIN_GUARD] = detect_pii
     return EgressGuard(detectors), guarded
+
+
+BUILTIN_GUARD = "pii"
+"""Detector used by the egress guard when the workflow declares none (second round)."""
 
 
 def egress_warnings(
@@ -184,16 +202,30 @@ def egress_warnings(
     """``verify`` warnings on the paths to LLM executors (0.5.1)."""
     warnings: list[str] = []
     llm = {name for name, e in executors.items() if sends_to_llm(e)}
-    for name in sorted(llm - guarded):
-        warnings.append(
-            f"executor {name!r}: LLM executor without egress guard "
-            "(egress_guard: false, egress_exempt or Orchestrator(egress_guard=False)): "
-            "personal data reaching it is sent to the model"
-        )
-    if llm and guarded and not guard:
+    for name in sorted(set(executors) - guarded):
+        executor = executors[name]
+        if isinstance(executor, EchoExecutor):
+            continue
+        if declared_local(executor):
+            warnings.append(
+                f"executor {name!r} declares sends_to_llm = False: not checked by the egress "
+                "guard; make sure it never sends its input to a model"
+            )
+        else:
+            kind = "LLM executor" if name in llm else "executor"
+            warnings.append(
+                f"executor {name!r}: {kind} without egress guard "
+                "(egress_guard: false, egress_exempt or Orchestrator(egress_guard=False)): "
+                "personal data reaching it can be sent to a model"
+            )
+    if (
+        guarded
+        and set(guard.detectors) == {BUILTIN_GUARD}
+        and not any(BUILTIN_GUARD in gate.detectors for gate in gates.values())
+    ):
         warnings.append(
             "egress guard: no protective detector declared (pii, gliner-entities or a "
-            "detector used by a constraint): nothing is checked before the LLM executors"
+            "detector used by a constraint): the built-in pii detector guards the executors"
         )
     for gate in gates.values():
         warnings.extend(_point_warnings(net, gate, llm))

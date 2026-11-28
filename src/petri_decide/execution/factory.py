@@ -36,7 +36,7 @@ _LLM_KEYS = {
 
 _ALLOWED: dict[str, set[str]] = {
     "echo": {"type"},
-    "python": {"type", "callable"},
+    "python": {"type", "callable", "egress_guard"},
     "openai": _LLM_KEYS | {"extra_body", "json_mode", "headers"},
     "pydantic-ai": set(_LLM_KEYS),
 }
@@ -95,7 +95,10 @@ def build_executor(name: str, spec: Mapping[str, Any], base_dir: Path) -> Execut
     if kind == "python":
         if "callable" not in spec:
             raise ConfigError(f"{where}.callable: required ('module:function')")
-        return PythonExecutor(str(spec["callable"]), base_dir)
+        guard = spec.get("egress_guard", True)
+        if not isinstance(guard, bool):
+            raise ConfigError(f"{where}.egress_guard: true or false expected")
+        return PythonExecutor(str(spec["callable"]), base_dir, egress_guard=guard)
     if "model" not in spec:
         raise ConfigError(f"{where}.model: required")
 

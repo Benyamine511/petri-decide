@@ -191,7 +191,7 @@ Complete configuration of a decision point.
 EchoExecutor()
 ```
 
-Return the request text: for dry runs and tests.
+Return the request text: for dry runs and tests (local: not egress-guarded).
 
 ### `EgressBlocked`
 
@@ -516,7 +516,7 @@ Run a `pydantic_ai.Agent` with the guarantees described in the module.
 *class* — `petri_decide.PythonExecutor`
 
 ```text
-PythonExecutor(callable_path: str, base_dir: Path | None = None)
+PythonExecutor(callable_path: str, base_dir: Path | None = None, *, egress_guard: bool = True)
 ```
 
 Wrap a Python function `(TaskView) -> output` designated by its path.

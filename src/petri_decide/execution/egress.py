@@ -11,18 +11,26 @@ the exact user content an LLM executor is about to send. If a flag is raised, no
 sent: the execution fails with :class:`~petri_decide.errors.EgressBlocked` and the net
 decides what comes next (``on_failure``), as for any failure.
 
-LLM executors are the built-in ``openai`` and ``pydantic-ai`` ones, and any executor
-with a true ``sends_to_llm`` attribute. The content checked is
-``executor.outgoing_text(view)`` when the executor provides it, otherwise the request text
-followed by the summary of the previous failures (what the built-in executors send).
+Every executor is guarded (second round of 0.5.1): the built-in ``openai`` and
+``pydantic-ai`` ones and **any Python function or object**, which may call a model
+itself (the README's ``executors={"llm": analyze}``). Only an executor that declares
+``sends_to_llm = False`` (local code; the built-in ``echo``) is left out. The content
+checked is ``executor.outgoing_text(view)`` when the executor provides it, otherwise the
+request text followed by the summary of the previous failures (what the built-in
+executors send) and, for an executor that is not a built-in LLM executor, the task
+``data`` it can read.
 
-Opt-out, for a model allowed to read personal data (local, under contract):
+When the workflow declares no protective detector (no routing point, no ``pii``), the
+built-in ``pii`` detector guards the executors.
+
+Opt-out, for an executor allowed to read personal data (local model, under contract):
 ``egress_guard: false`` on the executor in YAML, ``egress_exempt=["name"]`` or
-``egress_guard=False`` in Python. ``verify`` reports every LLM executor left unguarded.
+``egress_guard=False`` in Python. ``verify`` reports every executor left unguarded.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 
 from ..routing.detectors import Detector
@@ -32,6 +40,7 @@ from .task import TaskView
 __all__ = [
     "PROTECTIVE_DETECTORS",
     "EgressGuard",
+    "declared_local",
     "default_outgoing_text",
     "guard_wanted",
     "outgoing_text",
@@ -45,6 +54,11 @@ PROTECTIVE_DETECTORS = frozenset({"pii", "gliner-entities"})
 def sends_to_llm(executor: object) -> bool:
     """True if ``executor`` sends its input to a language model."""
     return getattr(executor, "sends_to_llm", False) is True
+
+
+def declared_local(executor: object) -> bool:
+    """True if ``executor`` declares that it sends nothing to a model (``sends_to_llm = False``)."""
+    return getattr(executor, "sends_to_llm", None) is False
 
 
 def guard_wanted(executor: object) -> bool:
@@ -67,7 +81,11 @@ def outgoing_text(executor: object, view: TaskView) -> str:
         text = method(view)
         if isinstance(text, str):
             return text
-    return default_outgoing_text(view)
+    text = default_outgoing_text(view)
+    if not sends_to_llm(executor) and view.data:
+        # Custom code reads the data too: check it as it could be sent.
+        text += "\n\n" + json.dumps(dict(view.data), ensure_ascii=False, default=str)
+    return text
 
 
 class EgressGuard:

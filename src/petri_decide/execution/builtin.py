@@ -28,7 +28,9 @@ class Executor(Protocol):
 
 
 class EchoExecutor:
-    """Return the request text: for dry runs and tests."""
+    """Return the request text: for dry runs and tests (local: not egress-guarded)."""
+
+    sends_to_llm = False
 
     def __call__(self, task: TaskView) -> Any:
         """Return ``task.text``."""
@@ -42,14 +44,24 @@ class EchoExecutor:
 class PythonExecutor:
     """Wrap a Python function ``(TaskView) -> output`` designated by its path.
 
+    Like any executor, it is egress-guarded (0.5.1) unless the function declares
+    ``sends_to_llm = False`` or ``egress_guard`` is false.
+
     Args:
         callable_path: ``"module:function"`` of the function to call.
         base_dir: folder searched first for the module, during the import only.
+        egress_guard: ``False`` to exempt the executor from the egress guard.
     """
 
-    def __init__(self, callable_path: str, base_dir: Path | None = None) -> None:
+    def __init__(
+        self, callable_path: str, base_dir: Path | None = None, *, egress_guard: bool = True
+    ) -> None:
         self.callable_path = callable_path
         self._function = import_callable(callable_path, base_dir)
+        self.egress_guard = egress_guard
+        declared = getattr(self._function, "sends_to_llm", None)
+        if isinstance(declared, bool):
+            self.sends_to_llm = declared
 
     def __call__(self, task: TaskView) -> Any:
         """Call the function."""
