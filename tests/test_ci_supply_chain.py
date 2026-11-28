@@ -87,6 +87,16 @@ def test_ci_enforces_coverage_with_onnx():
     assert ".[dev,onnx]" in commands
 
 
+def test_ci_enforces_coverage_without_onnx_too():
+    """Tests T2-5: the code paths of a base install are covered too (95 %, measured 96.8 %)."""
+    job = _load(CI)["jobs"]["tests-base"]
+    commands = _commands(job)
+    assert '".[dev]"' in commands and "onnx" not in commands
+    assert "--cov=petri_decide" in commands and "--cov-fail-under=95" in commands
+    assert job["strategy"]["matrix"]["python"] == ["3.11", "3.13"]
+    assert job["runs-on"] == "ubuntu-latest"
+
+
 def test_quality_runs_on_the_minimum_python():
     quality = _load(CI)["jobs"]["quality"]
     assert "3.11" in quality["strategy"]["matrix"]["python"]
