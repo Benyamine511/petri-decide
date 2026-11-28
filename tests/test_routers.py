@@ -5,6 +5,7 @@ The GLiNER2 adapters are tested against the real surface of the
 with doubles: the weights cannot be downloaded in the CI.
 """
 
+import hashlib
 import sys
 import types
 from pathlib import Path
@@ -93,11 +94,16 @@ def test_gliner_adapter_uses_the_real_api_shape(monkeypatch):
     assert seen["labels"] == {"simple": "résumé", "complexe": "comparaison", "humain": None}
     assert seen["instruction"] == "Quel traitement ?"
     assert seen["examples"] == (("Traduis", "simple"),)
-    description = router.describe()  # 0.5.1: everything that changes the probabilities
-    assert description["type"] == "gliner" and description["device"] == "cpu"
-    assert description["model"] == "fastino/GLiNER2.5-multi-Decide"
-    assert description["revision"] is None and description["task"] == "route"
-    assert description["examples"].startswith("sha256:")
+    # 0.5.1: everything that changes the probabilities, compared in full (Tests T2-6).
+    assert router.describe() == {
+        "type": "gliner",
+        "model": "fastino/GLiNER2.5-multi-Decide",
+        "revision": None,
+        "device": "cpu",
+        "task": "route",
+        "default_instruction": "",
+        "examples": "sha256:cfb6b6211f00d4a9330b8ca3a71a276ffc704759e908ab8456c4a6d7cfb206ef",
+    }
 
 
 def test_gliner_onnx_adapter(tmp_path, monkeypatch):
@@ -121,8 +127,25 @@ def test_gliner_onnx_adapter(tmp_path, monkeypatch):
     p = router.probabilities("x", LABELS, "")
     assert p == pytest.approx({"simple": 1 / 3, "complexe": 1 / 3, "humain": 1 / 3})
     assert router._model.model.endswith("model_int8.onnx")
-    assert router.describe()["type"] == "gliner-onnx"
+    assert router.describe() == {  # compared in full (Tests T2-6)
+        "type": "gliner-onnx",
+        "export_dir": str(tmp_path),
+        "model_file": "model_int8.onnx",
+        "model_size": 0,
+        "runtime_sha256": _sha256(tmp_path / "gliner_onnx.py"),
+        "tokenizer_sha256": _sha256(tmp_path / "tokenizer.json"),
+        "sha256": {},
+        "task": "route",
+        "default_instruction": "Which label fits?",
+        "examples": "sha256:4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+        "threads": None,
+        "serialize": False,
+    }
     monkeypatch.delitem(sys.modules, "gliner_onnx", raising=False)
+
+
+def _sha256(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _point(router):
