@@ -1,0 +1,16 @@
+# Updates of the pinned actions (commit + tag comment) and of the Python dependencies,
+# including the hashed tool requirements of .github/ (0.5.1, SecOps M6).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /.github
+    schedule:
+      interval: weekly

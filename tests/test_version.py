@@ -11,7 +11,8 @@ from helpers import ROOT
 
 def test_version_is_050_everywhere():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["version"] == petri_decide.__version__ == "0.5.0"
+    assert project["dynamic"] == ["version"]  # read from _version.py (0.5.1)
+    assert petri_decide.__version__ == "0.5.0"
     migration = (ROOT / "docs" / "migration-0.5.md").read_text(encoding="utf-8")
     assert migration.splitlines()[0].startswith("# Migrating to 0.5 (from 0.4.2 to 0.5.0")
 

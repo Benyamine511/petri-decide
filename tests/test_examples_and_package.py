@@ -1,5 +1,6 @@
 """Runnable examples, public API and package metadata."""
 
+import importlib.metadata
 import subprocess
 import sys
 import tomllib
@@ -35,8 +36,10 @@ def test_claims_example_runs():
 
 
 def test_version_matches_pyproject():
-    project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-    assert project["version"] == petri_decide.__version__
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    dynamic = pyproject["tool"]["setuptools"]["dynamic"]["version"]  # 0.5.1: single source
+    assert dynamic == {"attr": "petri_decide._version.__version__"}
+    assert importlib.metadata.version("petri-decide") == petri_decide.__version__
 
 
 def test_public_api_and_package_data():

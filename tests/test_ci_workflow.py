@@ -74,7 +74,7 @@ def test_publish_uses_trusted_publishing_without_a_token():
     publish = workflow["jobs"]["publish"]
     assert publish["permissions"] == {"id-token": "write"}
     assert publish["environment"]["name"] == "pypi"
-    assert publish["needs"] == "build"
+    assert "build" in publish["needs"]  # 0.5.1: also after the provenance attestation
     steps = publish["steps"]
     assert any(s.get("uses", "").startswith("pypa/gh-action-pypi-publish@") for s in steps)
     assert not any("with" in s and "password" in s["with"] for s in steps)

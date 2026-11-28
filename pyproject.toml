@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "petri-decide"
-version = "0.5.0"
+dynamic = ["version"]  # single source: src/petri_decide/_version.py (0.5.1, RevueCode m7)
 description = "Verifiable agent orchestration: Petri-net control flow proven before execution, routing by a local non-generative classifier."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -67,6 +67,9 @@ Issues = "https://github.com/Benyamine511/petri-decide/issues"
 Changelog = "https://github.com/Benyamine511/petri-decide/blob/main/CHANGELOG.md"
 Security = "https://github.com/Benyamine511/petri-decide/blob/main/SECURITY.md"
 
+[tool.setuptools.dynamic]
+version = { attr = "petri_decide._version.__version__" }
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -92,7 +95,7 @@ mypy_path = "src"
 packages = ["petri_decide"]
 
 [[tool.mypy.overrides]]
-module = ["gliner2.*", "gliner_onnx", "torch", "onnxruntime"]
+module = ["gliner2.*", "gliner_onnx", "torch", "onnxruntime", "huggingface_hub", "huggingface_hub.*"]
 ignore_missing_imports = true
 
 [tool.ruff]
