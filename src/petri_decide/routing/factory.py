@@ -44,6 +44,7 @@ _ALLOWED: dict[str, set[str]] = {
         "task",
         "default_instruction",
         "sha256",
+        "serialize",
     },
     "python": set(ROUTER_KEYS),
 }
@@ -141,5 +142,13 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
         examples=examples,
         threads=_threads(spec, where),
         sha256=spec.get("sha256"),
+        serialize=_serialize(spec, where),
         **options,
     )
+
+
+def _serialize(spec: Mapping[str, Any], where: str) -> bool:
+    value = spec.get("serialize", False)
+    if not isinstance(value, bool):
+        raise ConfigError(f"{where}.serialize: expected true or false")
+    return value

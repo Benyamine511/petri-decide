@@ -62,8 +62,10 @@ def test_old_finished_checkpoints_are_purged_after_a_run(tmp_path):
     store.save("interrompu", {"finished": False})
     _age(store, "vieux", 2 * 86400)
     _age(store, "interrompu", 3 * 86400)
+    orch.close()  # 0.5.1: the purge runs in the background; close() waits for it
     orch._last_purge = float("-inf")  # lift the "once a minute" limit
     orch.run(COMPLEX, run_id="nouveau")
+    orch.close()
     assert store.list_runs() == ["interrompu", "nouveau", "recent"]
 
 
@@ -71,8 +73,10 @@ def test_purge_happens_at_most_once_per_minute(tmp_path):
     store = FileCheckpointStore(tmp_path)
     orch = Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=store, retention="1h")
     orch.run(COMPLEX, run_id="a")
+    orch.close()  # wait for the background purge started by this run
     _age(store, "a", 7200)
     orch.run(COMPLEX, run_id="b")  # less than a minute after the previous purge
+    orch.close()
     assert "a" in store.list_runs()
 
 
@@ -80,6 +84,7 @@ def test_retention_zero_with_memory_store():
     store = MemoryCheckpointStore()
     orch = Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=store, retention=0)
     orch.run(COMPLEX, run_id="a")
+    orch.close()
     assert store.list_runs() == []
 
 
@@ -101,7 +106,8 @@ def test_purge_failure_never_fails_the_run(tmp_path):
             raise OSError("disque en lecture seule")
 
     orch = Orchestrator(TEMPLATE, executors={"llm": _ok}, checkpoints=Broken(), retention="1d")
-    with pytest.warns(RuntimeWarning, match="retention: cannot purge the checkpoints"):
+    # close() (leaving ``orch``) waits for the background purge that warns.
+    with pytest.warns(RuntimeWarning, match="retention: cannot purge the checkpoints"), orch:
         result = orch.run(COMPLEX)
     assert result.final_state == "deployed"
 

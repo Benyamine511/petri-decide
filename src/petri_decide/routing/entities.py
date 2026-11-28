@@ -33,7 +33,7 @@ from __future__ import annotations
 import importlib
 import math
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, ClassVar
 
 from ..errors import ConfigError
 from .detectors import detect_pii, normalize_for_detection
@@ -94,6 +94,9 @@ class GlinerEntitiesDetector:
             device.
         name: detector name, used in error messages.
     """
+
+    thread_safe: ClassVar[bool] = True
+    """0.5.1: the shared PyTorch model is serialized internally."""
 
     def __init__(
         self,

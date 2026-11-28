@@ -23,13 +23,14 @@ import threading
 import time
 import uuid
 import warnings
+from collections import deque
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from pathlib import Path
-from types import MappingProxyType
+from types import MappingProxyType, TracebackType
 from typing import Any
 
 from ._version import __version__
@@ -102,6 +103,14 @@ _UNKEYED_AUDIT = (
     "recomputable by anyone who can write the file, and no content fingerprint is written; "
     f"set {DEFAULT_AUDIT_KEY_ENV} to a random key in production (require_audit_key=True "
     "to refuse to start without it)"
+)
+_STAT_NAMES = (
+    "runs",
+    "router_errors",
+    "execution_failures",
+    "hook_failures",
+    "egress_blocked",
+    "fatal_failures",
 )
 _CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
 # 0.5.0 format, without signature: still resumable without audit key (or with force=True).
@@ -229,22 +238,33 @@ class Orchestrator:
         audit_key_env: variable read for the audit key (``PETRI_AUDIT_KEY``; ``None``:
             none).
         checkpoints: checkpoint store for resumption after a crash.
-        keep_finished_data: if ``False``, the checkpoint of a **finished** run keeps
-            neither the text, nor ``data``, nor the outputs, nor the error messages (only
-            the path, the decisions without content and the final state); ``resume`` of
-            such a run returns a result without these fields. Default ``True`` (0.3.0
-            behavior).
+        keep_finished_data: if ``False`` (default since 0.5.1), the checkpoint of a
+            **finished** run keeps neither the text, nor ``data``, nor the outputs, nor the
+            error messages (only the path, the decisions without content and the final
+            state); ``resume`` of such a run returns a result without these fields.
+            ``True``: 0.5.0 behavior.
         retention: automatic retention of the checkpoints of **finished** runs:
             ``"30d"``, ``"12h"``, a number of seconds or a ``timedelta``. After each run
-            (at most once per minute), older finished checkpoints are deleted; a run in
+            (at most once per minute), older finished checkpoints are deleted **in a
+            background thread** (0.5.1: the request no longer waits for it); a run in
             progress or interrupted is never touched. Default ``None``: no purge.
+            :meth:`purge` runs it synchronously, for an application that schedules it.
         checkpoint_models: additional Pydantic classes that resumption can restore from a
             checkpoint. The ``output_model`` / ``output_type`` classes of the executors
             are allowed automatically; a checkpoint never imports code.
         require_verified: refuse to start if the formal proof fails (default).
-        max_workers: maximal parallelism of a batch of independent executors.
+        max_workers: maximal parallelism of a batch of independent executors; the
+            threads come from **one pool per orchestrator** (0.5.1), created on demand and
+            released by :meth:`close`.
         clock: clock (seconds since the Unix epoch) that dates the audit events
             (``ts``); to replace in tests.
+
+    Lifecycle (0.5.1): ``with Orchestrator(...) as orch:`` or :meth:`close` releases the
+    thread pool, waits for a background purge and closes the audit sinks.
+
+    Observability (0.5.1): router, execution and hook failures, egress blocks and fatal
+    failures are logged on the ``petri_decide`` logger (point or transition, error type,
+    ``run_id``; never the content) and counted in :attr:`stats`.
     """
 
     def __init__(
@@ -292,6 +312,12 @@ class Orchestrator:
                 )
         self._last_purge = float("-inf")
         self._purge_lock = threading.Lock()
+        self._purge_thread: threading.Thread | None = None
+        self._pool: ThreadPoolExecutor | None = None
+        self._pool_lock = threading.Lock()
+        self._closed = False
+        self._stats = dict.fromkeys(_STAT_NAMES, 0)
+        self._stats_lock = threading.Lock()
         self._hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         if not self._hasher.keyed:
             if require_audit_key:
@@ -347,6 +373,71 @@ class Orchestrator:
                 "executors": {name: describe_component(e) for name, e in self.executors.items()},
             }
         )
+
+    # -- observability and lifecycle (0.5.1) --------------------------------------
+
+    @property
+    def stats(self) -> Mapping[str, int]:
+        """Counters since construction (read-only snapshot, 0.5.1, RevueCode M5).
+
+        ``runs`` (started), ``router_errors``, ``execution_failures`` (including egress
+        blocks and failing reviewers), ``hook_failures``, ``egress_blocked`` and
+        ``fatal_failures`` (failures without ``on_failure`` that stopped a run).
+        """
+        with self._stats_lock:
+            return MappingProxyType(dict(self._stats))
+
+    def _count(self, name: str) -> None:
+        with self._stats_lock:
+            self._stats[name] += 1
+
+    @property
+    def implicit_reviewers(self) -> frozenset[str]:
+        """Reviewers approved automatically for lack of a configured policy (0.5.1, m9)."""
+        return frozenset(self._implicit_reviewers)
+
+    def _batch_pool(self) -> ThreadPoolExecutor:
+        """Thread pool shared by the batch steps of every run (0.5.1, RevueCode m3)."""
+        with self._pool_lock:
+            if self._pool is None:
+                self._pool = ThreadPoolExecutor(
+                    max_workers=self._max_workers, thread_name_prefix="petri-batch"
+                )
+            return self._pool
+
+    def close(self) -> None:
+        """Release the thread pool, wait for a background purge, close the audit sinks.
+
+        Idempotent. A later ``run`` recreates the pool on demand (the provided sinks
+        reopen their file or connection), but the usual pattern is
+        ``with Orchestrator(...) as orch:``.
+        """
+        with self._pool_lock:
+            pool, self._pool = self._pool, None
+        if pool is not None:
+            pool.shutdown(wait=True)
+        with self._purge_lock:
+            purging, self._purge_thread = self._purge_thread, None
+        if purging is not None:
+            purging.join()
+        if self._closed:
+            return
+        self._closed = True
+        for sink in self._audit:
+            close = getattr(sink, "close", None)
+            if callable(close):
+                close()
+
+    def __enter__(self) -> Orchestrator:
+        return self
+
+    def __exit__(
+        self,
+        kind: type[BaseException] | None,
+        value: BaseException | None,
+        traceback: TracebackType | None,
+    ) -> None:
+        self.close()
 
     # -- construction -----------------------------------------------------------
 
@@ -607,22 +698,45 @@ class Orchestrator:
         return result
 
     def _apply_retention(self) -> None:
-        """Purge of old finished checkpoints (``retention`` option), at most once a minute."""
+        """Start the purge of old finished checkpoints in the background (``retention``).
+
+        At most once a minute and one purge at a time; the request thread does not wait
+        for it (0.5.1, RevueCode m5).
+        """
         if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
             return
         with self._purge_lock:
             now = time.monotonic()
             if now - self._last_purge < min(60.0, self._retention):
                 return
+            if self._purge_thread is not None and self._purge_thread.is_alive():
+                return
             self._last_purge = now
+            self._purge_thread = threading.Thread(
+                target=self._purge_quietly, name="petri-retention", daemon=True
+            )
+            self._purge_thread.start()
+
+    def _purge_quietly(self) -> None:
         try:
-            self._checkpoints.purge(self._retention, finished_only=True)
+            self.purge()
         except Exception as exc:  # noqa: BLE001 (retention must never make a run fail)
+            _LOG.warning("retention: cannot purge the checkpoints (%s)", type(exc).__name__)
             warnings.warn(
                 f"retention: cannot purge the checkpoints ({type(exc).__name__}: {exc})",
                 RuntimeWarning,
                 stacklevel=2,
             )
+
+    def purge(self) -> list[str]:
+        """Purge now the finished checkpoints older than ``retention``; their ``run_id``.
+
+        Synchronous (0.5.1), for an application that schedules the retention itself.
+        Without ``retention``, nothing is purged.
+        """
+        if self._retention is None or not isinstance(self._checkpoints, SupportsPurge):
+            return []
+        return list(self._checkpoints.purge(self._retention, finished_only=True))
 
     def _run(self, run_id: str, text: str, data: Mapping[str, Any] | None) -> Result:
         """Start a new run: first checkpoint (claim), ``run_started``, loop."""
@@ -636,6 +750,7 @@ class Orchestrator:
         # The first checkpoint (seq reservation) precedes any event: if saving fails,
         # nothing was emitted and the same run_id can be run again.
         self._save(state)
+        self._count("runs")
         with self._instance_lock:
             number = next(self._instance_runs)
         self._emit(state, RUN_STARTED, extra={"instance": self._instance, "instance_seq": number})
@@ -653,6 +768,8 @@ class Orchestrator:
 
         Each input is a text or ``{"text": ..., "data": {...}, "run_id": ...}``. With
         ``return_exceptions=True``, an error is returned in its place instead of raised.
+        ``items`` is consumed lazily (0.5.1): at most ``2 × concurrency`` inputs are in
+        flight, so a large generator is not materialized.
         """
 
         def one(item: str | Mapping[str, Any]) -> Result | Exception:
@@ -665,8 +782,21 @@ class Orchestrator:
                     return exc
                 raise
 
-        with ThreadPoolExecutor(max_workers=max(1, concurrency)) as pool:
-            return list(pool.map(one, list(items)))
+        width = max(1, concurrency)
+        results: list[Result | Exception] = []
+        with ThreadPoolExecutor(max_workers=width, thread_name_prefix="petri-run") as pool:
+            pending: deque[Future[Result | Exception]] = deque()
+            try:
+                for item in items:
+                    pending.append(pool.submit(one, item))
+                    if len(pending) >= 2 * width:
+                        results.append(pending.popleft().result())
+                while pending:
+                    results.append(pending.popleft().result())
+            finally:
+                for future in pending:
+                    future.cancel()
+        return results
 
     def resume(self, run_id: str, *, force: bool = False) -> Result:
         """Resume an interrupted run from its last checkpoint.
@@ -778,10 +908,13 @@ class Orchestrator:
         value = state.task.text if point.field is None else state.task.data.get(point.field)
         routed = value if isinstance(value, str) else repr(value)
         failure: Exception | None = None
+        # HMAC fingerprint with a key (no dictionary attack); none without (0.5.1, M5),
+        # computed once and handed to the gate (S7: no throw-away SHA-256).
+        content_hash = self._hasher.fingerprint_text(routed) or ""
         try:
             # With ``field``, the request text is checked by the detectors too (0.5.1, E2).
             also = () if point.field is None else (state.task.text,)
-            decision = gate.decide(value, also_check=also)
+            decision = gate.decide(value, also_check=also, content_hash=content_hash)
         except MalformedInput:
             raise  # no error transition: reported by verify
         except Exception as exc:  # noqa: BLE001 (failing or out-of-contract router: fallback, traced)
@@ -790,8 +923,16 @@ class Orchestrator:
                 point.name, point.fallback, None, None, ROUTER_ERROR, {}, (), None, ""
             )
             state.task.errors.append(f"{point.name}: router: {type(exc).__name__}: {exc}")
-        # HMAC fingerprint with a key (no dictionary attack); none without (0.5.1, M5).
-        decision = replace(decision, content_hash=self._hasher.fingerprint_text(routed) or "")
+            self._count("router_errors")
+            _LOG.warning(
+                "run %s: point %s: router failed (%s), routed to the fallback %s",
+                state.run_id,
+                point.name,
+                type(exc).__name__,
+                point.fallback,
+                exc_info=_LOG.isEnabledFor(logging.DEBUG),
+            )
+        decision = replace(decision, content_hash=content_hash)
         transition = self.net.transitions[decision.transition]
         if not self.net.enabled(state.marking, transition):
             decision = decision.redirected(point.fallback, NOT_ENABLED)
@@ -841,13 +982,32 @@ class Orchestrator:
                 )
         if len(batch) == 1:
             outcomes = [self._play(state, batch[0], budgets[0])]
-        else:  # only independent executors: parallel execution
-            with ThreadPoolExecutor(max_workers=min(len(batch), self._max_workers)) as pool:
-                outcomes = list(pool.map(lambda t, b: self._play(state, t, b), batch, budgets))
-        fatal = next((o for o in outcomes if o.failed and not o.representative.on_failure), None)
-        if fatal is not None:
+        else:  # only independent executors: parallel execution, on the shared pool (m3)
+            pool = self._batch_pool()
+            futures = [
+                pool.submit(self._play, state, t, b) for t, b in zip(batch, budgets, strict=True)
+            ]
+            outcomes = [future.result() for future in futures]
+        fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
+        if fatal:
+            # 0.5.1 (RevueCode M6): every execution of the batch really ran: the successes
+            # are committed (traced, hooks run) and each fatal failure is traced BEFORE the
+            # run stops. No checkpoint is written: resume replays the step (at least once).
+            for outcome in outcomes:
+                if any(outcome is f for f in fatal):
+                    self._trace_failure(state, outcome, fatal=True)
+                else:
+                    self._commit(state, outcome)
+            first = fatal[0]
+            self._count("fatal_failures")
+            _LOG.error(
+                "run %s: %s failed without on_failure (%s): run stopped",
+                state.run_id,
+                first.representative.name,
+                first.error_type,
+            )
             raise RunError(
-                f"{fatal.representative.name}: failure without on_failure ({fatal.error_type})"
+                f"{first.representative.name}: failure without on_failure ({first.error_type})"
             )
         for outcome in outcomes:
             self._commit(state, outcome)
@@ -881,7 +1041,16 @@ class Orchestrator:
             view, _ = state.task.view(transition.name, 0)
             if transition.reviewer is None or transition.reject is None:  # loader invariant
                 raise RunError(f"{transition.name}: review without reviewer or reject")
-            approved = bool(self.humans[transition.reviewer](view))
+            try:
+                approved = bool(self.humans[transition.reviewer](view))
+            except Exception as exc:  # noqa: BLE001 (traced failure, see M6)
+                return _Execution(
+                    transition,
+                    transition.on_failure or transition.name,
+                    failed=True,
+                    error_type=type(exc).__name__,
+                    error_message=f"reviewer {transition.reviewer!r}: {exc}",
+                )
             return _Execution(
                 transition, transition.name if approved else transition.reject, approved=approved
             )
@@ -906,6 +1075,15 @@ class Orchestrator:
         if transition.executor in self._guarded:
             flags = self._egress_guard(outgoing_text(executor, view))
             if flags:
+                self._count("egress_blocked")
+                _LOG.warning(
+                    "run %s: %s: egress guard blocked the call to the LLM executor %s "
+                    "(flags %s); nothing was sent",
+                    state.run_id,
+                    transition.name,
+                    transition.executor,
+                    ",".join(flags),
+                )
                 return _Execution(
                     transition,
                     transition.on_failure or transition.name,
@@ -943,6 +1121,30 @@ class Orchestrator:
                 latency_ms=(time.perf_counter() - started) * 1000,
             )
 
+    def _trace_failure(self, state: _RunState, outcome: _Execution, *, fatal: bool = False) -> None:
+        """Record a failed execution: task error, ``execution_failed`` event, log, counter."""
+        name = outcome.representative.name
+        state.last_failure = name
+        state.task.errors.append(f"{name}: {outcome.error_type}: {outcome.error_message}")
+        self._count("execution_failures")
+        _LOG.warning(
+            "run %s: %s failed (%s)%s",
+            state.run_id,
+            name,
+            outcome.error_type,
+            "" if fatal else f", continuing with {outcome.chosen}",
+        )
+        self._emit(
+            state,
+            EXECUTION_FAILED,
+            transition=name,
+            error_type=outcome.error_type,
+            error_hash=self._hasher.fingerprint_text(outcome.error_message or ""),
+            calls=outcome.calls,
+            latency_ms=outcome.latency_ms,
+            extra={"fatal": True} if fatal else {},
+        )
+
     def _commit(self, state: _RunState, outcome: _Execution) -> None:
         """Apply an outcome to the net and the task, trace, then run the hook."""
         chosen = self.net.transitions[outcome.chosen]
@@ -953,19 +1155,7 @@ class Orchestrator:
         state.calls += outcome.calls
         task = state.task
         if outcome.failed:
-            state.last_failure = representative.name
-            task.errors.append(
-                f"{representative.name}: {outcome.error_type}: {outcome.error_message}"
-            )
-            self._emit(
-                state,
-                EXECUTION_FAILED,
-                transition=representative.name,
-                error_type=outcome.error_type,
-                error_hash=self._hasher.fingerprint_text(outcome.error_message or ""),
-                calls=outcome.calls,
-                latency_ms=outcome.latency_ms,
-            )
+            self._trace_failure(state, outcome)
         elif representative.kind is Kind.EXECUTE:
             state.last_failure = None
             task.output = outcome.output
@@ -1013,6 +1203,14 @@ class Orchestrator:
             except Exception as exc:  # noqa: BLE001 (hook: the run continues, the failure is traced)
                 task.errors.append(
                     f"{chosen.name}: hook {chosen.hook}: {type(exc).__name__}: {exc}"
+                )
+                self._count("hook_failures")
+                _LOG.warning(
+                    "run %s: %s: hook %s failed (%s), the run continues",
+                    state.run_id,
+                    chosen.name,
+                    chosen.hook,
+                    type(exc).__name__,
                 )
                 self._emit(
                     state,

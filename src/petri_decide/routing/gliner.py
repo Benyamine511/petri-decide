@@ -22,6 +22,7 @@ releases the cache.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import importlib
 import inspect
@@ -30,7 +31,7 @@ import re
 import threading
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from .._importing import load_file_module
 from ..audit.hashing import stable_hash
@@ -232,6 +233,9 @@ def verify_hashes(directory: Path, hashes: Mapping[str, str], where: str) -> Non
 class GlinerRouter:
     """GLiNER2 through the ``gliner2.classification`` API (single-label task, softmax).
 
+    Thread-safe (0.5.1): the PyTorch model, possibly shared by several routers, is
+    serialized by its own lock, so the gates add none (``thread_safe = True``).
+
     Args:
         model: Hugging Face repository of the model (default
             ``fastino/GLiNER2.5-multi-Decide``).
@@ -250,6 +254,9 @@ class GlinerRouter:
             hexadecimal characters) pins the weights: without it, a new upload of the
             repository changes the model silently (``doctor`` warns).
     """
+
+    thread_safe: ClassVar[bool] = True
+    """0.5.1 (RevueCode M3): serialized internally, the gates add no lock."""
 
     def __init__(
         self,
@@ -449,7 +456,14 @@ class GlinerOnnxRouter:
             and/or ``tokenizer.json`` (0.5.1), checked before ``gliner_onnx.py`` is
             executed (``ConfigError`` on mismatch). Pin at least ``gliner_onnx.py``:
             ``doctor`` warns otherwise.
+        serialize: one inference at a time on the session (0.5.1). ``False``
+            (default): concurrent calls run in parallel, ``InferenceSession.run`` being
+            thread-safe, like the reference runtime (onnxruntime + ``tokenizers``, no
+            shared mutable state); set ``True`` for a runtime that is not.
     """
+
+    thread_safe: ClassVar[bool] = True
+    """0.5.1 (RevueCode M3): the gates call this router concurrently."""
 
     def __init__(
         self,
@@ -463,7 +477,12 @@ class GlinerOnnxRouter:
         task: str = DEFAULT_TASK,
         default_instruction: str | None = None,
         sha256: Mapping[str, str] | None = None,
+        serialize: bool = False,
     ) -> None:
+        if not isinstance(serialize, bool):
+            raise ConfigError("gliner-onnx.serialize: expected true or false")
+        self.serialize = serialize
+        """One inference at a time on the session (0.5.1)."""
         self.task = check_prompt_text(check_task_name(task, "gliner-onnx.task"), "gliner-onnx.task")
         _check_threads(threads)
         self.sha256 = check_hashes(
@@ -523,7 +542,8 @@ class GlinerOnnxRouter:
             **self._task_options,
         )
         model = self._shared.get()
-        with self._shared.lock:
+        # No lock by default: InferenceSession.run is thread-safe (0.5.1, M3).
+        with self._shared.lock if self.serialize else contextlib.nullcontext():
             output = model.probabilities(text, [task])[self.task]
         return {str(k): float(v) for k, v in dict(output).items()}
 
@@ -559,4 +579,5 @@ class GlinerOnnxRouter:
             "default_instruction": self.default_instruction,
             "examples": stable_hash([list(pair) for pair in self.examples]),
             "threads": self.threads,
+            "serialize": self.serialize,
         }

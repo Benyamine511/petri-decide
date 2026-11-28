@@ -221,12 +221,11 @@ def shared_examples(
     must be **disjoint**.
     """
     seen = {_normalized(sample.text) for sample in calibration}
-    shared: list[str] = []
+    shared: dict[str, None] = {}  # ordered set: linear (0.5.1, S7; a list was O(n²))
     for sample in evaluation:
-        key = _normalized(sample.text)
-        if key in seen and sample.text not in shared:
-            shared.append(sample.text)
-    return shared
+        if _normalized(sample.text) in seen:
+            shared.setdefault(sample.text)
+    return list(shared)
 
 
 def _scored(

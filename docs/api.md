@@ -258,7 +258,7 @@ GlinerEntitiesDetector(*, model: str = 'fastino/GLiNER2.5-multi-Decide', revisio
 *class* — `petri_decide.GlinerOnnxRouter`
 
 ```text
-GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True, threads: int | None = None, task: str = 'route', default_instruction: str | None = None, sha256: Mapping[str, str] | None = None)
+GlinerOnnxRouter(export_dir: str | Path, *, model_file: str = 'model.onnx', instruction: str = '', examples: Sequence[tuple[str, str]] = (), shared: bool = True, threads: int | None = None, task: str = 'route', default_instruction: str | None = None, sha256: Mapping[str, str] | None = None, serialize: bool = False)
 ```
 
 GLiNER2 exported to ONNX, without PyTorch (CPU-optimized).
@@ -294,7 +294,7 @@ Ask for approval in the terminal (`y`, `yes`, `o`, `oui`: approve).
 *class* — `petri_decide.JsonlAuditSink`
 
 ```text
-JsonlAuditSink(path: str | Path, *, fsync: bool = True)
+JsonlAuditSink(path: str | Path, *, fsync: bool | str = True)
 ```
 
 Append one event per line to a JSON Lines file (thread-safe).

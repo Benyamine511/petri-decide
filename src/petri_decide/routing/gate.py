@@ -23,10 +23,13 @@ The router never sees the net and therefore cannot bypass these rules.
 
 from __future__ import annotations
 
+import contextlib
 import math
 import re
 import threading
+import weakref
 from collections.abc import Mapping, Sequence
+from contextlib import AbstractContextManager
 from dataclasses import asdict, dataclass, replace
 from types import MappingProxyType
 from typing import Any
@@ -37,6 +40,35 @@ from .adjust import adjust_probabilities, check_bias, check_temperature
 from .detectors import Detector
 from .labels import Router, describe_component
 from .point import DecisionPoint, routes_automatically
+
+_ROUTER_LOCKS: weakref.WeakKeyDictionary[object, threading.Lock] = weakref.WeakKeyDictionary()
+_STRONG_ROUTER_LOCKS: dict[int, tuple[object, threading.Lock]] = {}
+_ROUTER_LOCKS_GUARD = threading.Lock()
+
+
+def router_lock(router: object) -> AbstractContextManager[Any]:
+    """Lock serializing the calls to ``router`` (0.5.1, RevueCode M3).
+
+    ``nullcontext`` for a router declaring ``thread_safe = True``; otherwise **one lock
+    per router instance**, shared by every gate using it (in 0.5.0 each gate had its own
+    lock, so a router shared by two points could be called by two threads at once).
+    """
+    if getattr(router, "thread_safe", False) is True:
+        return contextlib.nullcontext()
+    with _ROUTER_LOCKS_GUARD:
+        try:
+            return _ROUTER_LOCKS.setdefault(router, threading.Lock())
+        except TypeError:  # not weak-referenceable: kept alive with its lock
+            kept = _STRONG_ROUTER_LOCKS.setdefault(id(router), (router, threading.Lock()))
+            return kept[1]
+
+
+_RUNTIME_KNOBS = frozenset({"threads", "serialize", "shared"})
+
+
+def _without_runtime_knobs(described: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in described.items() if k not in _RUNTIME_KNOBS}
+
 
 # Decision reasons, traced in the audit.
 CONFIDENT = "confident"
@@ -137,8 +169,8 @@ class DecisionGate:
                 "temperature or bias changed): recalibrate (petri-decide calibrate "
                 "--conformal)"
             )
-        # Some models are not thread-safe: one lock per point is enough.
-        self._lock = threading.Lock()
+        # One lock per router instance (shared by the gates), none if thread-safe (M3).
+        self._lock = router_lock(router)
 
     @property
     def detectors(self) -> Mapping[str, Detector]:
@@ -155,10 +187,11 @@ class DecisionGate:
         changed: the coverage guarantee would no longer hold.
         """
         point = self.point
+        # Execution knobs that do not change the probabilities stay out (0.5.1).
         return stable_hash(
             {
-                "router": describe_component(self.router),
-                "router_config": dict(point.router),
+                "router": _without_runtime_knobs(describe_component(self.router)),
+                "router_config": _without_runtime_knobs(dict(point.router)),
                 "labels": [
                     {
                         "name": label.name,
@@ -323,7 +356,13 @@ class DecisionGate:
 
     # -- decision ----------------------------------------------------------------
 
-    def decide(self, text: object, *, also_check: Sequence[str] = ()) -> Decision:
+    def decide(
+        self,
+        text: object,
+        *,
+        also_check: Sequence[str] = (),
+        content_hash: str | None = None,
+    ) -> Decision:
         """Full decision for ``text`` (see the module's pipeline).
 
         Args:
@@ -331,9 +370,13 @@ class DecisionGate:
             also_check: other texts the detectors must inspect (0.5.1): with ``field``,
                 the request text that the executors will receive. Their flags apply to
                 the decision like those of ``text``.
+            content_hash: fingerprint of ``text`` already computed by the caller (0.5.1:
+                the orchestrator passes its HMAC, or ``""`` without audit key); ``None``:
+                SHA-256 of the text, as before.
         """
         point = self.point
-        content_hash = sha256_text(text if isinstance(text, str) else repr(text))
+        if content_hash is None:
+            content_hash = sha256_text(text if isinstance(text, str) else repr(text))
         problem = self.problem(text)
         if problem is not None:
             if point.error is None:

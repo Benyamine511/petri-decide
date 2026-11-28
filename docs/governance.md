@@ -144,6 +144,13 @@ have happened. An executor not called for lack of budget has no `execution_start
 (`os.fsync`, and the folder when the file is created). For a large volume where losing the
 last lines in a power cut is acceptable, `JsonlAuditSink("audit.jsonl", fsync=False)`
 only does a `flush` (the line survives a process stop, not a system failure).
+`fsync="per_run"` (0.5.1) syncs only at `run_finished` and at `close()`.
+
+Parallel batch (0.5.1): when an execution of a batch fails without `on_failure`, the
+other executions of the batch, which really ran, are traced (`fired`) and the failure
+is traced (`execution_failed`, `extra.fatal = true`) **before** the run stops with
+`RunError`. A human policy that raises (for example `Interactive` on a closed input) is
+traced as an `execution_failed` of the review, then the run stops with `RunError`.
 
 `DbApiAuditSink` can be shared by several runs in parallel (`run_many`, fan-out): all
 writes go through a dedicated writer thread that owns the single connection. A simple

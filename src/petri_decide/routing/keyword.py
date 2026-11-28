@@ -12,7 +12,7 @@ import math
 import re
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
-from typing import Any
+from typing import Any, ClassVar
 
 from .labels import LabelSpec
 
@@ -43,6 +43,9 @@ class KeywordRouter:
         >>> {label: round(p, 3) for label, p in probabilities.items()}
         {'simple': 0.047, 'complexe': 0.953}
     """
+
+    thread_safe: ClassVar[bool] = True
+    """0.5.1 (RevueCode M3): pure function of the text, called concurrently by the gates."""
 
     def __init__(
         self,

@@ -364,7 +364,7 @@ def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> No
     ``--allow-approve-all``. A ``type: approve_all`` written in the configuration is an
     explicit, versioned choice: just a warning on the error output.
     """
-    implicit = sorted(orchestrator._implicit_reviewers)
+    implicit = sorted(orchestrator.implicit_reviewers)
     if implicit and not args.allow_approve_all:
         names = ", ".join(implicit)
         raise PetriDecideError(
@@ -390,18 +390,20 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     )
     _check_reviewers(orchestrator, args)
     items = _read_items(args.input)
-    results = orchestrator.run_many(
-        [
-            {
-                "text": i["text"],
-                "data": i.get("data"),
-                **({"run_id": i["run_id"]} if "run_id" in i else {}),
-            }
-            for i in items
-        ],
-        concurrency=args.concurrency,
-        return_exceptions=True,
-    )
+    # 0.5.1: close() waits for the background purge and closes the audit file.
+    with orchestrator:
+        results = orchestrator.run_many(
+            [
+                {
+                    "text": i["text"],
+                    "data": i.get("data"),
+                    **({"run_id": i["run_id"]} if "run_id" in i else {}),
+                }
+                for i in items
+            ],
+            concurrency=args.concurrency,
+            return_exceptions=True,
+        )
     rows: list[dict[str, Any]] = []
     failures = 0
     for item, result in zip(items, results, strict=True):
@@ -426,7 +428,8 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
         keep_finished_data=args.keep_finished_data,
     )
     _check_reviewers(orchestrator, args)
-    result = orchestrator.resume(args.run_id, force=args.force)
+    with orchestrator:
+        result = orchestrator.resume(args.run_id, force=args.force)
     print(json.dumps(result.to_dict(), ensure_ascii=False), file=out)
     return 0
 

@@ -40,6 +40,14 @@ class Router(Protocol):
     ``probabilities`` must return a probability in [0, 1] for **each** label, with no
     extra label, summing to at most 1. Any deviation raises
     :class:`~petri_decide.errors.ContractViolation` in the gate.
+
+    **Thread safety (0.5.1).** A router may declare a class attribute
+    ``thread_safe = True``: the gates then call it concurrently (``run_many``, servers).
+    Without it (default ``False``), every gate sharing the router object goes through
+    **one lock per router instance**, so a router shared by several points is never
+    called by two threads at once. The provided routers are thread-safe
+    (``keyword``, ``gliner-onnx``) or serialize their model internally (``gliner``,
+    ``gliner-entities``).
     """
 
     def probabilities(
