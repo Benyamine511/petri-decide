@@ -554,6 +554,8 @@ class GlinerOnnxRouter:
             Path(export_dir), model_file, self.sha256
         )
         self.export_dir = str(export_dir)
+        self._model_path = model_path
+        self._model_sha256: str | None = self.sha256.get(model_file)
         self._runtime_sha256 = file_sha256(runtime_file)
         self._tokenizer_sha256 = file_sha256(tokenizer_path)
         self._model_size = model_path.stat().st_size
@@ -621,6 +623,16 @@ class GlinerOnnxRouter:
     def loaded(self) -> bool:
         """True if the model is already in memory."""
         return self._shared.loaded
+
+    def content_fingerprint(self) -> str:
+        """SHA-256 of the model file (pinned value, or computed once), for the calibration.
+
+        Second round of 0.5.1 (RevueCode RC-N1): the calibration context is bound to the
+        content of the export (model, runtime, tokenizer), not to its location.
+        """
+        if self._model_sha256 is None:
+            self._model_sha256 = file_sha256(self._model_path)
+        return self._model_sha256
 
     def describe(self) -> dict[str, Any]:
         """Description for the provenance: everything that changes the probabilities.

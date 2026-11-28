@@ -83,11 +83,22 @@ def router_lock(router: object) -> AbstractContextManager[Any]:
             return kept[1]
 
 
-_RUNTIME_KNOBS = frozenset({"threads", "serialize", "shared"})
+# Execution knobs and locations, which do not change the probabilities. export_dir and
+# device are left out since the second round of 0.5.1 (RevueCode RC-N1): an export copied
+# elsewhere, or a model moved from cpu to cuda, keeps its calibration; the export content
+# is bound by its fingerprints (runtime, tokenizer and model SHA-256).
+_RUNTIME_KNOBS = frozenset({"threads", "serialize", "shared", "export_dir", "device"})
 
 
 def _without_runtime_knobs(described: Mapping[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in described.items() if k not in _RUNTIME_KNOBS}
+
+
+def _content_fingerprint(router: object) -> str | None:
+    """``router.content_fingerprint()`` (model files, RC-N1) if the router provides it."""
+    method = getattr(router, "content_fingerprint", None)
+    value = method() if callable(method) else None
+    return value if isinstance(value, str) else None
 
 
 class Reason(StrEnum):
@@ -307,6 +318,7 @@ class DecisionGate:
         return stable_hash(
             {
                 "router": _without_runtime_knobs(describe_component(self.router)),
+                "router_content": _content_fingerprint(self.router),
                 "router_config": _without_runtime_knobs(dict(point.router)),
                 "labels": [
                     {
