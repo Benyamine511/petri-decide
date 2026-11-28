@@ -615,6 +615,12 @@ Secret(value: str)
 
 Secret value whose representation is always masked.
 
+### `SupplyChainWarning`
+
+*exception* — `petri_decide.SupplyChainWarning`
+
+A model is loaded without pinning (second round of 0.5.1, SecOps E3).
+
 ### `sweep_tau`
 
 *function* — `petri_decide.sweep_tau`

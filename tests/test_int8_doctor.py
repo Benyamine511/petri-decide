@@ -108,7 +108,8 @@ def test_router_logs_a_warning_on_int8(tmp_path, caplog):
     caplog.clear()
     with caplog.at_level(logging.WARNING, logger="petri_decide"):
         GlinerOnnxRouter(export)
-    assert not caplog.records
+    # (second round of 0.5.1: the unpinned export is logged too, not as INT8)
+    assert not any("INT8" in r.getMessage() for r in caplog.records)
 
 
 def test_compare_on_a_fp32_config_warns_on_disagreement(tmp_path):

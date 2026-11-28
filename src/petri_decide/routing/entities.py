@@ -37,7 +37,15 @@ from typing import Any, ClassVar
 
 from ..errors import ConfigError
 from .detectors import detect_pii, normalize_for_detection
-from .gliner import DEFAULT_MODEL, _hub_options, _shared_model, check_prompt_text, check_revision
+from .gliner import (
+    DEFAULT_MODEL,
+    _hub_options,
+    _shared_model,
+    check_prompt_text,
+    check_revision,
+    unpinned_model_warning,
+    warn_supply_chain,
+)
 
 __all__ = [
     "DEFAULT_ENTITIES",
@@ -139,6 +147,10 @@ class GlinerEntitiesDetector:
         )
         self.model: str = settings["model"]
         self.revision: str | None = settings["revision"]
+        self.supply_chain_warning = warn_supply_chain(
+            unpinned_model_warning(self.model, self.revision, where or "gliner-entities")
+        )
+        """Unpinned model warning (second round of 0.5.1), listed by ``verify()``."""
         self.threshold: float = settings["threshold"]
         self.min_person_words: int = settings["min_person_words"]
         self.entities: dict[str, str] = settings["entities"]

@@ -21,7 +21,7 @@ import pytest
 import yaml
 
 from helpers import TEMPLATE
-from petri_decide import ConfigError, GlinerOnnxRouter, GlinerRouter, LabelSpec
+from petri_decide import ConfigError, GlinerOnnxRouter, GlinerRouter, LabelSpec, SupplyChainWarning
 from petri_decide.doctor import diagnose
 from petri_decide.routing import DecisionPoint, Example, build_router, gliner
 
@@ -178,6 +178,7 @@ def test_runtime_without_examples_still_works_without_few_shot(tmp_path):
     export = make_export(tmp_path / "e", RUNTIME_WITHOUT_EXAMPLES)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
+        warnings.simplefilter("ignore", SupplyChainWarning)  # unpinned test export
         router = build_router(_point({"type": "gliner-onnx", "export_dir": str(export)}), tmp_path)
         assert router.probabilities("x", LABELS, "")["simple"] == pytest.approx(1 / 3)
 

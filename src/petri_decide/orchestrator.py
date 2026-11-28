@@ -39,6 +39,7 @@ from ._run.assembly import (
     build_hooks,
     build_humans,
     egress_warnings,
+    supply_chain_warnings,
 )
 from ._run.batch import BatchRunner
 from ._run.checkpoints import CheckpointManager
@@ -376,6 +377,7 @@ class Orchestrator:
                 + egress_warnings(
                     self.net, self.gates, self.executors, self._egress_guard, self._guarded
                 )
+                + supply_chain_warnings(self.gates)
                 + ((_UNKEYED_AUDIT,) if self._emitter.unkeyed else ())
             )
             self._report = replace(report, warnings=report.warnings + extra)

@@ -51,6 +51,7 @@ from .errors import (
     PetriDecideError,
     RunError,
     RunLockedError,
+    SupplyChainWarning,
     VerificationError,
 )
 from .execution import (
@@ -154,6 +155,7 @@ __all__ = [
     "RunLockedError",
     "RunStatus",
     "Secret",
+    "SupplyChainWarning",
     "Task",
     "TaskView",
     "VerificationError",

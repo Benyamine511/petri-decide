@@ -36,6 +36,7 @@ __all__ = [
     "build_humans",
     "egress_warnings",
     "executors_reachable",
+    "supply_chain_warnings",
 ]
 
 Hook = Callable[[Task], None]
@@ -270,3 +271,14 @@ def executors_reachable(net: Net, start: str) -> set[str]:
                 places |= set(transition.post)
                 changed = True
     return {t.executor for n in seen if (t := transitions[n]).executor is not None}
+
+
+def supply_chain_warnings(gates: Mapping[str, DecisionGate]) -> tuple[str, ...]:
+    """``verify`` warnings for unpinned models (second round of 0.5.1, SecOps E3)."""
+    found: dict[str, None] = {}
+    for name, gate in gates.items():
+        for component in (gate.router, *gate.detectors.values()):
+            message = getattr(component, "supply_chain_warning", None)
+            if isinstance(message, str):
+                found[f"point {name!r}: {message}"] = None
+    return tuple(found)

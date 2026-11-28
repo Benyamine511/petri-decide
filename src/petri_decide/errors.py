@@ -25,6 +25,7 @@ __all__ = [
     "PetriDecideError",
     "RunError",
     "RunLockedError",
+    "SupplyChainWarning",
     "VerificationError",
 ]
 
@@ -82,6 +83,16 @@ class CheckpointIntegrityWarning(UserWarning):
     Without audit key, the checkpoint ``mac`` is a plain SHA-256 that anyone able to
     write the store can recompute: it detects corruption, not an attacker. Also emitted
     when an unsigned 0.5.0 checkpoint is accepted with ``accept_unsigned=True``.
+    """
+
+
+class SupplyChainWarning(UserWarning):
+    """A model is loaded without pinning (second round of 0.5.1, SecOps E3).
+
+    GLiNER model without a 40-character commit ``revision`` (a new upload of the
+    repository, or a moved branch or tag, changes it silently), or ONNX export whose
+    ``gliner_onnx.py`` is executed without ``sha256`` check. Also logged, and listed by
+    ``verify()``.
     """
 
 

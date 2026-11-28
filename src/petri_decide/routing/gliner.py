@@ -29,13 +29,14 @@ import inspect
 import logging
 import re
 import threading
+import warnings
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
 from .._importing import load_file_module
 from ..audit.hashing import stable_hash
-from ..errors import ConfigError
+from ..errors import ConfigError, SupplyChainWarning
 from .labels import LabelSpec
 
 __all__ = [
@@ -208,6 +209,32 @@ def is_pinned_revision(revision: str | None) -> bool:
     return revision is not None and bool(_PINNED_REVISION.match(revision))
 
 
+def unpinned_model_warning(model: str, revision: str | None, where: str) -> str | None:
+    """Warning for a Hub model not pinned by a full commit (second round of 0.5.1, E3).
+
+    ``None`` for a pinned model or a local directory.
+    """
+    if is_pinned_revision(revision) or Path(model).exists():
+        return None
+    if revision is None:
+        return (
+            f"{where}: model {model} without revision: a new upload of the repository "
+            "changes the model silently; pin it: revision: <40-character commit>"
+        )
+    return (
+        f"{where}: model {model} at revision {revision!r}, a branch or tag that can move; "
+        "pin it: revision: <40-character commit>"
+    )
+
+
+def warn_supply_chain(message: str | None) -> str | None:
+    """Log and emit :class:`~petri_decide.errors.SupplyChainWarning` (``None``: nothing)."""
+    if message is not None:
+        _LOG.warning("%s", message)
+        warnings.warn(message, SupplyChainWarning, stacklevel=3)
+    return message
+
+
 def _hub_options(revision: str | None) -> dict[str, Any]:
     return {} if revision is None else {"revision": revision}
 
@@ -293,6 +320,10 @@ class GlinerRouter:
         revision: str | None = None,
     ) -> None:
         self.revision = check_revision(revision, "gliner")
+        self.supply_chain_warning = warn_supply_chain(
+            unpinned_model_warning(model, self.revision, "gliner")
+        )
+        """Unpinned model warning (second round of 0.5.1), listed by ``verify()``."""
         self.task = check_prompt_text(check_task_name(task, "gliner.task"), "gliner.task")
         self.default_instruction = check_prompt_text(
             default_instruction, "gliner.default_instruction"
@@ -511,6 +542,14 @@ class GlinerOnnxRouter:
             sha256, (RUNTIME_FILE, model_file, TOKENIZER_FILE), "gliner-onnx"
         )
         """Pinned digests, checked at construction (0.5.1)."""
+        self.supply_chain_warning = warn_supply_chain(
+            None
+            if RUNTIME_FILE in self.sha256
+            else f"gliner-onnx export {Path(export_dir).name}: {RUNTIME_FILE} is executed "
+            f"without sha256 check; pin it: sha256: {{{RUNTIME_FILE}: <sha256sum>}} (and "
+            "the model file)"
+        )
+        """Unpinned export warning (second round of 0.5.1), listed by ``verify()``."""
         runtime, runtime_file, model_path, tokenizer_path = _load_export(
             Path(export_dir), model_file, self.sha256
         )
