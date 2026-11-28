@@ -11,6 +11,7 @@ in your workflow tool (ticket, approval queue...).
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Callable, Mapping
 from typing import Any, Protocol, runtime_checkable
 
@@ -65,6 +66,20 @@ class RejectIfMatches:
         return self._pattern.search(haystack) is None
 
 
+def safe_for_terminal(text: str) -> str:
+    r"""``text`` with control (Cc, except new line and tab) and format (Cf) characters escaped.
+
+    >>> safe_for_terminal("ok\x1b[2K \u202e")
+    'ok\\x1b[2K \\u202e'
+    """
+    return "".join(
+        char
+        if char in "\n\t" or unicodedata.category(char) not in ("Cc", "Cf")
+        else char.encode("unicode_escape").decode("ascii")
+        for char in text
+    )
+
+
 class Interactive:
     """Ask for approval in the terminal (``y``, ``yes``, ``o``, ``oui``: approve).
 
@@ -83,10 +98,15 @@ class Interactive:
         self._show = show
 
     def __call__(self, task: TaskView) -> bool:
-        """Display the task and wait for an answer."""
-        self._show(f"[review {task.transition}] {task.text}")
+        r"""Display the task and wait for an answer.
+
+        Control, format and bidi characters of the text and of the output are shown
+        escaped (``\x1b``, ``\u202e``, 0.5.1): an output manipulated by prompt injection
+        cannot rewrite the reviewer's screen.
+        """
+        self._show(f"[review {task.transition}] {safe_for_terminal(task.text)}")
         if task.output is not None:
-            self._show(f"Output: {task.output}")
+            self._show(f"Output: {safe_for_terminal(str(task.output))}")
         return self._ask("Approve? [y/N] ").strip().casefold() in {"o", "oui", "y", "yes"}
 
 

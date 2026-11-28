@@ -23,6 +23,7 @@ from petri_decide import (
     MemoryAuditSink,
     OpenAICompatible,
     Orchestrator,
+    RunError,
     Task,
 )
 from petri_decide.routing.detectors import detect_pii
@@ -153,8 +154,10 @@ def test_simple_route_served_by_an_llm_does_not_leak(reference, capture):
     orch = Orchestrator(
         reference, executors={"agent": llm(capture), "llm": llm(capture)}, audit_key_env=None
     )
-    result = orch.run("Résume ce message de " + EMAIL)
-    assert result.decisions[0].label == "simple"
+    # run_simple has no on_failure: the blocked call ends the run (nothing sent).
+    with pytest.raises(RunError, match="EgressBlocked"):
+        orch.run("Résume ce message de " + EMAIL)
+    assert orch.decide("Résume ce message de " + EMAIL).label == "simple"
     assert EMAIL not in capture.sent
 
 

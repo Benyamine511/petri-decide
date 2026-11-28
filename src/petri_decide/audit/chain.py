@@ -98,17 +98,19 @@ class AuditHasher:
         key: audit key; ``None``: plain SHA-256.
     """
 
-    __slots__ = ("_chain_key", "_content_key", "_key_id")
+    __slots__ = ("_chain_key", "_checkpoint_key", "_content_key", "_key_id")
 
     def __init__(self, key: Secret | None = None) -> None:
         self._chain_key: bytes | None = None
         self._content_key: bytes | None = None
+        self._checkpoint_key: bytes | None = None
         self._key_id: str | None = None
         if key is not None:
             raw = key.reveal().encode("utf-8")
             # Derived subkeys: the key itself is not used in any exposed computation.
             self._chain_key = hmac.new(raw, b"petri-decide/chain", "sha256").digest()
             self._content_key = hmac.new(raw, b"petri-decide/content", "sha256").digest()
+            self._checkpoint_key = hmac.new(raw, b"petri-decide/checkpoint", "sha256").digest()
             self._key_id = hmac.new(raw, b"petri-decide/key-id", "sha256").hexdigest()[:16]
 
     @property
@@ -151,6 +153,15 @@ class AuditHasher:
         """Chaining fingerprint of an event (JSON representation, without ``hash``)."""
         body = {k: v for k, v in event.items() if k != "hash"}
         return self._digest(self._chain_key, canonical_json(body))
+
+    def checkpoint_mac(self, state: Mapping[str, Any]) -> str:
+        """Signature of a checkpoint (0.5.1): every field except ``mac``.
+
+        Computed on the JSON form (what the stores keep), so that a reloaded checkpoint
+        gives the same value.
+        """
+        body = json.loads(json.dumps({k: v for k, v in state.items() if k != "mac"}))
+        return self._digest(self._checkpoint_key, canonical_json(body))
 
     def seal(self, event: AuditEvent) -> AuditEvent:
         """Return ``event`` completed with its ``hash``."""

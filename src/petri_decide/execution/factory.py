@@ -14,6 +14,7 @@ EXECUTOR_TYPES = ("echo", "openai", "pydantic-ai", "python")
 # Names shared by both LLM executors (0.4); the old names remain aliases.
 _LLM_KEYS = {
     "type",
+    "egress_guard",
     "model",
     "base_url",
     "api_key_env",
@@ -138,6 +139,10 @@ def _llm_options(spec: Mapping[str, Any], where: str, base_dir: Path) -> dict[st
         "output_type": _model_class(spec.get(output_key), f"{where}.{output_key}", base_dir),
         "max_tokens": _number(spec, "max_tokens", where),
     }
+    if "egress_guard" in spec:
+        if not isinstance(spec["egress_guard"], bool):
+            raise ConfigError(f"{where}.egress_guard: true or false expected")
+        options["egress_guard"] = spec["egress_guard"]
     if "timeout" in spec:  # null = no deadline; absent = default (60 s)
         options["timeout"] = _number(spec, "timeout", where)
     return options

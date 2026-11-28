@@ -117,11 +117,24 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 |---|---|
 | `echo` | — |
 | `python` | `callable: "module:function"` (the folder of the configuration is importable) |
-| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`; aliases: `system`, `output_model`, `extra_body` |
+| `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`, `egress_guard` (default `true`); aliases: `system`, `output_model`, `extra_body` |
 | `pydantic-ai` | same keys as `openai` (except `json_mode`, `headers`); aliases: `system`, `output_model` |
 
 Executors passed in Python (`Orchestrator(executors=...)`) replace those of the
 configuration. An executor that is passed but not referenced is an error (typo).
+
+**Egress guard (0.5.1).** Before each call of an LLM executor (`openai`, `pydantic-ai`,
+or any executor with `sends_to_llm = True`), the orchestrator runs the protective
+detectors of the workflow (`pii`, `gliner-entities` and every detector used by a
+constraint) on the exact content about to be sent: request text **and** the summary of
+the previous failures. If a flag is raised, nothing is sent: the execution fails with
+`EgressBlocked` and the net follows `on_failure` (without `on_failure`, the run stops
+with `RunError`). This closes the paths the labels do not cover: `fallback`/`error`
+transitions leading to an LLM, a second label on the same transition, hooks that rewrite
+the text, data re-injected by an error message, the `field` option. `egress_guard: false`
+on an executor (or `Orchestrator(egress_exempt=["name"])`, or `egress_guard=False` for
+all) lifts it, for a model allowed to read personal data; `verify` reports every LLM
+executor left unguarded and every `fallback`/`error` path reaching an LLM.
 
 > **A configuration is code.** `callable`, `output_model`, `output_type` and hooks
 > designate Python modules that are **executed** at load time; likewise, a `gliner-onnx`

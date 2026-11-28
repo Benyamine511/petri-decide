@@ -101,7 +101,13 @@ class PydanticAIExecutor:
             also given as a parameter raises ``ValueError``.
         system: former name of ``instructions`` (alias).
         output_model: former name of ``output_type`` (alias).
+        egress_guard: ``False`` exempts this executor from the orchestrator's egress
+            guard (0.5.1, see :mod:`petri_decide.execution.egress`). The guard checks the
+            prompt; the results of the agent's own tools are not checked.
     """
+
+    sends_to_llm = True
+    """Read by the orchestrator's egress guard (0.5.1)."""
 
     def __init__(
         self,
@@ -119,7 +125,9 @@ class PydanticAIExecutor:
         settings: Mapping[str, Any] | None = None,
         system: str | None = None,
         output_model: Any = None,
+        egress_guard: bool = True,
     ) -> None:
+        self.egress_guard = egress_guard
         instructions = alias("instructions", instructions, "system", system)
         output_type = alias("output_type", output_type, "output_model", output_model)
         if output_type is None:
@@ -186,6 +194,18 @@ class PydanticAIExecutor:
         """Description for the provenance (without secret)."""
         return {"type": "pydantic-ai", "model": self.model_name, "base_url": self.base_url}
 
+    @staticmethod
+    def outgoing_text(task: TaskView) -> str:
+        """Prompt sent for ``task`` (checked by the egress guard, 0.5.1).
+
+        Previous failures help the model correct itself; bounded, cleaned summary (never
+        the raw body of a server error).
+        """
+        prompt = task.text
+        if task.errors:
+            prompt += "\n\nPrevious failed attempts:\n" + summarize_errors(task.errors)
+        return prompt
+
     # -- key and model ---------------------------------------------------------------
 
     def _current_key(self) -> str:
@@ -209,11 +229,7 @@ class PydanticAIExecutor:
         """Run the agent within the limit of ``max_calls`` model requests."""
         if task.max_calls < 1:
             raise BudgetExceeded("max_calls = 0: no model call allowed")
-        prompt = task.text
-        if task.errors:
-            # Previous failures help the model correct itself; bounded, cleaned summary
-            # (never the raw body of a server error).
-            prompt += "\n\nPrevious failed attempts:\n" + summarize_errors(task.errors)
+        prompt = self.outgoing_text(task)
         limits = self._usage_limits(request_limit=task.max_calls)
         usage = self._run_usage()
         sent = _Sent()

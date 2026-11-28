@@ -15,6 +15,7 @@ step if a store is given.
 
 from __future__ import annotations
 
+import hmac
 import threading
 import time
 import uuid
@@ -48,6 +49,7 @@ from .errors import (
     BudgetExceeded,
     CheckpointError,
     ConfigError,
+    EgressBlocked,
     ExecutionError,
     MalformedInput,
     RunError,
@@ -55,6 +57,13 @@ from .errors import (
     VerificationError,
 )
 from .execution.builtin import Executor, import_callable
+from .execution.egress import (
+    PROTECTIVE_DETECTORS,
+    EgressGuard,
+    guard_wanted,
+    outgoing_text,
+    sends_to_llm,
+)
 from .execution.factory import build_executor
 from .execution.secrets import Secret
 from .execution.task import Outcome, Task
@@ -84,7 +93,9 @@ Hook = Callable[[Task], None]
 # Runs in progress in this process, per checkpoint store (None: without store).
 _ACTIVE_RUNS: set[tuple[int | None, str]] = set()
 _ACTIVE_RUNS_LOCK = threading.Lock()
-_CHECKPOINT_FORMAT = "petri-decide/checkpoint@1"
+_CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
+# 0.5.0 format, without signature: still resumable without audit key (or with force=True).
+_CHECKPOINT_FORMAT_V1 = "petri-decide/checkpoint@1"
 
 
 def normalize_whitespace(task: Task) -> None:
@@ -245,6 +256,8 @@ class Orchestrator:
         require_verified: bool = True,
         max_workers: int = 8,
         clock: Callable[[], float] = time.time,
+        egress_guard: bool = True,
+        egress_exempt: Iterable[str] = (),
     ) -> None:
         self.config = config if isinstance(config, WorkflowConfig) else load_config(config)
         self.net = self.config.net
@@ -286,6 +299,7 @@ class Orchestrator:
         )
         self.humans = self._build_humans(human)
         self.hooks = self._build_hooks(hooks)
+        self._egress_guard, self._guarded = self._build_egress_guard(egress_guard, egress_exempt)
 
         self._report: VerificationReport | None = None
         self.verified = False
@@ -347,6 +361,83 @@ class Orchestrator:
                 raise ConfigError(f"router of point {name!r}: probabilities() method missing")
             gates[name] = DecisionGate(point, chosen, registry)
         return gates
+
+    def _build_egress_guard(
+        self, enabled: bool, exempt: Iterable[str]
+    ) -> tuple[EgressGuard, frozenset[str]]:
+        """Egress guard (0.5.1): protective detectors and guarded LLM executors.
+
+        Protective detectors: those used by a constraint of their point, plus ``pii`` and
+        ``gliner-entities`` wherever they are declared (see :mod:`.execution.egress`).
+        """
+        exempt = frozenset(exempt) if not isinstance(exempt, str) else frozenset({exempt})
+        unknown = sorted(exempt - set(self.executors))
+        if unknown:
+            raise ConfigError(f"egress_exempt: unknown executor(s) {unknown}")
+        detectors: dict[str, Detector] = {}
+        for gate in self.gates.values():
+            protective = {c.when for c in gate.point.constraints} | PROTECTIVE_DETECTORS
+            for name, detector in gate.detectors.items():
+                if name in protective:
+                    detectors.setdefault(name, detector)
+        guarded = frozenset(
+            name
+            for name, executor in self.executors.items()
+            if enabled and name not in exempt and sends_to_llm(executor) and guard_wanted(executor)
+        )
+        return EgressGuard(detectors), guarded
+
+    def _egress_warnings(self) -> tuple[str, ...]:
+        """``verify`` warnings on the paths to LLM executors (0.5.1)."""
+        warnings: list[str] = []
+        llm = {name for name, e in self.executors.items() if sends_to_llm(e)}
+        for name in sorted(llm - self._guarded):
+            warnings.append(
+                f"executor {name!r}: LLM executor without egress guard "
+                "(egress_guard: false, egress_exempt or Orchestrator(egress_guard=False)): "
+                "personal data reaching it is sent to the model"
+            )
+        if llm and self._guarded and not self._egress_guard:
+            warnings.append(
+                "egress guard: no protective detector declared (pii, gliner-entities or a "
+                "detector used by a constraint): nothing is checked before the LLM executors"
+            )
+        for gate in self.gates.values():
+            point = gate.point
+            used = {c.when for c in point.constraints}
+            for detector in point.detectors:
+                if detector not in used:
+                    warnings.append(
+                        f"point {point.name!r}: detector {detector!r} raises a flag but no "
+                        "constraint uses it: flagged inputs are routed like the others "
+                        "(only the egress guard stops them before an LLM executor)"
+                    )
+            for kind, transition in (("fallback", point.fallback), ("error", point.error)):
+                if transition is None:
+                    continue
+                reached = sorted(self._executors_reachable(transition) & llm)
+                if reached:
+                    warnings.append(
+                        f"point {point.name!r}: the {kind} transition {transition!r} can reach "
+                        f"the LLM executor(s) {reached} without the label constraints "
+                        "(only the egress guard protects this path)"
+                    )
+        return tuple(warnings)
+
+    def _executors_reachable(self, start: str) -> set[str]:
+        """Executors of the transitions reachable after ``start`` (over-approximation)."""
+        transitions = self.net.transitions
+        places = set(transitions[start].post)
+        seen = {start}
+        changed = True
+        while changed:
+            changed = False
+            for transition in transitions.values():
+                if transition.name not in seen and places & set(transition.pre):
+                    seen.add(transition.name)
+                    places |= set(transition.post)
+                    changed = True
+        return {t.executor for n in seen if (t := transitions[n]).executor is not None}
 
     def _build_executors(self, executors: Mapping[str, Executor] | None) -> dict[str, Executor]:
         """Executors of the net: given in Python, otherwise built from the configuration."""
@@ -417,7 +508,7 @@ class Orchestrator:
         """Formal proof of the net, plus the control examples of each point."""
         if self._report is None:
             report = verify_net(self.net)
-            extra = self._reviewer_warnings() + self._length_warnings()
+            extra = self._reviewer_warnings() + self._length_warnings() + self._egress_warnings()
             self._report = replace(report, warnings=report.warnings + extra)
         if not smoke:
             return self._report
@@ -591,13 +682,14 @@ class Orchestrator:
         saved = self._checkpoints.load(run_id)
         if saved is None:
             raise CheckpointError(f"unknown run {run_id!r}")
-        if saved.get("format") != _CHECKPOINT_FORMAT:
+        if saved.get("format") not in (_CHECKPOINT_FORMAT, _CHECKPOINT_FORMAT_V1):
             raise CheckpointError("unknown checkpoint format")
+        self._check_audit_key(saved)
+        self._check_integrity(saved, force)
         if saved["config_hash"] != self.config.fingerprint and not force:
             raise CheckpointError(
                 "the configuration changed since this checkpoint (force=True to override)"
             )
-        self._check_audit_key(saved)
         state = self._restore(saved)
         if state.finished:
             return self._result(state)
@@ -656,7 +748,9 @@ class Orchestrator:
         routed = value if isinstance(value, str) else repr(value)
         failure: Exception | None = None
         try:
-            decision = gate.decide(value)
+            # With ``field``, the request text is checked by the detectors too (0.5.1, E2).
+            also = () if point.field is None else (state.task.text,)
+            decision = gate.decide(value, also_check=also)
         except MalformedInput:
             raise  # no error transition: reported by verify
         except Exception as exc:  # noqa: BLE001 (failing or out-of-contract router: fallback, traced)
@@ -778,6 +872,19 @@ class Orchestrator:
             )
         executor = self.executors[transition.executor]
         view, counter = state.task.view(transition.name, budget)
+        if transition.executor in self._guarded:
+            flags = self._egress_guard(outgoing_text(executor, view))
+            if flags:
+                return _Execution(
+                    transition,
+                    transition.on_failure or transition.name,
+                    failed=True,
+                    error_type=EgressBlocked.__name__,
+                    error_message=(
+                        f"egress guard: flag(s) {list(flags)} raised on the content for the "
+                        f"LLM executor {transition.executor!r}: nothing was sent"
+                    ),
+                )
         started = time.perf_counter()
         try:
             output = executor(view)
@@ -919,35 +1026,69 @@ class Orchestrator:
         redact = state.finished and not self._keep_finished_data
         if redact:  # raw data not kept once the run is finished
             task = Task(run_id=task.run_id, text="")
-        self._checkpoints.save(
-            state.run_id,
-            {
-                "format": _CHECKPOINT_FORMAT,
-                "petri_decide": __version__,
-                "config_hash": self.config.fingerprint,
-                "run_id": state.run_id,
-                "marking": dict(state.marking),
-                "text": task.text,
-                "data": encode(task.data, models=self._models),
-                "output": encode(task.output, models=self._models),
-                "outputs": encode(task.outputs, models=self._models),
-                "errors": list(task.errors),
-                "path": list(state.path),
-                "decisions": [d.to_dict() for d in state.decisions],
-                "fires": state.fires,
-                "calls": state.calls,
-                "seq": state.seq,
-                "seq_reserved": max(state.seq_reserved, state.seq),
-                "last_hash": state.last_hash,
-                "audit_chain": self._hasher.algorithm,
-                "audit_key_id": self._hasher.key_id,
-                "input_hash": state.input_hash,
-                "finished": state.finished,
-                "final_state": state.final_state,
-                "last_failure": state.last_failure,
-                **({"redacted": True} if redact else {}),
-            },
-        )
+        checkpoint: dict[str, Any] = {
+            "format": _CHECKPOINT_FORMAT,
+            "petri_decide": __version__,
+            "config_hash": self.config.fingerprint,
+            "run_id": state.run_id,
+            "marking": dict(state.marking),
+            "text": task.text,
+            "data": encode(task.data, models=self._models),
+            "output": encode(task.output, models=self._models),
+            "outputs": encode(task.outputs, models=self._models),
+            "errors": list(task.errors),
+            "path": list(state.path),
+            "decisions": [d.to_dict() for d in state.decisions],
+            "fires": state.fires,
+            "calls": state.calls,
+            "seq": state.seq,
+            "seq_reserved": max(state.seq_reserved, state.seq),
+            "last_hash": state.last_hash,
+            "audit_chain": self._hasher.algorithm,
+            "audit_key_id": self._hasher.key_id,
+            "input_hash": state.input_hash,
+            "finished": state.finished,
+            "final_state": state.final_state,
+            "last_failure": state.last_failure,
+            "text_hash": self._hasher.text(task.text),
+            **({"redacted": True} if redact else {}),
+        }
+        checkpoint["mac"] = self._hasher.checkpoint_mac(checkpoint)
+        self._checkpoints.save(state.run_id, checkpoint)
+
+    def _check_integrity(self, saved: Mapping[str, Any], force: bool) -> None:
+        """Refuse an altered checkpoint (0.5.1, SecOps M3).
+
+        The text must match its fingerprint, and the whole checkpoint its ``mac``: HMAC
+        with the audit key (an attacker without the key cannot forge it), plain SHA-256
+        without key (detects corruption and naive edits only). A 0.5.0 checkpoint (no
+        signature) is resumed without key, or with ``force=True``.
+        """
+        if saved.get("format") == _CHECKPOINT_FORMAT_V1:
+            if self._hasher.keyed and not force:
+                raise CheckpointError(
+                    "checkpoint without signature (petri-decide 0.5.0 format): its integrity "
+                    "cannot be checked; resume it with force=True if you trust its storage"
+                )
+            return
+        if not saved.get("redacted"):
+            expected = saved.get("text_hash")
+            if (
+                not isinstance(expected, str)
+                or self._hasher.text(str(saved.get("text"))) != expected
+            ):
+                raise CheckpointError(
+                    "the checkpoint text does not match its fingerprint (input_hash / "
+                    "text_hash): checkpoint altered, resumption refused"
+                )
+        mac = saved.get("mac")
+        if not isinstance(mac, str) or not hmac.compare_digest(
+            mac, self._hasher.checkpoint_mac(saved)
+        ):
+            raise CheckpointError(
+                "invalid checkpoint signature (mac): checkpoint altered, or signed with "
+                "another audit key; resumption refused"
+            )
 
     def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
         """Refuse to extend an audit chain with another key (unverifiable afterwards)."""

@@ -119,6 +119,7 @@ class OpenAICompatible:
         system: str | None = None,
         output_model: type[Any] | None = None,
         extra_body: Mapping[str, Any] | None = None,
+        egress_guard: bool = True,
     ) -> None:
         instructions = alias("instructions", instructions, "system", system)
         output_type = alias("output_type", output_type, "output_model", output_model)
@@ -137,6 +138,7 @@ class OpenAICompatible:
                 f"settings (extra_body) cannot redefine {reserved}: use the dedicated parameters"
             )
         self.model = model
+        self.egress_guard = egress_guard
         self.base_url = base_url.rstrip("/")
         self._api_key = Secret(api_key) if isinstance(api_key, str) and api_key else api_key
         self._api_key_env = api_key_env
@@ -175,9 +177,16 @@ class OpenAICompatible:
     def __repr__(self) -> str:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
 
+    sends_to_llm = True
+    """Read by the orchestrator's egress guard (0.5.1)."""
+
     def describe(self) -> dict[str, Any]:
         """Description for the provenance (without secret)."""
         return {"type": "openai", "model": self.model, "base_url": self.base_url}
+
+    def outgoing_text(self, task: TaskView) -> str:
+        """User content sent for ``task`` (checked by the egress guard, 0.5.1)."""
+        return self._messages(task)[-1]["content"]
 
     def _messages(self, task: TaskView) -> list[dict[str, str]]:
         system = self.instructions or ""

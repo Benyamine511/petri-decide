@@ -63,7 +63,9 @@ ROUTER_ERROR = "router_error"
 """The router raised an exception or broke its contract during a run: fallback."""
 
 _SUM_TOLERANCE = 1e-6
-_CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+# C0 and C1 controls (except tab and new lines) and bidi overrides/isolates (0.5.1: the
+# C1 controls and bidi characters can disguise a text shown to a human reviewer).
+_CONTROL_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 _RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
 
 
@@ -250,12 +252,45 @@ class DecisionGate:
             adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
         )
 
+    def flags(self, *texts: str) -> tuple[str, ...]:
+        """Flags raised by the detectors of the point on any of ``texts``.
+
+        A detector must return a ``bool`` (0.5.1): any other value (``None`` on an internal
+        error, for instance) is a :class:`ContractViolation`, hence a fallback, never a
+        silent "no flag".
+        """
+        raised: list[str] = []
+        for name, detector in self._detectors.items():
+            for text in texts:
+                result = detector(text)
+                if not isinstance(result, bool):
+                    raise ContractViolation(
+                        f"detector {name!r} of point {self.point.name!r}: a bool is expected, "
+                        f"got {type(result).__name__}"
+                    )
+                if result:
+                    raised.append(name)
+                    break
+        return tuple(raised)
+
+    def _flags_fail_closed(self, text: str) -> tuple[str, ...]:
+        """Flags of a malformed text: a failing detector counts as raised."""
+        raised: list[str] = []
+        for name, detector in self._detectors.items():
+            try:
+                result = detector(text)
+            except Exception:  # noqa: BLE001 (fail-closed: an error raises the flag)
+                result = True
+            if result is not False:
+                raised.append(name)
+        return tuple(raised)
+
     def score(self, text: str) -> tuple[dict[str, float], tuple[str, ...]]:
         """Probabilities after contract **and constraints**, and raised flags (production).
 
         This is not what calibration uses: see :meth:`raw_probabilities`.
         """
-        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
+        flags = self.flags(text)
         return self._constrained(self.raw_probabilities(text), flags), flags
 
     def _constrained(self, checked: Mapping[str, float], flags: Sequence[str]) -> dict[str, float]:
@@ -288,20 +323,42 @@ class DecisionGate:
 
     # -- decision ----------------------------------------------------------------
 
-    def decide(self, text: object) -> Decision:
-        """Full decision for ``text`` (see the module's pipeline)."""
+    def decide(self, text: object, *, also_check: Sequence[str] = ()) -> Decision:
+        """Full decision for ``text`` (see the module's pipeline).
+
+        Args:
+            text: routed value.
+            also_check: other texts the detectors must inspect (0.5.1): with ``field``,
+                the request text that the executors will receive. Their flags apply to
+                the decision like those of ``text``.
+        """
         point = self.point
         content_hash = sha256_text(text if isinstance(text, str) else repr(text))
         problem = self.problem(text)
         if problem is not None:
             if point.error is None:
                 raise MalformedInput(f"point {point.name!r}: {problem}")
+            # 0.5.1: the detectors run on a malformed text too (fail-closed), so that the
+            # flags are traced and the egress guard knows the request carries personal data.
+            texts = [t for t in (text, *also_check) if isinstance(t, str)]
+            malformed_flags = tuple(
+                dict.fromkeys(name for t in texts for name in self._flags_fail_closed(t))
+            )
             return Decision(
-                point.name, point.error, None, None, MALFORMED, {}, (), None, content_hash
+                point.name,
+                point.error,
+                None,
+                None,
+                MALFORMED,
+                {},
+                malformed_flags,
+                None,
+                content_hash,
             )
 
-        assert isinstance(text, str)  # garanti par problem()
-        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
+        if not isinstance(text, str):  # pragma: no cover (problem() refuses non-text)
+            raise MalformedInput(f"point {point.name!r}: non-text input")
+        flags = self.flags(text, *also_check)
         raw = self.raw_probabilities(text)
         probabilities = self._constrained(raw, flags)
         forbidden = self.forbidden(flags)

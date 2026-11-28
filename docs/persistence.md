@@ -46,6 +46,14 @@ On the command line: `petri-decide run ... --checkpoints FOLDER`, then
   `Orchestrator(..., checkpoint_models=[MyClass])`. Otherwise, `resume` raises
   `CheckpointError` with this advice, instead of importing the module named by the file.
   0.3.0 checkpoints remain readable (same rules for their models).
+- **Signed checkpoints (0.5.1, format `checkpoint@2`).** Each checkpoint carries a `mac`
+  over all its fields and a `text_hash` of the text. With an audit key, the `mac` is an
+  HMAC with a sub-key derived from it: a checkpoint modified without the key (marking
+  moved past a review, text swapped...) is refused at resumption (`CheckpointError`,
+  "signature"). Without an audit key the `mac` is a plain SHA-256: it only detects
+  corruption and naive edits, anyone with write access to the store can recompute it.
+  Protect the store, or configure an audit key. A 0.5.0 checkpoint (`checkpoint@1`, not
+  signed) is resumed without audit key, or with `force=True` when a key is configured.
 
 ## Only one execution at a time per `run_id`
 

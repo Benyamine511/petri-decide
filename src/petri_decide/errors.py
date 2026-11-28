@@ -41,6 +41,14 @@ class BudgetExceeded(ExecutionError):
     """An executor exceeded the number of calls allowed by ``max_calls``."""
 
 
+class EgressBlocked(ExecutionError):
+    """The egress guard refused to send a content to an LLM executor (0.5.1).
+
+    A protective detector raised a flag on the exact content about to be sent; nothing
+    was sent. The message names the flags, never the content.
+    """
+
+
 class RunError(PetriDecideError):
     """The run cannot continue (failure without ``on_failure``, guard reached...)."""
 
@@ -74,3 +82,4 @@ class VerificationError(PetriDecideError):
 ContractViolationError = ContractViolation
 MalformedInputError = MalformedInput
 BudgetExceededError = BudgetExceeded
+EgressBlockedError = EgressBlocked
