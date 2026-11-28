@@ -42,7 +42,7 @@ def test_structured_output_and_usage_is_charged():
 
 
 def test_invalid_output_is_an_execution_error():
-    with pytest.raises(ExecutionError):
+    with pytest.raises(ExecutionError, match="Exceeded maximum output retries"):
         PydanticAIExecutor(FunctionModel(invalid), output_type=Reco)(view()[0])
 
 
@@ -57,7 +57,7 @@ def test_tool_loop_is_bounded_by_max_calls():
         return "pong"
 
     executor = PydanticAIExecutor(FunctionModel(looping), tools=[ping])
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match="request limit reached"):
         executor(view(max_calls=2)[0])
     assert len(requests) == 2
 
@@ -74,7 +74,7 @@ def test_previous_errors_reach_the_model():
 
 
 def test_zero_budget_and_local_model():
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match="no model call allowed"):
         PydanticAIExecutor(FunctionModel(structured))(view(max_calls=0)[0])
     local = PydanticAIExecutor("qwen2.5:7b", base_url="http://localhost:11434/v1")
     assert local.describe() == {

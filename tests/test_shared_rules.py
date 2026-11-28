@@ -59,7 +59,7 @@ def test_threshold_prefers_the_label_tau():
     assert point.threshold("a") == 0.6
     assert point.threshold("a", 0.3) == 0.3
     assert point.threshold("b") == 0.9 and point.threshold("b", 0.3) == 0.9
-    with pytest.raises(KeyError):
+    with pytest.raises(KeyError, match="zz"):
         point.threshold("zz")
 
 

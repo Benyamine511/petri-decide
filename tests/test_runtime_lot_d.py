@@ -241,7 +241,7 @@ def test_stats_is_a_read_only_snapshot():
     orch.run(SIMPLE)
     stats = orch.stats
     assert stats["runs"] == 1
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="does not support item assignment"):
         stats["runs"] = 5  # type: ignore[index]
 
 

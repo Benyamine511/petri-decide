@@ -53,7 +53,7 @@ def test_missing_gliner_dependency_says_what_to_install(monkeypatch):
         raise ModuleNotFoundError(f"No module named {'transformers'!r}", name="transformers")
 
     monkeypatch.setattr(gliner.importlib, "import_module", missing)
-    with pytest.raises(ConfigError) as info:
+    with pytest.raises(ConfigError, match="module 'transformers' not found") as info:
         gliner.GlinerRouter()
     message = str(info.value)
     assert "'transformers' not found" in message
@@ -67,7 +67,9 @@ def test_missing_onnx_dependency_says_what_to_install(tmp_path):
     # 0.5.1: the export's files are checked before its code runs.
     (tmp_path / "model.onnx").write_bytes(b"")
     (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
-    with pytest.raises(ConfigError) as info:
+    with pytest.raises(
+        ConfigError, match="module 'petri_module_absent_pour_le_test' not found"
+    ) as info:
         gliner.GlinerOnnxRouter(tmp_path)
     message = str(info.value)
     assert "gliner-onnx" in message and "petri_module_absent_pour_le_test" in message

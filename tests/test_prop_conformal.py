@@ -179,7 +179,7 @@ def test_fit_conformal_rejects_invalid_probabilities(bad):
     samples = [({"a": 0.9, "b": 0.05, "c": 0.05}, "a")] * 20 + [
         ({"a": bad, "b": 0.0, "c": 0.0}, "a")
     ]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=r"a probability in \[0, 1\] is expected"):
         fit_conformal(samples, LABELS)
 
 
@@ -221,5 +221,5 @@ def test_nan_score_is_never_more_permissive_than_worst_score(xs, i, alpha):
 
 
 def test_duplicate_labels_are_refused():
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="duplicate labels"):
         fit_conformal([({"a": 0.9}, "a")] * 10, ["a", "a"])

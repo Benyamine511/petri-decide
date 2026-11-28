@@ -93,7 +93,7 @@ def test_invalid_structured_output_is_an_execution_error(server):
 def test_http_error_does_not_leak_the_key(server, monkeypatch):
     monkeypatch.setenv("PD_KEY", "sk-secret")
     server.reply = lambda body: (500, {"error": "boom"})
-    with pytest.raises(ExecutionError) as info:
+    with pytest.raises(ExecutionError, match="HTTP 500") as info:
         OpenAICompatible("m", base_url=server.url, api_key_env="PD_KEY")(view())
     assert "500" in str(info.value) and "sk-secret" not in str(info.value)
 
@@ -124,13 +124,13 @@ def test_previous_errors_are_sent_back(server):
 
 
 def test_zero_budget_makes_no_request(server):
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match=r"call budget exceeded \(1 > 0\)"):
         OpenAICompatible("m", base_url=server.url)(view(max_calls=0))
     assert server.requests == []
 
 
 def test_output_model_must_be_a_basemodel():
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="output_type must be a pydantic.BaseModel"):
         OpenAICompatible("m", output_model=dict)
 
 

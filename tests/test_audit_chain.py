@@ -293,7 +293,7 @@ def test_key_is_never_written_or_shown(tmp_path, monkeypatch):
 
 def test_short_key_is_refused_without_revealing_it(monkeypatch):
     monkeypatch.setenv("PETRI_AUDIT_KEY", "court-123")
-    with pytest.raises(ConfigError) as info:
+    with pytest.raises(ConfigError, match="audit key too short") as info:
         Orchestrator(TEMPLATE)
     assert "court-123" not in str(info.value) and "PETRI_AUDIT_KEY" in str(info.value)
     # Can be disabled explicitly.

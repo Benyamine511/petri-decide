@@ -179,7 +179,7 @@ def test_tau_mode_is_monotone_in_the_top_probability(p, tau):
 def test_any_invalid_probability_is_a_contract_violation(name, bad):
     p = dict.fromkeys(NAMES, 0.0)
     p[name] = bad
-    with pytest.raises(ContractViolation):
+    with pytest.raises(ContractViolation, match="invalid probability for"):
         make_gate(p).decide("rien")
 
 
@@ -203,7 +203,7 @@ def test_numpy_scalars():
     # np.float64 is a float subclass: accepted
     make_gate({"a": np.float64(0.9), "b": 0.0, "h": 0.0}).decide("rien")
     # np.float32 is not: refused (documented; convert with float())
-    with pytest.raises(ContractViolation):
+    with pytest.raises(ContractViolation, match="invalid probability for 'a'"):
         make_gate({"a": np.float32(0.9), "b": 0.0, "h": 0.0}).decide("rien")
 
 
@@ -215,7 +215,7 @@ def test_numpy_scalars():
 def test_non_text_inputs_go_to_error(value):
     d = make_gate({"a": 1.0, "b": 0.0, "h": 0.0}).decide(value)
     assert (d.transition, d.reason, d.label) == ("err", MALFORMED, None)
-    with pytest.raises(MalformedInput):
+    with pytest.raises(MalformedInput, match="non-text input"):
         DecisionGate(
             DecisionPoint(
                 name="p", source="s", labels=LABELS, fallback="fb", error=None, detectors=()

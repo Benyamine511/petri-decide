@@ -28,7 +28,7 @@ def test_policies():
     assert policy(view("FRAUDE avérée")) is False
     assert policy(view("ok", output="soupçon de fraude")) is False
     assert policy(view("ok")) is True
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="invalid regular expression"):
         RejectIfMatches("(")
 
 

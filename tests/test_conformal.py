@@ -32,7 +32,7 @@ def test_quantile_exact_values():
     assert conformal_quantile(scores, 0.5) == pytest.approx(0.5)
     assert conformal_quantile([0.2, 0.4, 0.6], 0.1) == 1.0
     assert conformal_quantile([], 0.1) == 1.0
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="alpha must be in"):
         conformal_quantile(scores, 0.0)
 
 
@@ -100,7 +100,7 @@ def test_roundtrip_and_fingerprint(tmp_path):
     ],
 )
 def test_invalid_calibration_files(data):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="unknown calibration format|unknown mode|qhat incomplete"):
         ConformalCalibration.from_dict(data)
 
 

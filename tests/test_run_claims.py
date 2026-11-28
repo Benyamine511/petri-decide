@@ -115,7 +115,7 @@ def test_second_launch_fails_cleanly_without_calling_the_executor(tmp_path, with
         with pytest.raises(_locked(), match="already running"):
             orch.run(SIMPLE, run_id="r")
         if with_store:
-            with pytest.raises(_locked()):
+            with pytest.raises(_locked(), match="already running"):
                 orch.resume("r")
     finally:
         release.set()
@@ -172,7 +172,7 @@ def test_another_process_holds_the_run_then_crashes(tmp_path):
     )
     holder = _start_holder(directory)
     try:
-        with pytest.raises(_locked()) as info:
+        with pytest.raises(_locked(), match="already running") as info:
             orch.run(SIMPLE, run_id="r")
         assert f"process {holder.pid}" in str(info.value)
         assert ran == []
@@ -211,7 +211,7 @@ def test_resume_after_a_hard_crash_of_another_process(tmp_path):
 def test_memory_store_claims():
     store = MemoryCheckpointStore()
     store.claim("r")
-    with pytest.raises(_locked()):
+    with pytest.raises(_locked(), match="already running"):
         store.claim("r")
     store.release("r")
     store.claim("r")
@@ -224,7 +224,7 @@ def test_file_store_claims_in_one_process(tmp_path):
     other = FileCheckpointStore(tmp_path)  # other instance, same folder
     store.claim("r")
     for contender in (store, other):
-        with pytest.raises(_locked()):
+        with pytest.raises(_locked(), match="already running"):
             contender.claim("r")
     store.release("r")
     other.claim("r")

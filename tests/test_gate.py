@@ -76,7 +76,7 @@ def test_whitespace_corruption_is_opt_in():
 
 
 def test_malformed_without_error_transition_raises():
-    with pytest.raises(MalformedInput):
+    with pytest.raises(MalformedInput, match="empty input"):
         gate({"a": 1, "b": 0, "h": 0}, error=None).decide("")
 
 
@@ -93,7 +93,7 @@ def test_malformed_without_error_transition_raises():
     ],
 )
 def test_router_contract_is_enforced(probabilities):
-    with pytest.raises(ContractViolation):
+    with pytest.raises(ContractViolation, match="router of point 'p'"):
         gate(probabilities).decide("texte")
 
 

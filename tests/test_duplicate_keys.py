@@ -25,7 +25,7 @@ net:
 def test_duplicate_yaml_key_is_refused_with_its_position(tmp_path):
     path = tmp_path / "wf.yaml"
     path.write_text(DUPLICATE)
-    with pytest.raises(ConfigError) as info:
+    with pytest.raises(ConfigError, match="duplicate key 'finish'") as info:
         load_config(path)
     message = str(info.value)
     assert "duplicate key 'finish'" in message

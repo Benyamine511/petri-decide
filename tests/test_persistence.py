@@ -39,7 +39,7 @@ def test_codec_roundtrip():
         "l": [1, (2, 3)],
         "s": "a",
     }
-    with pytest.raises(CheckpointError):
+    with pytest.raises(CheckpointError, match="not serializable in a checkpoint"):
         encode(object())
     with pytest.raises(CheckpointError, match="not allowed"):
         decode({"__pydantic__": "module_absent:Classe", "data": {"x": 1}})
@@ -54,7 +54,7 @@ def test_file_store(tmp_path):
     store.delete("run-1")
     store.delete("run-1")
     assert store.load("run-1") is None
-    with pytest.raises(CheckpointError):
+    with pytest.raises(CheckpointError, match="invalid run identifier"):
         store.save("../evil", {})
     (tmp_path / "broken.json").write_text("{")
     with pytest.raises(CheckpointError, match="unreadable"):

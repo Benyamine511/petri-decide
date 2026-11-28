@@ -52,7 +52,7 @@ def test_openai_compatible_explains(monkeypatch, status, expected):
     monkeypatch.setenv("PD_KEY", KEY)
     with FakeOpenAI(status=status) as server:
         executor = OpenAICompatible("mon-modele", base_url=server.base_url, api_key_env="PD_KEY")
-        with pytest.raises(ExecutionError) as info:
+        with pytest.raises(ExecutionError, match=f"HTTP {status}") as info:
             executor(view())
     message = str(info.value)
     assert expected in message and KEY not in message and "erreur serveur" not in message
@@ -66,7 +66,7 @@ def test_pydantic_ai_explains(monkeypatch, status, expected):
     monkeypatch.setenv("PD_KEY", KEY)
     with FakeOpenAI(status=status) as server:
         executor = PydanticAIExecutor("mon-modele", base_url=server.base_url, api_key_env="PD_KEY")
-        with pytest.raises(ExecutionError) as info:
+        with pytest.raises(ExecutionError, match=f"HTTP {status}") as info:
             executor(view())
     message = str(info.value)
     assert message.startswith(f"HTTP {status} from {server.base_url}: ")

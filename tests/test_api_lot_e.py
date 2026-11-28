@@ -41,7 +41,7 @@ SIMPLE = "Résume ce paragraphe."
 
 
 def test_chain_canonical_json_never_falls_back_to_repr():
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="cannot be canonicalized"):
         chain.canonical_json({"x": object()})
 
 
@@ -187,7 +187,7 @@ def test_audit_statuses_are_typed_and_keep_their_values():
 
 
 def test_decision_is_keyword_only():
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="positional argument"):
         gate.Decision("p", "t", None, None, "confident", {}, (), None, "")  # type: ignore[misc]
 
 

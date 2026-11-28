@@ -202,7 +202,7 @@ def test_minimum_calibration_size():
     assert minimum_calibration_size(0.1) == 9
     assert minimum_calibration_size(0.05) == 19
     assert minimum_calibration_size(0.2) == 4
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="alpha must be in"):
         minimum_calibration_size(0.0)
 
 

@@ -65,7 +65,7 @@ def test_errors_reach_the_caller_and_the_sink_keeps_working(tmp_path):
     database = tmp_path / "audit.db"
     sink = DbApiAuditSink(lambda: sqlite3.connect(database))
     sink.emit(_event(seq=1))
-    with pytest.raises(sqlite3.IntegrityError):
+    with pytest.raises(sqlite3.IntegrityError, match="UNIQUE constraint failed"):
         sink.emit(
             AuditEvent(run_id="r", seq=1, ts=0.0, kind="fired", input_hash="h", config_hash="c")
         )
@@ -88,7 +88,7 @@ def test_connection_failure_is_reported_then_retried(tmp_path):
         return sqlite3.connect(tmp_path / "audit.db")
 
     sink = DbApiAuditSink(flaky)
-    with pytest.raises(sqlite3.OperationalError):
+    with pytest.raises(sqlite3.OperationalError, match="base indisponible"):
         sink.emit(_event(seq=1))
     sink.emit(_event(seq=1))
     sink.close()
@@ -120,7 +120,7 @@ def test_unusable_connection_is_replaced():
             pass
 
     sink = DbApiAuditSink(Conn)
-    with pytest.raises(RuntimeError):
+    with pytest.raises(RuntimeError, match="connexion perdue"):
         sink.emit(_event(seq=1))
     sink.emit(_event(seq=1))  # new connection
     sink.close()

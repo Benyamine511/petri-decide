@@ -101,9 +101,9 @@ def test_dbapi_format_paramstyle_and_validation():
     Orchestrator(TEMPLATE, audit=DbApiAuditSink(Conn, paramstyle="format")).run("Résume.")
     assert "CREATE TABLE IF NOT EXISTS" in statements[0]
     assert "%s" in statements[1]
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="invalid table name"):
         DbApiAuditSink(Conn, table="x; DROP")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="paramstyle must be"):
         DbApiAuditSink(Conn, paramstyle="named")
 
 

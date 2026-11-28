@@ -109,7 +109,7 @@ def test_nothing_is_emitted_before_the_first_checkpoint(tmp_path):
     sql = DbApiAuditSink(lambda: sqlite3.connect(database))
     store = FlakyStore([1])
     orch = Orchestrator(TEMPLATE, audit=[memory, sql], checkpoints=store)
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="disque plein"):
         orch.run(COMPLEX, run_id="r")
     assert memory.events == [] and store.load("r") is None
     assert orch.run(COMPLEX, run_id="r").final_state == "deployed"

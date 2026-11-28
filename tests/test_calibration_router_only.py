@@ -142,7 +142,7 @@ def test_raw_probabilities_are_contract_checked():
     gate = DecisionGate(point, FixedRouter({"a": 0.9}), {})
     from petri_decide import ContractViolation
 
-    with pytest.raises(ContractViolation):
+    with pytest.raises(ContractViolation, match=r"missing labels \['b'\]"):
         gate.raw_probabilities("x")
 
 

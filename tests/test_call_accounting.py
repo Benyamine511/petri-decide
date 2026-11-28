@@ -45,7 +45,7 @@ def test_failed_request_is_counted_and_not_retried_by_the_sdk(status):
     with FakeOpenAI(status=status) as server:
         executor = PydanticAIExecutor("m", base_url=server.base_url, api_key_env="MY_KEY")
         view, counter = _view(max_calls=3)
-        with pytest.raises(ExecutionError):
+        with pytest.raises(ExecutionError, match=f"HTTP {status}"):
             executor(view)
     assert len(server.requests) == 1  # max_retries=0: no hidden retry
     assert counter.used == 1
@@ -65,7 +65,7 @@ def test_openai_model_by_name_uses_the_same_guarantees(monkeypatch):
         monkeypatch.setenv("OPENAI_BASE_URL", server.base_url)
         monkeypatch.setenv("OPENAI_API_KEY", "sk-test-0002")
         view, counter = _view(max_calls=2)
-        with pytest.raises(ExecutionError):
+        with pytest.raises(ExecutionError, match="HTTP 500"):
             PydanticAIExecutor("openai:gpt-x")(view)
     assert server.auths == ["Bearer sk-test-0002"]
     assert counter.used == 1
@@ -104,8 +104,8 @@ def test_tool_loop_over_budget_is_counted():
 def test_record_counts_beyond_the_limit_then_raises():
     view, counter = _view(max_calls=2)
     view.record(1)
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match=r"call budget exceeded \(3 > 2\)"):
         view.record(2)
     assert counter.used == 3 and view.calls_used == 3
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="n must be positive"):
         view.record(-1)

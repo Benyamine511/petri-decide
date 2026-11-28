@@ -68,7 +68,7 @@ def test_invalid_key_fails_then_valid_key_succeeds_without_leaking(monkeypatch):
     with FakeOpenAI(valid_keys={NEW}) as server:
         monkeypatch.setenv("MY_KEY", OLD)
         executor = PydanticAIExecutor("m", base_url=server.base_url, api_key_env="MY_KEY")
-        with pytest.raises(ExecutionError) as info:
+        with pytest.raises(ExecutionError, match="HTTP 401") as info:
             executor(view())
         assert OLD not in str(info.value)
         monkeypatch.setenv("MY_KEY", NEW)

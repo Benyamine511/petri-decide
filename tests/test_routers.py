@@ -42,7 +42,7 @@ def test_ambiguity_lowers_confidence():
 def test_prior_and_validation():
     p = KeywordRouter(prior={"humain": 2.0}).probabilities("rien", LABELS, "")
     assert max(p, key=p.get) == "humain"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="must be > 0"):
         KeywordRouter(weight=0)
     assert KeywordRouter().describe()["type"] == "keyword"
 

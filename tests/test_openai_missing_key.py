@@ -42,7 +42,7 @@ def test_missing_key_env_is_a_clear_error_without_request(monkeypatch, value):
         opener=opener,
     )
     task_view = view()
-    with pytest.raises(ExecutionError) as info:
+    with pytest.raises(ExecutionError, match="PD_ABSENT_KEY absent or empty") as info:
         executor(task_view)
     message = str(info.value)
     assert "PD_ABSENT_KEY" in message and "absent or empty" in message

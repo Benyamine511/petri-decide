@@ -32,7 +32,7 @@ def test_verify_warns_about_points_without_error_transition():
 
 
 def test_malformed_input_without_error_transition_still_stops_the_run():
-    with pytest.raises(MalformedInput):
+    with pytest.raises(MalformedInput, match="empty input"):
         Orchestrator(_without_error()).run("")
 
 

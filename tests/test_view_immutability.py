@@ -42,7 +42,9 @@ MUTATIONS = {
 @pytest.mark.parametrize("name", sorted(MUTATIONS))
 def test_nested_values_cannot_be_modified(name):
     task, view = _view()
-    with pytest.raises((TypeError, AttributeError)) as info:
+    with pytest.raises(
+        (TypeError, AttributeError), match="read-only view|has no attribute 'add'"
+    ) as info:
         MUTATIONS[name](view)
     if isinstance(info.value, TypeError) and name != "ensemble":
         assert "read-only" in str(info.value) and "store" in str(info.value)

@@ -20,7 +20,7 @@ def test_alias_is_the_same_class(alias, name):
     assert getattr(errors, alias) is getattr(errors, name)
     assert getattr(petri_decide, alias) is getattr(petri_decide, name)
     assert alias in petri_decide.__all__ and name in petri_decide.__all__
-    with pytest.raises(getattr(petri_decide, alias)):
+    with pytest.raises(getattr(petri_decide, alias), match="^x$"):
         raise getattr(petri_decide, name)("x")
 
 

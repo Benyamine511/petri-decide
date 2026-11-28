@@ -39,7 +39,7 @@ def test_executor_is_not_called_if_its_start_cannot_be_traced():
     orch = Orchestrator(
         TEMPLATE, executors={"agent": lambda t: effects.append(1) or "ok"}, audit=sink
     )
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="audit indisponible"):
         orch.run(SIMPLE)
     assert effects == []
 
@@ -52,7 +52,7 @@ def test_start_is_traced_before_the_side_effect():
         effects.append([(e.kind, e.transition) for e in sink.events][-1])
         return "ok"
 
-    with pytest.raises(OSError):
+    with pytest.raises(OSError, match="audit indisponible"):
         Orchestrator(TEMPLATE, executors={"agent": agent}, audit=sink).run(SIMPLE)
     assert effects == [("execution_started", "run_simple")]
 

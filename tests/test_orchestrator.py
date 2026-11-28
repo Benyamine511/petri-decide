@@ -120,7 +120,7 @@ def test_router_overrides():
     )
     # Labels of another point: contract violated at the first call. Since 0.4.0 (I5 c), the run
     # no longer stops: the decision goes to the fallback, with the error recorded.
-    with pytest.raises(ContractViolation):
+    with pytest.raises(ContractViolation, match=r"unknown \['enquete', 'indemniser'\]"):
         Orchestrator(CLAIMS, router=router).decide("x")
     violated = Orchestrator(CLAIMS, router=router).run("x", data={"montant": 1})
     assert violated.decisions[0].reason == "router_error"
@@ -138,7 +138,7 @@ def test_router_overrides():
 def test_second_point_reads_a_field():
     raw = load_yaml(CLAIMS)
     raw["net"]["transitions"]["synthesize"]["store"] = "autre"
-    with pytest.raises(MalformedInput):
+    with pytest.raises(MalformedInput, match="non-text input"):
         Orchestrator(load_config(raw, base_dir=CLAIMS_DIR)).run(
             "Dégât des eaux.", data={"montant": 1}
         )
@@ -188,12 +188,12 @@ def test_run_many_preserves_order_and_can_return_exceptions():
     failing = Orchestrator(cfg, executors={"worker": lambda t: 1 / 0})
     mixed = failing.run_many(["calcul", "une plainte"], return_exceptions=True)
     assert isinstance(mixed[0], RunError) and mixed[1].final_state == "done"
-    with pytest.raises(RunError):
+    with pytest.raises(RunError, match="failure without on_failure"):
         failing.run_many(["calcul"])
 
 
 def test_unverified_networks_are_refused_and_guarded():
-    with pytest.raises(VerificationError) as info:
+    with pytest.raises(VerificationError, match="non_termination") as info:
         Orchestrator(cycle_config())
     assert not info.value.report.ok
     with pytest.raises(RunError, match="max_fires"):
@@ -216,5 +216,5 @@ def test_unverified_networks_are_refused_and_guarded():
 
 def test_input_type_and_clock():
     orch = Orchestrator(TEMPLATE, clock=lambda: 42.0)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="text must be a string"):
         orch.run(123)

@@ -148,7 +148,7 @@ def test_replace_is_retried_on_windows_only(tmp_path, monkeypatch):
 
     calls.clear()
     monkeypatch.setattr(store_module, "_WINDOWS", False)  # POSIX: real error, no retry
-    with pytest.raises(PermissionError):
+    with pytest.raises(PermissionError, match="ouvert par un autre processus"):
         store.save("r2", {"a": 1})
     assert len(calls) == 1
     assert not list(tmp_path.glob(".tmp-*"))  # temporary file cleaned up

@@ -11,7 +11,14 @@ import pytest
 import yaml
 
 from helpers import EXAMPLES, TEMPLATE, FixedRouter, base_config, load_yaml
-from petri_decide import ConfigError, LabelBias, LabelSpec, fit_label_bias, load_config
+from petri_decide import (
+    ConfigError,
+    ContractViolation,
+    LabelBias,
+    LabelSpec,
+    fit_label_bias,
+    load_config,
+)
 from petri_decide.cli import main
 from petri_decide.routing import (
     DecisionGate,
@@ -119,7 +126,7 @@ def test_gate_applies_bias_and_temperature_before_the_threshold():
 def test_gate_checks_the_contract_before_adjusting():
     router = FixedRouter({"a": 0.9, "b": 0.9, "c": 0.0})
     gate = DecisionGate(point(temperature=0.5), router, {})
-    with pytest.raises(Exception, match="sum"):
+    with pytest.raises(ContractViolation, match="sum"):
         gate.raw_probabilities("x")
 
 
@@ -151,7 +158,7 @@ def test_label_bias_round_trip(tmp_path):
     ],
 )
 def test_label_bias_refuses_inconsistent_content(data):
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="label bias format|offsets"):
         LabelBias.from_dict(data)
 
 

@@ -10,9 +10,9 @@ from petri_decide.execution import EchoExecutor, build_executor, redact, resolve
 
 def test_view_is_read_only():
     view, _ = Task("r", "texte", {"k": 1}).view("t", 1)
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="does not support item assignment"):
         view.data["k"] = 2
-    with pytest.raises(FrozenInstanceError):
+    with pytest.raises(FrozenInstanceError, match="cannot assign to field"):
         view.text = "autre"
 
 
@@ -20,10 +20,10 @@ def test_charge_enforces_max_calls():
     view, counter = Task("r", "t").view("x", 2)
     view.charge()
     view.charge()
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match=r"call budget exceeded \(3 > 2\)"):
         view.charge()
     assert counter.used == 2 == view.calls_used
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="n must be positive"):
         view.charge(-1)
 
 
@@ -32,7 +32,7 @@ def test_secret_is_never_shown():
     assert repr(secret) == str(secret) == "Secret('***')"
     assert secret.reveal() == "sk-123"
     assert secret == Secret("sk-123") and hash(secret) == hash(Secret("sk-123"))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="empty secret"):
         Secret("")
     assert redact("clé sk-123 ici", secret, None) == "clé *** ici"
 

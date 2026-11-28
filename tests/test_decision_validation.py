@@ -99,9 +99,9 @@ def test_calibration_mappings_are_frozen():
     fingerprint = calibration.fingerprint
     qhat["cloud"] = 0.0  # the caller's dict is copied
     assert calibration.qhat["cloud"] == 0.5
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="does not support item assignment"):
         calibration.qhat["cloud"] = 0.0  # type: ignore[index]
-    with pytest.raises(TypeError):
+    with pytest.raises(TypeError, match="does not support item assignment"):
         calibration.counts["cloud"] = 1  # type: ignore[index]
     assert calibration.fingerprint == fingerprint
 
