@@ -66,7 +66,9 @@ from petri_decide import FileCheckpointStore, JsonlAuditSink
 
 workflow = petri_decide.load(
     "my-project/workflow.yaml",
-    executors={"agent": lambda task: f"processed: {task.text}"},  # a function is enough (egress-guarded)
+    executors={
+        "agent": lambda task: f"processed: {task.text}"
+    },  # a function is enough (egress-guarded)
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
     retention="30d",
