@@ -1,0 +1,148 @@
+"""Tests review 0.5.0 (T-RAISES, T-RW, T-HOOKS, T-NOISE, T-DUP): hygiene of the suite.
+
+These tests check the test suite itself: precise ``pytest.raises``, no leaked resource,
+re-runnable tests, quiet fake servers and no duplicated test.
+"""
+
+from __future__ import annotations
+
+import ast
+import io
+import subprocess
+import sys
+import tomllib
+from contextlib import redirect_stderr
+from pathlib import Path
+
+import pytest
+
+TESTS = Path(__file__).resolve().parent
+ROOT = TESTS.parent
+
+# Exceptions raised by the test itself (sentinels) or exit codes checked separately:
+# their type already identifies the expected path, no message to match.
+_SENTINELS = {"Crash", "KeyboardInterrupt", "SystemExit"}
+
+
+def _test_files():
+    return sorted(TESTS.rglob("test_*.py"))
+
+
+def _unmatched_raises(path: Path) -> list[str]:
+    found = []
+    for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "raises"
+            and isinstance(node.func.value, ast.Name)
+            and node.func.value.id == "pytest"
+        ):
+            continue
+        if any(k.arg == "match" for k in node.keywords) or len(node.args) > 1:
+            continue
+        expected = ast.unparse(node.args[0]) if node.args else ""
+        if expected in _SENTINELS:
+            continue
+        found.append(f"{path.name}:{node.lineno}: pytest.raises({expected})")
+    return found
+
+
+def test_every_raises_checks_its_message():
+    """T-RAISES: an exception of the library is checked by its message too."""
+    missing = [site for path in _test_files() for site in _unmatched_raises(path)]
+    assert missing == []
+
+
+def test_no_overly_broad_raises():
+    broad = [
+        f"{path.name}:{node.lineno}"
+        for path in _test_files()
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "raises"
+        and node.args
+        and ast.unparse(node.args[0]) in ("Exception", "BaseException")
+    ]
+    assert broad == []
+
+
+def test_resource_warnings_fail_the_suite():
+    """T-RW: an unclosed file, socket or sqlite connection makes the suite fail."""
+    config = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    filters = config["tool"]["pytest"]["ini_options"]["filterwarnings"]
+    assert "error::ResourceWarning" in filters
+
+
+def test_hook_test_can_run_twice_in_one_process(tmp_path):
+    """T-HOOKS: test_hooks imports a module from tmp_path; a second run must not conflict."""
+    script = (
+        "import sys, pytest\n"
+        "args = ['-q', '-p', 'no:cacheprovider', '-p', 'no:randomly', '-o', 'addopts=',\n"
+        "        '-p', 'no:xdist', sys.argv[1]]\n"
+        "first = pytest.main(args)\n"
+        "second = pytest.main(args)\n"
+        "sys.exit(int(first) or int(second))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script, f"{TESTS / 'test_orchestrator.py'}::test_hooks"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=300,
+    )
+    assert result.returncode == 0, result.stdout[-2000:]
+
+
+def test_fake_servers_ignore_client_disconnects():
+    """T-NOISE: a client that hangs up (deadline tests) prints no BrokenPipeError."""
+    sys.path.insert(0, str(TESTS))
+    try:
+        from quiet_server import QuietHTTPServer
+    finally:
+        sys.path.remove(str(TESTS))
+    server = QuietHTTPServer.__new__(QuietHTTPServer)
+    stderr = io.StringIO()
+    for error in (BrokenPipeError(32, "Broken pipe"), ConnectionResetError(104, "reset")):
+        with redirect_stderr(stderr):
+            try:
+                raise error
+            except OSError:
+                server.handle_error(None, ("127.0.0.1", 0))
+    assert stderr.getvalue() == ""
+    constructed = [
+        f"{path.name}:{node.lineno}"
+        for path in [*_test_files(), TESTS / "fake_openai.py"]
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in ("HTTPServer", "ThreadingHTTPServer")
+    ]
+    assert constructed == []
+
+
+def test_pii_cases_are_not_duplicated_in_test_gate():
+    """T-DUP: the PII detector is tested in test_pii_detector.py only."""
+    tree = ast.parse((TESTS / "test_gate.py").read_text(encoding="utf-8"))
+    uses = sorted(
+        node.lineno
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Name) and node.id == "detect_pii"
+    )
+    assert uses == []
+    sys.path.insert(0, str(TESTS))
+    try:
+        import test_pii_detector as pii
+    finally:
+        sys.path.remove(str(TESTS))
+    for text in ("+33 6 12 34 56 78", "FR76 3000 6000 0112 3456 7890 189"):
+        assert text in pii.POSITIVES
+    for text in ("Commande 12345", "Le 12/03/2024", "Bonjour"):
+        assert text in pii.NEGATIVES
+
+
+@pytest.mark.parametrize("name", ["test_pii_detector_positives", "test_pii_detector_negatives"])
+def test_former_duplicates_are_gone(name):
+    assert name not in (TESTS / "test_gate.py").read_text(encoding="utf-8")
