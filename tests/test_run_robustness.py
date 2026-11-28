@@ -52,9 +52,8 @@ class Broken:
 def test_router_failure_goes_to_fallback_and_is_traced(tmp_path, router, error_type):
     memory = MemoryAuditSink()
     path = tmp_path / "audit.jsonl"
-    result = Orchestrator(TEMPLATE, router=router, audit=[memory, JsonlAuditSink(path)]).run(
-        "Bonjour"
-    )
+    with Orchestrator(TEMPLATE, router=router, audit=[memory, JsonlAuditSink(path)]) as orch:
+        result = orch.run("Bonjour")
     assert result.final_state == "deployed"
     assert result.path[0] == "route_human"  # fallback of the point
     decision = result.decisions[0]
@@ -85,9 +84,8 @@ def test_hook_failure_is_traced_and_the_run_continues(tmp_path):
 
     memory = MemoryAuditSink()
     path = tmp_path / "audit.jsonl"
-    result = Orchestrator(config, hooks={"boom": boom}, audit=[memory, JsonlAuditSink(path)]).run(
-        "Bonjour"
-    )
+    with Orchestrator(config, hooks={"boom": boom}, audit=[memory, JsonlAuditSink(path)]) as orch:
+        result = orch.run("Bonjour")
     assert result.final_state == "deployed"
     assert any("hook boom" in e and "KeyError" in e for e in result.errors)
     failed = [e for e in memory.events if e.kind == "hook_failed"]

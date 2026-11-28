@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 import threading
+from contextlib import closing
 
 import pytest
 
@@ -28,7 +29,7 @@ def test_run_many_with_a_plain_sqlite_factory(tmp_path):
     results = orch.run_many(["Bonjour"] * 8, concurrency=4, return_exceptions=True)
     assert [type(r).__name__ for r in results] == ["Result"] * 8
     sink.close()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         (count,) = conn.execute("SELECT COUNT(*) FROM petri_decide_audit").fetchone()
         runs = conn.execute("SELECT COUNT(DISTINCT run_id) FROM petri_decide_audit").fetchone()
     memory = MemoryAuditSink()
@@ -56,7 +57,7 @@ def test_emit_and_close_from_different_threads(tmp_path):
     assert errors == []
     sink.emit(_event(run_id="après-close"))  # reopens a connection
     sink.close()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         assert conn.execute("SELECT COUNT(*) FROM petri_decide_audit").fetchone() == (7,)
 
 
@@ -70,7 +71,7 @@ def test_errors_reach_the_caller_and_the_sink_keeps_working(tmp_path):
         )
     sink.emit(_event(seq=2))
     sink.close()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         assert conn.execute("SELECT seq FROM petri_decide_audit ORDER BY seq").fetchall() == [
             (1,),
             (2,),

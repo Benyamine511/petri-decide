@@ -48,6 +48,7 @@ def test_jsonl_sink_is_durable_by_default(tmp_path, fsyncs):
     sink.emit(_event(2))
     assert fsyncs == ["fichier", "dossier", "fichier"]
     assert len((tmp_path / "audit.jsonl").read_text().splitlines()) == 2
+    sink.close()
 
 
 def test_jsonl_sink_fsync_can_be_disabled(tmp_path, fsyncs):
@@ -55,6 +56,7 @@ def test_jsonl_sink_fsync_can_be_disabled(tmp_path, fsyncs):
     sink.emit(_event(1))
     assert fsyncs == []
     assert (tmp_path / "audit.jsonl").read_text().count("\n") == 1
+    sink.close()
 
 
 @posix_only

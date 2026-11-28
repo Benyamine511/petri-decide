@@ -68,7 +68,8 @@ def test_run_jsonl_with_csv_audit_and_checkpoints(tmp_path):
         2,
     )
     assert code == 0 and "3/3" in out
-    rows = list(csv.reader(out_csv.open()))
+    with out_csv.open() as handle:
+        rows = list(csv.reader(handle))
     assert rows[0][:3] == ["id", "run_id", "final_state"] and [r[0] for r in rows[1:]] == [
         "d1",
         "d2",

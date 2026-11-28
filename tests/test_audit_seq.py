@@ -9,6 +9,7 @@ process stopped in between), the resumption reused ``seq`` values already emitte
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -46,7 +47,7 @@ def _assert_unique_increasing(seqs):
 
 
 def _rows(database, run_id):
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         return conn.execute(
             "SELECT seq, kind FROM petri_decide_audit WHERE run_id = ? ORDER BY seq", (run_id,)
         ).fetchall()

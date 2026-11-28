@@ -179,6 +179,7 @@ def test_another_process_holds_the_run_then_crashes(tmp_path):
     finally:
         holder.kill()  # SIGKILL sous POSIX, TerminateProcess sous Windows
         holder.wait(5)
+        holder.stdout.close()  # T-RW: the pipe is closed, not left to the GC
     assert (directory / "r.lock").exists()  # orphan file left by the crash
     assert orch.run(SIMPLE, run_id="r").final_state is not None
     assert ran == [1]

@@ -84,6 +84,8 @@ markers = [
 ]
 filterwarnings = [
     "error::pytest.PytestUnraisableExceptionWarning",
+    # 0.5.1 (Tests T-RW): an unclosed file, socket or sqlite connection fails the test.
+    "error::ResourceWarning",
     # Internal warning of pydantic-graph (a pydantic-ai dependency), outside our code.
     "ignore:There is no current event loop:DeprecationWarning",
 ]

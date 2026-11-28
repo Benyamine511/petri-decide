@@ -2,6 +2,7 @@
 
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -61,7 +62,8 @@ def test_second_point_hashes_what_it_routed():
 
 def test_jsonl_sink(tmp_path):
     path = tmp_path / "logs" / "audit.jsonl"
-    Orchestrator(TEMPLATE, audit=JsonlAuditSink(path)).run("Résume ce texte.")
+    with Orchestrator(TEMPLATE, audit=JsonlAuditSink(path)) as orch:
+        orch.run("Résume ce texte.")
     rows = [json.loads(line) for line in path.read_text().splitlines()]
     assert rows[0]["kind"] == "run_started" and all("run_id" in r for r in rows)
 
@@ -73,7 +75,7 @@ def test_dbapi_sink_with_sqlite(tmp_path):
     Orchestrator(TEMPLATE, audit=[sink, memory]).run("Résume ce texte.")
     sink.close()
     sink.close()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         rows = conn.execute("SELECT kind, payload FROM petri_decide_audit ORDER BY seq").fetchall()
     assert [r[0] for r in rows] == [e.kind for e in memory.events]
     assert json.loads(rows[0][1])["kind"] == "run_started"

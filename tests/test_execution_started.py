@@ -120,12 +120,16 @@ def test_chain_and_seq_stay_valid_across_a_resume(tmp_path):
 
     path = tmp_path / "audit.jsonl"
     store = FileCheckpointStore(tmp_path / "ck")
-    with pytest.raises(Crash):
+    with (
         Orchestrator(
             TEMPLATE, executors={"llm": crash}, checkpoints=store, audit=JsonlAuditSink(path)
-        ).run(COMPLEX, run_id="r1")
-    Orchestrator(
+        ) as orch,
+        pytest.raises(Crash),
+    ):
+        orch.run(COMPLEX, run_id="r1")
+    with Orchestrator(
         TEMPLATE, executors={"llm": ok}, checkpoints=store, audit=JsonlAuditSink(path)
-    ).resume("r1")
+    ) as orch:
+        orch.resume("r1")
     report = verify_audit(path)
     assert report.ok, report.summary()

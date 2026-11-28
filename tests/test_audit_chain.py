@@ -14,6 +14,7 @@ import io
 import itertools
 import json
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -51,9 +52,9 @@ def _no_ambient_key(monkeypatch):
 
 
 def _write_audit(path, **kwargs):
-    orch = Orchestrator(TEMPLATE, audit=JsonlAuditSink(path), **kwargs)
-    orch.run(COMPLEX, run_id="a")
-    orch.run("Bonjour", run_id="b")
+    with Orchestrator(TEMPLATE, audit=JsonlAuditSink(path), **kwargs) as orch:
+        orch.run(COMPLEX, run_id="a")
+        orch.run("Bonjour", run_id="b")
     return path.read_text(encoding="utf-8").splitlines()
 
 
@@ -185,7 +186,7 @@ def test_sql_payloads_verify(tmp_path):
     orch = Orchestrator(TEMPLATE, audit=sql)
     orch.run_many([COMPLEX, "Bonjour", COMPLEX], concurrency=3)
     sql.close()
-    with sqlite3.connect(database) as conn:
+    with closing(sqlite3.connect(database)) as conn:
         rows = conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq")
         report = _api()(json.loads(payload) for (payload,) in rows)
     assert report.ok, report.errors
@@ -194,7 +195,8 @@ def test_sql_payloads_verify(tmp_path):
 
 def test_interleaved_parallel_runs_verify(tmp_path):
     path = tmp_path / "audit.jsonl"
-    Orchestrator(TEMPLATE, audit=JsonlAuditSink(path)).run_many([COMPLEX] * 6, concurrency=6)
+    with Orchestrator(TEMPLATE, audit=JsonlAuditSink(path)) as orch:
+        orch.run_many([COMPLEX] * 6, concurrency=6)
     report = _api()(path)
     assert report.ok, report.errors
     assert len(report.runs) == 6
@@ -276,8 +278,8 @@ def test_key_is_never_written_or_shown(tmp_path, monkeypatch):
     monkeypatch.setenv("PETRI_AUDIT_KEY", KEY)
     path = tmp_path / "audit.jsonl"
     store = MemoryCheckpointStore()
-    orch = Orchestrator(TEMPLATE, audit=JsonlAuditSink(path), checkpoints=store)
-    result = orch.run(COMPLEX, run_id="r")
+    with Orchestrator(TEMPLATE, audit=JsonlAuditSink(path), checkpoints=store) as orch:
+        result = orch.run(COMPLEX, run_id="r")
     texts = [
         path.read_text(encoding="utf-8"),
         json.dumps(store.load("r"), ensure_ascii=False, default=repr),
@@ -330,7 +332,8 @@ def test_resume_extends_the_chain_and_the_file_verifies(tmp_path):
         )
     incomplete = _api()(path, key=KEY)
     assert not incomplete.ok and incomplete.runs == {"r": "incomplet"}
-    Orchestrator(TEMPLATE, audit=sink, checkpoints=store, audit_key=KEY).resume("r")
+    with Orchestrator(TEMPLATE, audit=sink, checkpoints=store, audit_key=KEY) as orch:
+        orch.resume("r")
     report = _api()(path, key=KEY)
     assert report.ok, report.errors
     assert report.runs == {"r": "terminé"}
