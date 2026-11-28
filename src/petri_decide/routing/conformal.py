@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import warnings as _warnings
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -235,6 +236,8 @@ class ConformalCalibration:
         context = data.get("context", "")
         if not isinstance(context, str):
             raise ValueError("calibration: context must be a string")
+        if not context:
+            _warn_no_context("loaded")
         try:
             return cls(
                 alpha=float(data["alpha"]),
@@ -285,7 +288,9 @@ def fit_conformal(
         mode: ``"mondrian"`` (one threshold per label) or ``"global"`` (a single one).
         point: name of the point, recorded in the calibration.
         context: fingerprint of the routing context (``DecisionGate.routing_context``),
-            checked when the calibration is loaded (0.5.1).
+            checked when the calibration is loaded (0.5.1). Empty: a ``conformal@1``
+            calibration that nothing can check, written with a ``UserWarning`` (second
+            round of 0.5.1, RevueCode RC-N2); :func:`calibrate_conformal` always sets it.
 
     Raises:
         ValueError: ``alpha`` outside ]0, 1[, unknown ``mode``, duplicate labels, unknown
@@ -295,6 +300,8 @@ def fit_conformal(
     _check_mode(mode)
     labels = tuple(labels)
     _check_labels(labels)
+    if not context:
+        _warn_no_context("fitted")
     by_label: dict[str, list[float]] = {label: [] for label in labels}
     all_scores: list[float] = []
     for index, (probabilities, truth) in enumerate(samples):
@@ -380,4 +387,15 @@ def evaluate_conformal(
         singleton_rate=singletons / n,
         singleton_accuracy=correct / singletons if singletons else math.nan,
         mean_set_size=total_size / n,
+    )
+
+
+def _warn_no_context(action: str) -> None:
+    """Warn that a calibration without routing context skips the staleness check (RC-N2)."""
+    _warnings.warn(
+        f"conformal calibration {action} without routing context (conformal@1): a change "
+        "of router, labels, instruction, temperature or bias will not be detected; "
+        "recalibrate with calibrate_conformal / petri-decide calibrate --conformal",
+        UserWarning,
+        stacklevel=3,
     )
