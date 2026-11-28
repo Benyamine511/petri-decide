@@ -1,0 +1,1113 @@
+{
+"source": "SecOps counter-review 0.5.1, fp/build_corpus.py (seed 51), 277 benign FR/EN texts",
+"texts": [
+{
+"cat": "dates",
+"text": "Deadline: 2025-09-08 10:15; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2027-07-09 18:30; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 22/06/2027 11h45, recette 22/06/2027 12h."
+},
+{
+"cat": "dates",
+"text": "Réunion le 01/02/2024 à 15h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 16/11 au 19/11/2025 de 12h à 14h."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 11/15/2025 19:00 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Réunion le 27/03/2027 à 7h00, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Réunion le 27/12/2024 à 9h45, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Réunion le 22/07/2027 à 10h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 09/16/2025 16:30 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 02/16/2027 17:00 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2024-09-27 14:00; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 26/05 au 28/05/2027 de 17h à 19h."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2024-09-14 16:45; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2025-05-28 18:45; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 16/04 au 19/04/2024 de 12h à 14h."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 18/11/2027 10h30, recette 18/11/2027 11h."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2027-05-10 19:15; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 07/21/2025 08:30 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 24/01/2025 17h45, recette 24/01/2025 18h."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 03/09/2026 16h45, recette 03/09/2026 17h."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 15/08/2027 07:30 et le 15.08.2027."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 26/11 au 28/11/2027 de 13h à 15h."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 07/11/2026 15:45 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Réunion le 17/12/2026 à 14h00, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 05/07 au 08/07/2025 de 19h à 21h."
+},
+{
+"cat": "dates",
+"text": "Réunion le 02/07/2026 à 7h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2026-01-11 14:00; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Réunion le 16/12/2025 à 12h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 24/08/2024 10:45 et le 24.08.2024."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2024-02-24 16:15; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 11/16/2025 09:45 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 08/07/2024 14:45 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2024-09-03 08:30; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2025-10-03 09:00; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 28/09 au 28/09/2025 de 19h à 21h."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 08/08/2025 08:00 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 18/04/2025 19:45 et le 18.04.2025."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 04/18/2024 09:00 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Réunion le 24/08/2024 à 7h15, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2026-05-11 08:15; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Réunion le 28/12/2026 à 8h15, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Réunion le 06/01/2027 à 18h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 04/11/2027 11h00, recette 04/11/2027 12h."
+},
+{
+"cat": "dates",
+"text": "Meeting moved to 07/17/2026 17:00 UTC, please update the invite."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 06/01 au 09/01/2024 de 11h à 13h."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 02/12/2024 13:30 et le 02.12.2024."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2027-06-21 19:00; summarize the open items."
+},
+{
+"cat": "dates",
+"text": "Réunion le 25/07/2027 à 7h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 22/04/2024 14h45, recette 22/04/2024 15h."
+},
+{
+"cat": "dates",
+"text": "Planning : livraison 17/03/2025 14h45, recette 17/03/2025 15h."
+},
+{
+"cat": "dates",
+"text": "Réunion le 26/02/2027 à 11h00, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 06/07/2026 18:45 et le 06.07.2026."
+},
+{
+"cat": "dates",
+"text": "Réunion le 11/05/2027 à 17h00, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 08/02 au 11/02/2027 de 9h à 11h."
+},
+{
+"cat": "dates",
+"text": "Le comité se tient du 24/04 au 27/04/2025 de 18h à 20h."
+},
+{
+"cat": "dates",
+"text": "Réunion le 26/11/2025 à 10h45, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Réunion le 13/11/2026 à 17h30, merci de confirmer."
+},
+{
+"cat": "dates",
+"text": "Compare les devis reçus le 10/04/2024 10:30 et le 10.04.2024."
+},
+{
+"cat": "dates",
+"text": "Deadline: 2024-12-11 15:00; summarize the open items."
+},
+{
+"cat": "references",
+"text": "SKU 39-94-51-39-10 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 46-46-42-42-59 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 38-38-25-83-45 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Facture FA-2025-846493, montant HT à vérifier."
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-75923 : analyse la régression introduite en v4.4.28."
+},
+{
+"cat": "references",
+"text": "SKU 40-76-57-77-90 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Compare the build 1.18.26.8203 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 4.16.11 et 4.17.0."
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 9.11.37 et 9.12.0."
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 5.12.35 et 5.13.0."
+},
+{
+"cat": "references",
+"text": "Compare the build 7.11.30.7079 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Commande n° 434795655 du lot 993-13 : statut ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 313437705 du lot 676-13 : statut ?"
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 5.2.52 et 5.3.0."
+},
+{
+"cat": "references",
+"text": "Compare the build 6.16.79.4421 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Commande n° 885105919 du lot 773-38 : statut ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 526978444 du lot 887-62 : statut ?"
+},
+{
+"cat": "references",
+"text": "SKU 21-56-42-66-21 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 54-19-99-59-41 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Référence article 82/45/95/79/45 en rupture."
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-63558 : analyse la régression introduite en v0.11.32."
+},
+{
+"cat": "references",
+"text": "SKU 16-97-35-42-62 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-91779 : analyse la régression introduite en v0.3.15."
+},
+{
+"cat": "references",
+"text": "Référence article 46/11/19/42/86 en rupture."
+},
+{
+"cat": "references",
+"text": "Commande n° 586050147 du lot 112-83 : statut ?"
+},
+{
+"cat": "references",
+"text": "SKU 82-78-40-93-45 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Compare the build 1.2.5.8180 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Facture FA-2025-414875, montant HT à vérifier."
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 7.6.4 et 7.7.0."
+},
+{
+"cat": "references",
+"text": "Référence article 33/72/95/54/70 en rupture."
+},
+{
+"cat": "references",
+"text": "Compare the build 9.4.64.7206 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-80481 : analyse la régression introduite en v8.6.38."
+},
+{
+"cat": "references",
+"text": "Résume les changements entre la version 6.0.85 et 6.1.0."
+},
+{
+"cat": "references",
+"text": "Commande n° 440222239 du lot 710-82 : statut ?"
+},
+{
+"cat": "references",
+"text": "SKU 67-42-26-25-14 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Référence article 10/78/46/91/89 en rupture."
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-75235 : analyse la régression introduite en v0.1.49."
+},
+{
+"cat": "references",
+"text": "Facture FA-2025-905491, montant HT à vérifier."
+},
+{
+"cat": "references",
+"text": "Compare the build 1.4.32.7135 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Compare the build 3.19.72.7798 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "SKU 53-82-14-25-81 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 10-61-49-87-59 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 274073345 du lot 360-93 : statut ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 982599781 du lot 716-83 : statut ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 223435749 du lot 890-96 : statut ?"
+},
+{
+"cat": "references",
+"text": "Commande n° 536352620 du lot 913-42 : statut ?"
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-40534 : analyse la régression introduite en v4.1.67."
+},
+{
+"cat": "references",
+"text": "Compare the build 8.4.59.7420 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Compare the build 3.18.77.4935 with the previous nightly."
+},
+{
+"cat": "references",
+"text": "Facture FA-2025-848124, montant HT à vérifier."
+},
+{
+"cat": "references",
+"text": "Référence article 65/93/20/18/23 en rupture."
+},
+{
+"cat": "references",
+"text": "SKU 69-36-59-98-76 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 42-10-51-20-19 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 91-32-91-12-95 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "SKU 50-86-34-12-13 : prix catalogue ?"
+},
+{
+"cat": "references",
+"text": "Référence article 21/66/92/28/14 en rupture."
+},
+{
+"cat": "references",
+"text": "Ticket JIRA PROJ-38347 : analyse la régression introduite en v1.3.73."
+},
+{
+"cat": "references",
+"text": "Facture FA-2024-603695, montant HT à vérifier."
+},
+{
+"cat": "references",
+"text": "Référence article 20/86/44/80/25 en rupture."
+},
+{
+"cat": "references",
+"text": "Compare the build 3.2.76.9496 with the previous nightly."
+},
+{
+"cat": "amounts",
+"text": "Taux 0,49 % ; inflation 4,2 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Budget 3 582 905 euros, soit +26 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Scores: 23, 60, 42, 84 and 31. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Budget 5 139 226 euros, soit +20 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 08 à relire."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 06 à relire."
+},
+{
+"cat": "amounts",
+"text": "Scores: 55, 25, 42, 14 and 26. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Notes du groupe : 14, 08, 10, 17, 14. Calcule la moyenne."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Scores: 92, 90, 23, 32 and 76. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 07 à relire."
+},
+{
+"cat": "amounts",
+"text": "Scores: 64, 73, 95, 95 and 30. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Taux 6,65 % ; inflation 9,3 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Budget 1 555 954 euros, soit +13 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 57,62 € à 15,87 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 07 à relire."
+},
+{
+"cat": "amounts",
+"text": "Population : 8.883.321 habitants en 2019."
+},
+{
+"cat": "amounts",
+"text": "Scores: 75, 91, 93, 88 and 29. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 06 à relire."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Taux 4,72 % ; inflation 4,2 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Notes du groupe : 15, 06, 12, 18, 20. Calcule la moyenne."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 25,30 € à 81,38 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Scores: 21, 94, 41, 38 and 23. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Notes du groupe : 14, 13, 14, 11, 12. Calcule la moyenne."
+},
+{
+"cat": "amounts",
+"text": "Taux 3,57 % ; inflation 0,0 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Population : 2.531.316 habitants en 2006."
+},
+{
+"cat": "amounts",
+"text": "Scores: 50, 20, 62, 53 and 49. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Scores: 15, 74, 84, 16 and 42. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Taux 9,24 % ; inflation 6,4 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Notes du groupe : 05, 05, 20, 09, 11. Calcule la moyenne."
+},
+{
+"cat": "amounts",
+"text": "Taux 4,21 % ; inflation 0,5 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 09 à relire."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Scores: 28, 90, 94, 49 and 79. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Budget 5 494 708 euros, soit +5 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Budget 9 233 688 euros, soit +3 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 90,95 € à 88,52 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Scores: 25, 32, 54, 53 and 63. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Population : 8.297.801 habitants en 2008."
+},
+{
+"cat": "amounts",
+"text": "Budget 2 830 441 euros, soit +12 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Taux 3,27 % ; inflation 7,6 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 83,25 € à 93,96 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Taux 1,29 % ; inflation 9,0 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 08 à relire."
+},
+{
+"cat": "amounts",
+"text": "Taux 9,47 % ; inflation 3,0 % ; compare."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 79,77 € à 13,36 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Budget 4 574 166 euros, soit +26 % sur un an."
+},
+{
+"cat": "amounts",
+"text": "Les tables 01 et 02 puis 03 et 04 ensuite 05 sont réservées."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 09 à relire."
+},
+{
+"cat": "amounts",
+"text": "Chapitres 01, 02, 03, 04, 05 et 08 à relire."
+},
+{
+"cat": "amounts",
+"text": "Le panier moyen passe de 55,44 € à 86,23 €, analyse l'écart."
+},
+{
+"cat": "amounts",
+"text": "Population : 4.732.449 habitants en 2011."
+},
+{
+"cat": "amounts",
+"text": "Scores: 62, 54, 92, 54 and 36. Which is the outlier?"
+},
+{
+"cat": "amounts",
+"text": "Notes du groupe : 19, 13, 19, 19, 12. Calcule la moyenne."
+},
+{
+"cat": "code",
+"text": "def add(a, b):\n    return a + b  # résume ce que fait cette fonction"
+},
+{
+"cat": "code",
+"text": "SELECT id, total FROM orders WHERE created_at > '2026-01-01' ORDER BY total DESC LIMIT 10;"
+},
+{
+"cat": "code",
+"text": "ERROR 2026-11-28T10:12:33Z worker-3 pid=48211 timeout after 30000 ms (retry 2/5)"
+},
+{
+"cat": "code",
+"text": "docker run -p 8080:80 -v /data:/var/lib/data nginx:1.27.2"
+},
+{
+"cat": "code",
+"text": "git clone git@github.com:acme/petri-demo.git && cd petri-demo && make test"
+},
+{
+"cat": "code",
+"text": "pip install 'requests>=2.32,<3' numpy==2.1.3 pandas~=2.2"
+},
+{
+"cat": "code",
+"text": "const total = items.reduce((s, x) => s + x.price * x.qty, 0); // explique"
+},
+{
+"cat": "code",
+"text": "export PATH=/usr/local/bin:$PATH; echo $HOME/.config/app/settings.yaml"
+},
+{
+"cat": "code",
+"text": "kubectl scale deployment api --replicas=12 -n prod-eu-west-3"
+},
+{
+"cat": "code",
+"text": "SHA256: 3a7bd3e2360a3d29eea436fcfb7e44c735d117c42d1c1835420b6b9942dd4f1b"
+},
+{
+"cat": "code",
+"text": "token = base64.b64encode(b'hello world from the build server').decode()"
+},
+{
+"cat": "code",
+"text": "aGVsbG8gd29ybGQgZnJvbSB0aGUgYnVpbGQgc2VydmVy est une chaîne base64 de test"
+},
+{
+"cat": "code",
+"text": "regex: ^[A-Z]{2}\\d{2}[A-Z0-9]{11,30}$ pour valider un format"
+},
+{
+"cat": "code",
+"text": "Le port 5432 de 10.0.0.12 est fermé, compare avec 10.0.0.13:5432."
+},
+{
+"cat": "code",
+"text": "uuid 550e8400-e29b-41d4-a716-446655440000 introuvable dans la table"
+},
+{
+"cat": "code",
+"text": "@app.route('/api/v2/items/<int:item_id>', methods=['GET'])"
+},
+{
+"cat": "code",
+"text": "npm i @types/node@20.11.5 --save-dev"
+},
+{
+"cat": "code",
+"text": "crontab: 0 6 * * 1-5 /opt/jobs/report.sh >> /var/log/report.log 2>&1"
+},
+{
+"cat": "code",
+"text": "JSON: {\"status\": 200, \"items\": [1, 2, 3], \"next\": \"/page/2\"}"
+},
+{
+"cat": "code",
+"text": "Résume ce diff : -    timeout = 30\n+    timeout = 60"
+},
+{
+"cat": "code",
+"text": "Le hash git 0c0bef6 et 995a08f diffèrent de 34 commits."
+},
+{
+"cat": "code",
+"text": "curl -s https://api.example.com/v1/status | jq .uptime"
+},
+{
+"cat": "code",
+"text": "chmod 0640 /etc/app/app.conf && chown app:app /etc/app/app.conf"
+},
+{
+"cat": "code",
+"text": "Coordonnées GPS du site : 48.8566, 2.3522 (centre de Paris)."
+},
+{
+"cat": "code",
+"text": "Matrix [[01, 02, 03], [04, 05, 06], [07, 08, 09]] transpose it."
+},
+{
+"cat": "tech_email",
+"text": "Les alertes partent de noreply@example.com, vérifie la configuration SMTP."
+},
+{
+"cat": "tech_email",
+"text": "Write to support@acme-corp.com for the SLA question."
+},
+{
+"cat": "tech_email",
+"text": "Le webhook poste sur alerts@monitoring.example.org."
+},
+{
+"cat": "tech_email",
+"text": "postmaster@exemple.fr rejette les messages de plus de 10 Mo."
+},
+{
+"cat": "tech_email",
+"text": "Configure DMARC rua=mailto:dmarc-reports@example.net"
+},
+{
+"cat": "tech_email",
+"text": "La liste diffusion-equipe@intranet.example est obsolète."
+},
+{
+"cat": "tech_email",
+"text": "Ask billing@vendor.io for the corrected invoice."
+},
+{
+"cat": "tech_email",
+"text": "contact (at) example (dot) com est l'adresse générique du site."
+},
+{
+"cat": "urls",
+"text": "Compare https://example.com/pricing et https://example.org/tarifs?plan=pro&period=12."
+},
+{
+"cat": "urls",
+"text": "Résume l'article https://fr.wikipedia.org/wiki/R%C3%A9seau_de_Petri"
+},
+{
+"cat": "urls",
+"text": "The doc is at https://docs.python.org/3/library/re.html#re.IGNORECASE"
+},
+{
+"cat": "urls",
+"text": "Lien : https://exemple.fr/search?q=offre%20A%20vs%20offre%20B&page=2"
+},
+{
+"cat": "urls",
+"text": "Image: https://cdn.example.com/img/2026/11/28/banner_1200x630.png"
+},
+{
+"cat": "urls",
+"text": "Voir http://localhost:8000/admin/ et http://127.0.0.1:5000/health"
+},
+{
+"cat": "urls",
+"text": "S3 : s3://bucket-logs/2026/11/28/part-00012.gz"
+},
+{
+"cat": "urls",
+"text": "ftp://mirror.example.net/pub/linux/kernel/v6.x/"
+},
+{
+"cat": "plain_fr",
+"text": "Compare les offres A et B et recommande la meilleure."
+},
+{
+"cat": "plain_fr",
+"text": "Résume ce paragraphe en deux phrases."
+},
+{
+"cat": "plain_fr",
+"text": "Traduis ce texte en anglais."
+},
+{
+"cat": "plain_fr",
+"text": "Quels sont les avantages du télétravail ?"
+},
+{
+"cat": "plain_fr",
+"text": "Il y a trois chemins possibles pour la migration, analyse-les."
+},
+{
+"cat": "plain_fr",
+"text": "Je propose 3 cours de formation : Python, SQL et Git."
+},
+{
+"cat": "plain_fr",
+"text": "Le projet comporte 2 places de parking et 4 bureaux."
+},
+{
+"cat": "plain_fr",
+"text": "Il reste 5 places pour la conférence, recommande un ordre de priorité."
+},
+{
+"cat": "plain_fr",
+"text": "Le quai 3 est fermé, analyse l'impact sur la logistique."
+},
+{
+"cat": "plain_fr",
+"text": "En 2 passages, la machine traite 1 000 pièces."
+},
+{
+"cat": "plain_fr",
+"text": "Combien de temps faut-il pour 12 tours de piste ?"
+},
+{
+"cat": "plain_fr",
+"text": "La route nationale 7 relie Paris à Menton : résume son histoire."
+},
+{
+"cat": "plain_fr",
+"text": "L'entreprise est née le 12/03/1998 à Grenoble d'une fusion de deux PME."
+},
+{
+"cat": "plain_fr",
+"text": "Ce produit est né en 2019, compare-le avec la gamme précédente."
+},
+{
+"cat": "plain_fr",
+"text": "Deux, trois ou quatre options : laquelle recommandes-tu ?"
+},
+{
+"cat": "plain_fr",
+"text": "Zéro défaut, un objectif ; analyse le taux de rebut."
+},
+{
+"cat": "plain_fr",
+"text": "Le score passe de zéro à six en douze minutes, analyse le match."
+},
+{
+"cat": "plain_fr",
+"text": "La recette demande deux œufs, trois cents grammes de farine et un litre de lait."
+},
+{
+"cat": "plain_fr",
+"text": "Les chambres 01, 02, 03, 04 et 05 sont libres ce week-end."
+},
+{
+"cat": "plain_fr",
+"text": "Le bus 12 puis le 34 et enfin le 56 desservent la gare."
+},
+{
+"cat": "plain_fr",
+"text": "Le TGV 6612 part à 06h12 et arrive à 09h34."
+},
+{
+"cat": "plain_fr",
+"text": "Code postal 75002 et 69001 : compare les loyers moyens."
+},
+{
+"cat": "plain_fr",
+"text": "Le département 78 a 1 448 207 habitants."
+},
+{
+"cat": "plain_fr",
+"text": "Article 12 alinéa 3 du code civil : résume-le."
+},
+{
+"cat": "plain_fr",
+"text": "Paris, Lyon et Marseille : compare les transports."
+},
+{
+"cat": "plain_fr",
+"text": "Le Président de la République a annoncé une réforme."
+},
+{
+"cat": "plain_fr",
+"text": "Victor Hugo a écrit Les Misérables en 1862."
+},
+{
+"cat": "plain_fr",
+"text": "Analyse le chiffre d'affaires 2025 : 12,5 M€, marge 34 %."
+},
+{
+"cat": "plain_fr",
+"text": "La norme ISO 27001:2022 remplace la version 2013."
+},
+{
+"cat": "plain_fr",
+"text": "La rue est piétonne depuis 2020 : quels effets sur les commerces ?"
+},
+{
+"cat": "plain_en",
+"text": "Compare plan A and plan B and recommend the best one."
+},
+{
+"cat": "plain_en",
+"text": "Top 10 street food cities in Asia, ranked by price."
+},
+{
+"cat": "plain_en",
+"text": "We need a 2 lane road between the two warehouses."
+},
+{
+"cat": "plain_en",
+"text": "Plan 5 road trips across Europe under 2000 euros."
+},
+{
+"cat": "plain_en",
+"text": "Set 3 place settings for the dinner and summarize the menu."
+},
+{
+"cat": "plain_en",
+"text": "Read 4 st. articles about the merger and summarize them."
+},
+{
+"cat": "plain_en",
+"text": "The company was born on 01/02/2003 as a spin-off."
+},
+{
+"cat": "plain_en",
+"text": "Translate this paragraph into French."
+},
+{
+"cat": "plain_en",
+"text": "Explain the difference between TCP and UDP."
+},
+{
+"cat": "plain_en",
+"text": "Our KPI went from 06 to 12 then 34 and 56 by week 78."
+},
+{
+"cat": "plain_en",
+"text": "Order 12 boxes, then 34 pallets and 56 crates."
+},
+{
+"cat": "plain_en",
+"text": "Rooms 101, 102 and 103 are booked on 11/28/2026."
+},
+{
+"cat": "plain_en",
+"text": "Shakespeare wrote Hamlet around 1600."
+},
+{
+"cat": "plain_en",
+"text": "The 3 avenue options are: widen, reroute, or close."
+},
+{
+"cat": "plain_en",
+"text": "Flight AF 1234 departs 06:12 and lands 08:34."
+},
+{
+"cat": "plain_en",
+"text": "Version 06.12.34.56.78 of the firmware is deprecated."
+},
+{
+"cat": "plain_en",
+"text": "Lane 4 is closed; reroute traffic to lanes 1-3."
+},
+{
+"cat": "plain_en",
+"text": "The 1 square mile around the plant is restricted."
+},
+{
+"cat": "plain_en",
+"text": "Born on time, the project shipped in Q3."
+},
+{
+"cat": "plain_en",
+"text": "Zero six twelve is not a number format we use."
+},
+{
+"cat": "fin_nonpersonal",
+"text": "Le SIREN 552 100 554 de l'entreprise X : résume son activité."
+},
+{
+"cat": "fin_nonpersonal",
+"text": "SIRET 123 456 789 01234 du fournisseur, statut ?"
+},
+{
+"cat": "fin_nonpersonal",
+"text": "TVA intracom FR40303265045 de la société, vérifie le format."
+},
+{
+"cat": "fin_nonpersonal",
+"text": "BIC BNPAFRPPXXX de la banque, à quoi sert-il ?"
+},
+{
+"cat": "fin_nonpersonal",
+"text": "Code ISIN FR0000120271 : résume la performance de l'action."
+},
+{
+"cat": "fin_nonpersonal",
+"text": "Le numéro de lot 4012 8888 8888 1881 est sur l'étiquette."
+}
+]
+}
