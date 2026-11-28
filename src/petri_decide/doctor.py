@@ -490,11 +490,13 @@ def _check_key(report: DoctorReport, name: str, spec: Mapping[str, Any]) -> None
                 "no request will go out without it",
             )
         return
+    if spec.get("type") == "pydantic-ai" and not spec.get("base_url"):
+        # Provider model ("mistral:small"…): no server of ours, the provider reads its key.
+        report.add(where, "info", f"model {model!r}: key read by the provider itself")
+        return
     host = urlparse(str(spec.get("base_url") or "http://localhost")).hostname or ""
     if host in _LOCAL_HOSTS:
         report.add(where, "ok", f"no key (local server {host})")
-    elif spec.get("type") == "pydantic-ai" and not spec.get("base_url"):
-        report.add(where, "info", f"model {model!r}: key read by the provider itself")
     else:
         report.add(
             where,
