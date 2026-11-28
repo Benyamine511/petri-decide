@@ -1,4 +1,4 @@
-"""Consistent version between pyproject, the package and the CHANGELOG (0.4.x, then 0.5.0)."""
+"""Consistent version between pyproject, the package and the CHANGELOG (0.4.x, 0.5.0, 0.5.1)."""
 
 from __future__ import annotations
 
@@ -9,20 +9,23 @@ import petri_decide
 from helpers import ROOT
 
 
-def test_version_is_050_everywhere():
+def test_version_is_051_everywhere():
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-    assert project["dynamic"] == ["version"]  # read from _version.py (0.5.1)
-    assert petri_decide.__version__ == "0.5.0"
+    assert project["dynamic"] == ["version"]  # read from _version.py
+    assert petri_decide.__version__ == "0.5.1"
     migration = (ROOT / "docs" / "migration-0.5.md").read_text(encoding="utf-8")
     assert migration.splitlines()[0].startswith("# Migrating to 0.5 (from 0.4.2 to 0.5.0")
+    patch = (ROOT / "docs" / "migration-0.5.1.md").read_text(encoding="utf-8")
+    assert patch.splitlines()[0].startswith("# Migrating to 0.5.1 (from 0.5.0")
 
 
 def test_changelog_top_entry_is_the_released_version():
     text = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8")
     headers = re.findall(r"^## (.+)$", text, flags=re.M)
-    assert re.fullmatch(r"0\.5\.0 — \d{4}-\d{2}-\d{2}", headers[0])
+    assert re.fullmatch(r"0\.5\.1 — \d{4}-\d{2}-\d{2}", headers[0])
+    assert re.fullmatch(r"0\.5\.0 — \d{4}-\d{2}-\d{2}", headers[1])
     assert "unreleased" not in headers[0]
-    headers = headers[1:]
+    headers = headers[2:]
     assert re.fullmatch(r"0\.4\.2 — \d{4}-\d{2}-\d{2}", headers[0])
     # 0.4.1 then 0.4.0 stay below, dated, with their notes.
     assert re.fullmatch(r"0\.4\.1 — \d{4}-\d{2}-\d{2}", headers[1])
