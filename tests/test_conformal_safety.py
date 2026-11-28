@@ -28,6 +28,7 @@ from petri_decide.routing.conformal import evaluate_conformal
 from petri_decide.routing.gate import (
     ALL_FORBIDDEN,
     CONFORMAL_AMBIGUOUS,
+    CONFORMAL_REDIRECTED,
     CONFORMAL_SINGLETON,
 )
 from test_constraints_safety import (
@@ -299,7 +300,11 @@ def test_property_undercalibrated_label_is_never_routed(name):
                 context = (name, constraints, probabilities, flags, d)
                 assert d.prediction_set is not None, context
                 assert not set(d.prediction_set) & forbidden_by(constraints, flags), context
-                if d.label is not None:
+                if d.label is not None and d.reason == CONFORMAL_REDIRECTED:
+                    # 0.5.1: deterministic redirection rule, the set is empty after removal
+                    assert d.prediction_set == (), context
+                    assert d.label not in forbidden_by(constraints, flags), context
+                elif d.label is not None:
                     assert d.reason == CONFORMAL_SINGLETON, context
                     assert d.prediction_set == (d.label,), context
                     assert d.label not in undercalibrated, context

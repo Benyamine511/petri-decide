@@ -328,6 +328,7 @@ def calibrate_conformal(
         alpha=alpha,
         mode=mode,
         point=gate.point.name,
+        context=gate.routing_context,
     )
 
 

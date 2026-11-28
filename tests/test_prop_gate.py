@@ -308,8 +308,8 @@ def test_final_guard_redirects_a_forbidden_label(monkeypatch):
     g = make_gate({"a": 0.9, "b": 0.0, "h": 0.0}, [Constraint("pii", ("a",))], tau=0.0)
     real_select = g._select
 
-    def leaky(probabilities, flags, forbidden, content_hash):
-        d = real_select(probabilities, flags, frozenset(), content_hash)
+    def leaky(probabilities, flags, forbidden, content_hash, raw=None):
+        d = real_select(probabilities, flags, frozenset(), content_hash, raw)
         return gate_module.Decision(
             d.point, "ta", "a", 0.9, CONFIDENT, d.probabilities, d.flags, None, d.content_hash
         )

@@ -31,11 +31,11 @@ from dataclasses import asdict, dataclass, replace
 from types import MappingProxyType
 from typing import Any
 
-from ..audit.hashing import sha256_text
+from ..audit.hashing import sha256_text, stable_hash
 from ..errors import ConfigError, ContractViolation, MalformedInput
 from .adjust import adjust_probabilities, check_bias, check_temperature
 from .detectors import Detector
-from .labels import Router
+from .labels import Router, describe_component
 from .point import DecisionPoint, routes_automatically
 
 # Decision reasons, traced in the audit.
@@ -46,6 +46,11 @@ CONFORMAL_AMBIGUOUS = "conformal_ambiguous"
 CONFORMAL_EMPTY = "conformal_empty"
 CONFORMAL_UNDERCALIBRATED = "conformal_undercalibrated"
 """The predicted set contains a label without guarantee (too few examples, zero threshold)."""
+CONFORMAL_REDIRECTED = "conformal_redirected"
+"""0.5.1: every label of the predicted set (computed on the router probabilities, BEFORE
+the constraints) is forbidden and the active constraints redirect them to a single allowed
+label: a deterministic rule, **without** conformal guarantee (in 0.5.0 the redirected
+label wrongly came out as ``conformal_singleton``)."""
 MALFORMED = "malformed"
 NOT_ENABLED = "not_enabled"
 ALL_FORBIDDEN = "all_forbidden"
@@ -117,9 +122,19 @@ class DecisionGate:
                 check_bias(point.bias, point.label_names, f"routing.{point.name}.bias")
         except ValueError as exc:
             raise ConfigError(str(exc)) from None
+        _check_point(point)
         self.point = point
         self.router = router
         self._detectors = {name: detectors[name] for name in point.detectors}
+        calibration = point.conformal
+        stale = calibration is not None and calibration.context not in ("", self.routing_context)
+        if stale:
+            raise ConfigError(
+                f"routing.{point.name}.conformal: the calibration was measured in another "
+                "routing context (router, labels or descriptions, instruction, "
+                "temperature or bias changed): recalibrate (petri-decide calibrate "
+                "--conformal)"
+            )
         # Some models are not thread-safe: one lock per point is enough.
         self._lock = threading.Lock()
 
@@ -127,6 +142,34 @@ class DecisionGate:
     def detectors(self) -> Mapping[str, Detector]:
         """Detectors run by this point, by name (read-only view)."""
         return MappingProxyType(self._detectors)
+
+    @property
+    def routing_context(self) -> str:
+        """Fingerprint of everything that shapes the probabilities a calibration measures.
+
+        The router (its ``describe()`` and its configuration), the labels with their
+        descriptions and settings, the instruction, the temperature and the bias. A
+        conformal calibration records it (``conformal@2``, 0.5.1) and is refused if it
+        changed: the coverage guarantee would no longer hold.
+        """
+        point = self.point
+        return stable_hash(
+            {
+                "router": describe_component(self.router),
+                "router_config": dict(point.router),
+                "labels": [
+                    {
+                        "name": label.name,
+                        "description": label.description,
+                        "keywords": list(label.keywords),
+                    }
+                    for label in point.labels
+                ],
+                "instruction": point.instruction,
+                "temperature": point.temperature,
+                "bias": {name: point.bias[name] for name in sorted(point.bias)},
+            }
+        )
 
     # -- pipeline steps -------------------------------------------------------
 
@@ -258,11 +301,39 @@ class DecisionGate:
             )
 
         assert isinstance(text, str)  # garanti par problem()
-        probabilities, flags = self.score(text)
+        flags = tuple(name for name, detector in self._detectors.items() if detector(text))
+        raw = self.raw_probabilities(text)
+        probabilities = self._constrained(raw, flags)
         forbidden = self.forbidden(flags)
         return _enforce_forbidden(
-            self._select(probabilities, flags, forbidden, content_hash), forbidden, point.fallback
+            self._select(probabilities, flags, forbidden, content_hash, raw),
+            forbidden,
+            point.fallback,
         )
+
+    def _redirect_target(
+        self, raw_set: Sequence[str], flags: Sequence[str], forbidden: frozenset[str]
+    ) -> str | None:
+        """Single allowed label the forbidden labels of ``raw_set`` are redirected to.
+
+        Same rule as :meth:`_constrained`: a forbidden label goes to the ``redirect`` of the
+        first active constraint that forbids it, if that label is allowed. ``None`` if the
+        set is empty, if one of its labels has no allowed target, or if the targets differ.
+        """
+        targets: set[str] = set()
+        for name in raw_set:
+            target = next(
+                (
+                    c.redirect
+                    for c in self.point.constraints
+                    if c.when in flags and name in c.forbid
+                ),
+                None,
+            )
+            if target is None or target in forbidden:
+                return None
+            targets.add(target)
+        return targets.pop() if len(targets) == 1 else None
 
     def _select(
         self,
@@ -270,9 +341,15 @@ class DecisionGate:
         flags: tuple[str, ...],
         forbidden: frozenset[str],
         content_hash: str,
+        raw: Mapping[str, float] | None = None,
     ) -> Decision:
-        """Choice of the route among the labels that are **not forbidden**."""
+        """Choice of the route among the labels that are **not forbidden**.
+
+        ``raw``: probabilities before the constraints (conformal mode); by default
+        ``probabilities``.
+        """
         point = self.point
+        raw = probabilities if raw is None else raw
         allowed = tuple(name for name in point.label_names if name not in forbidden)
 
         if not allowed:
@@ -291,7 +368,9 @@ class DecisionGate:
             )
 
         if point.conformal is not None:
-            raw_set = point.conformal.prediction_set(probabilities)
+            # On the probabilities the calibration measured (router alone, before the
+            # constraints): the redirected mass must not create a singleton (0.5.1).
+            raw_set = point.conformal.prediction_set(raw)
             undercalibrated = point.conformal.undercalibrated
             # A forbidden label cannot be a route: it leaves the predicted set.
             predicted = tuple(name for name in raw_set if name not in forbidden)
@@ -300,6 +379,20 @@ class DecisionGate:
                 # (zero threshold, always included) sends to the fallback, as documented.
                 reason = CONFORMAL_UNDERCALIBRATED
             elif not predicted:
+                target = self._redirect_target(raw_set, flags, forbidden)
+                if target is not None:
+                    label = point.label(target)
+                    return Decision(
+                        point.name,
+                        label.transition,
+                        label.name,
+                        probabilities[label.name],
+                        CONFORMAL_REDIRECTED,
+                        probabilities,
+                        flags,
+                        (),
+                        content_hash,
+                    )
                 reason = CONFORMAL_EMPTY
             elif len(predicted) > 1:
                 reason = CONFORMAL_AMBIGUOUS
@@ -367,3 +460,24 @@ def _enforce_forbidden(decision: Decision, forbidden: frozenset[str], fallback: 
         label=None,
         reason=f"{decision.reason}+{FORBIDDEN_LABEL}",
     )
+
+
+def _check_point(point: DecisionPoint) -> None:
+    """Invariants of a point built in Python (0.5.1; the YAML loader already checks them).
+
+    Constraints name known labels (``forbid``, ``redirect``) and a conformal calibration
+    covers exactly the labels of the point. A ``redirect`` to a label forbidden by another
+    constraint stays accepted here: the gate removes that mass (see :meth:`_constrained`).
+    """
+    names = set(point.label_names)
+    where = f"routing.{point.name}"
+    for i, constraint in enumerate(point.constraints):
+        unknown = [label for label in constraint.forbid if label not in names]
+        if unknown:
+            raise ConfigError(f"{where}.constraints[{i}].forbid: unknown label(s) {unknown!r}")
+        if constraint.redirect is not None and constraint.redirect not in names:
+            raise ConfigError(
+                f"{where}.constraints[{i}].redirect: unknown label {constraint.redirect!r}"
+            )
+    if point.conformal is not None and set(point.conformal.labels) != names:
+        raise ConfigError(f"{where}.conformal: the calibrated labels do not match the point")

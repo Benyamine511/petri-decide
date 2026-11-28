@@ -171,12 +171,25 @@ def test_redirect_to_several_targets_goes_to_the_fallback():
         conformal=_cal(qhat=0.6),
     )
     gate = DecisionGate(
-        point, Fixed({"cloud": 0.5, "local": 0.1, "humain": 0.45}), {"pii": lambda t: True}
+        point, Fixed({"cloud": 0.48, "local": 0.07, "humain": 0.45}), {"pii": lambda t: True}
     )
     decision = gate.decide("texte")
-    # raw set {cloud, humain}: both forbidden, a single redirect target (local)
+    # raw set {cloud, humain}: both forbidden, but humain has no redirect target
+    assert decision.reason == "conformal_empty"
+    assert decision.label is None and decision.transition == "fb"
+
+
+def test_redirect_of_several_labels_to_one_target():
+    point = _point(
+        constraints=(Constraint("pii", ("cloud", "humain"), redirect="local"),),
+        conformal=_cal(qhat=0.6),
+    )
+    gate = DecisionGate(
+        point, Fixed({"cloud": 0.5, "local": 0.05, "humain": 0.45}), {"pii": lambda t: True}
+    )
+    decision = gate.decide("texte")
     assert decision.reason == "conformal_redirected"
-    assert decision.label == "local"
+    assert (decision.label, decision.transition) == ("local", "t_local")
 
 
 def test_redirect_without_target_is_conformal_empty():
