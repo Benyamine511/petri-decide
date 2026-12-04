@@ -93,6 +93,8 @@ class SupplyChainWarning(UserWarning):
     repository, or a moved branch or tag, changes it silently), or ONNX export whose
     ``gliner_onnx.py`` is executed without ``sha256`` check. Also logged, and listed by
     ``verify()``.
+    With ``PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`` (0.6.0, round 3b) it is a
+    :class:`ConfigError` instead.
     """
 
 

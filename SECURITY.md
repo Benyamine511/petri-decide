@@ -46,9 +46,12 @@ Any bypass of a guarantee described in the documentation, for example:
   commit `revision:`, is loaded with a `SupplyChainWarning` (also listed by `verify` and
   `doctor`), not refused. Risk level: high for an export without `sha256:` (its
   `gliner_onnx.py` is code run at load time), moderate for an unpinned model (a new upload
-  changes the routing silently). Strict mode, opt-in:
-  `-W error::petri_decide.SupplyChainWarning` (or `PYTHONWARNINGS` set to
-  `error::petri_decide.SupplyChainWarning`) makes the warning fatal
+  changes the routing silently). Strict mode, opt-in: the environment variable
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` turns the warning into a `ConfigError` (an unknown
+  value is refused too), and `warnings.simplefilter("error", SupplyChainWarning)` in the
+  application does the same in-process. Python's `-W` option and `PYTHONWARNINGS` cannot
+  name this category for an installed package (Python reads them before the package is
+  importable and ignores the filter)
   ([Production](docs/production.md#supply-chain-models-and-exports)).
 - **Checkpoints** contain the request, the data and the outputs **in clear text**:
   protect their folder and purge them

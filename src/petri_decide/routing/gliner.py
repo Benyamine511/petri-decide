@@ -27,6 +27,7 @@ import hashlib
 import importlib
 import inspect
 import logging
+import os
 import re
 import threading
 import warnings
@@ -227,9 +228,36 @@ def unpinned_model_warning(model: str, revision: str | None, where: str) -> str 
     )
 
 
+STRICT_SUPPLY_CHAIN_ENV = "PETRI_DECIDE_STRICT_SUPPLY_CHAIN"
+_STRICT_ON = frozenset({"1", "true", "yes", "on"})
+_STRICT_OFF = frozenset({"", "0", "false", "no", "off"})
+
+
+def strict_supply_chain() -> bool:
+    """True if ``PETRI_DECIDE_STRICT_SUPPLY_CHAIN`` asks for the strict mode (0.6.0, 3b).
+
+    Python's ``-W error::petri_decide.SupplyChainWarning`` is ignored for an installed
+    package (the filter is read before ``site-packages`` is importable), hence this
+    variable. An unknown value is refused rather than read as "off".
+    """
+    value = os.environ.get(STRICT_SUPPLY_CHAIN_ENV, "").strip().lower()
+    if value in _STRICT_ON:
+        return True
+    if value in _STRICT_OFF:
+        return False
+    raise ConfigError(
+        f"{STRICT_SUPPLY_CHAIN_ENV}={value!r}: expected 1/true/yes/on or 0/false/no/off"
+    )
+
+
 def warn_supply_chain(message: str | None) -> str | None:
-    """Log and emit :class:`~petri_decide.errors.SupplyChainWarning` (``None``: nothing)."""
+    """Log and emit :class:`~petri_decide.errors.SupplyChainWarning` (``None``: nothing).
+
+    In strict mode (:func:`strict_supply_chain`), raise :class:`ConfigError` instead.
+    """
     if message is not None:
+        if strict_supply_chain():
+            raise ConfigError(f"{message} (strict mode: {STRICT_SUPPLY_CHAIN_ENV}=1)")
         _LOG.warning("%s", message)
         warnings.warn(message, SupplyChainWarning, stacklevel=3)
     return message

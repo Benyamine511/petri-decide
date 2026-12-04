@@ -11,7 +11,7 @@ automatically checks those that can be checked without a network.
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
 | Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.6.0) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
-| Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `-W error::petri_decide.SupplyChainWarning` |
+| Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` |
 | Deadlines | `timeout` (60 s by default, total deadline of the call) suited to your models |
 | Monitoring | `OtelObserver` + your alerts on `execution_failed` and fallbacks |
 
@@ -102,13 +102,20 @@ A GLiNER model without a 40-character commit `revision:`, or an ONNX export whos
 petri-decide cannot know the right commit or digest for you, and refusing would break every
 existing configuration. The risk is that a new upload of the model repository, or a
 modified export, changes the routing silently; for `gliner_onnx.py`, it is code executed
-at load time. Pin both, check with `petri-decide doctor`, then make the warning fatal with
-Python's own filter, so that an unpinned model or export stops the process:
+at load time. Pin both, check with `petri-decide doctor`, then turn on the strict mode, so
+that an unpinned model or export is refused with a `ConfigError` when it is built:
 
 ```bash
-python -W error::petri_decide.SupplyChainWarning app.py
-PYTHONWARNINGS=error::petri_decide.SupplyChainWarning petri-decide run workflow.yaml "…"
+PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1 petri-decide run workflow.yaml "…"
+PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1 python app.py
 ```
+
+`1`, `true`, `yes` or `on` turn it on; `0`, `false`, `no`, `off` or an empty value leave the
+warning; any other value is refused. In Python,
+`warnings.simplefilter("error", SupplyChainWarning)` (`SupplyChainWarning` from
+`petri_decide`) before building the routers has the same effect in-process. Do not name this category in Python's `-W` option or in `PYTHONWARNINGS`:
+Python reads them before the installed package is importable, prints "invalid module
+name" and ignores the filter.
 
 ## Routing calibration
 

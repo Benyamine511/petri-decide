@@ -51,8 +51,12 @@ merged into 0.6.0.
   it.
 - Supply chain (SecOps E3): pinning stays a warning by default (refusing would break
   every unpinned configuration, and petri-decide cannot know the right commit or
-  digest); SECURITY.md states the risk level and the strict mode
-  `-W error::petri_decide.SupplyChainWarning` (or `PYTHONWARNINGS`), tested.
+  digest); SECURITY.md states the risk level. **(round 3b)** The strict mode is the
+  environment variable `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` (an unpinned model or export
+  raises `ConfigError`; an unknown value is refused), or
+  `warnings.simplefilter("error", SupplyChainWarning)` in-process. The third round had
+  documented `-W error::…SupplyChainWarning`, which Python ignores for an installed
+  package (tested on the installed wheel, Python 3.11 to 3.13).
 - A router `content_fingerprint()` that returns neither a `str` nor `None` is refused
   (`ConfigError`), and `DecisionGate.decide(content_hash=...)` requires a `str`
   (`TypeError`) (Tests T3-1).
