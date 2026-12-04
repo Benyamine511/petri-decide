@@ -152,7 +152,10 @@ def serialize_data(data: Mapping[str, Any]) -> str:
     dataclasses, Pydantic models, and any object's attributes (``__dict__``, private ones
     included, and ``__slots__``), whatever its ``__str__`` shows (round 3b). The scalar
     items of a list are also written joined by spaces, so that a value split into items
-    is checked whole. Raises :class:`Uninspectable` for what cannot be read.
+    is checked whole. A number that can be a French mobile number which lost its
+    leading 0 or its ``+`` (nine digits starting with 6 or 7, eleven starting with 336 or
+    337) is also written back as one. Raises :class:`Uninspectable` for what cannot be
+    read.
     """
     plain = _plain(data, 0, set())
     lines = [f"{path}: {value}" for path, value in _leaves(plain, "")]
@@ -263,6 +266,27 @@ def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
             yield f"{path}[*]", " ".join(scalars)
     else:
         yield path, value
+        phone = _number_as_phone(value)
+        if phone:
+            yield f"{path} (number read as a phone number)", phone
+
+
+def _number_as_phone(value: Any) -> str:
+    """A French mobile number stored as a number, written back as one (round 3b).
+
+    ``612345678`` (nine digits, 6 or 7 first) lost its leading 0, ``33612345678`` its
+    ``+``; integral floats too. Any other number gives ``""``.
+    """
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return ""
+    if isinstance(value, float) and not value.is_integer():
+        return ""
+    digits = str(int(value))
+    if len(digits) == 9 and digits[0] in "67":
+        return "0" + digits
+    if len(digits) == 11 and digits[:3] in ("336", "337"):
+        return "+" + digits
+    return ""
 
 
 class EgressGuard:

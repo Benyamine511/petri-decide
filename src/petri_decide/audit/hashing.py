@@ -13,7 +13,8 @@ to another. :func:`canonical` therefore reduces a value to pure JSON before hash
   collision, for example ``{1: ..., "1": ...}``, is refused);
 * any other value raises ``TypeError`` (in 0.3.0: ``repr``, which often contains a
   memory address, hence a different fingerprint at every execution);
-* ``NaN`` and infinities raise ``ValueError`` (0.6.0: they are not JSON).
+* ``NaN`` and infinities raise ``ValueError`` (0.6.0: they are not JSON);
+* a cyclic value, or one nested deeper than 200 levels, raises ``TypeError`` (round 3b).
 
 :func:`canonical_json` is the **single** serialization behind every fingerprint of the
 package (0.6.0, RevueCode m2): configuration and value fingerprints (spaced separators,
@@ -63,28 +64,54 @@ def _key(key: Any) -> str:
     raise TypeError(f"key cannot be canonicalized for a fingerprint: {type(key).__name__}")
 
 
+_MAX_DEPTH = 200
+
+
 def canonical(value: Any) -> Any:
-    """Canonical JSON form of ``value`` (see the module); ``TypeError`` if impossible."""
+    """Canonical JSON form of ``value`` (see the module); ``TypeError`` if impossible.
+
+    A cyclic value, or one nested deeper than 200 levels, has no canonical form either
+    (round 3b: it raised ``RecursionError``, which escaped the run).
+    """
+    try:
+        return _canonical(value, 0, set())
+    except RecursionError:  # a cyclic dataclass (``asdict``) or model
+        raise TypeError("value nested too deep for a fingerprint") from None
+
+
+def _canonical(value: Any, depth: int, active: set[int]) -> Any:
     if value is None or isinstance(value, str | bool | int | float):
         return value
+    if depth > _MAX_DEPTH:
+        raise TypeError(f"value nested too deep for a fingerprint (more than {_MAX_DEPTH})")
+    if id(value) in active:
+        raise TypeError("cyclic value cannot be canonicalized for a fingerprint")
+    active.add(id(value))
+    try:
+        return _canonical_container(value, depth + 1, active)
+    finally:
+        active.discard(id(value))
+
+
+def _canonical_container(value: Any, depth: int, active: set[int]) -> Any:
     if isinstance(value, Mapping):
         result: dict[str, Any] = {}
         for key, item in value.items():
             text = _key(key)
             if text in result:
                 raise TypeError(f"colliding keys for a fingerprint: {text!r}")
-            result[text] = canonical(item)
+            result[text] = _canonical(item, depth, active)
         return result
     if isinstance(value, list | tuple):
-        return [canonical(item) for item in value]
+        return [_canonical(item, depth, active) for item in value]
     if isinstance(value, set | frozenset):
-        items = [canonical(item) for item in value]
+        items = [_canonical(item, depth, active) for item in value]
         return sorted(items, key=lambda v: json.dumps(v, sort_keys=True, ensure_ascii=False))
     dump = getattr(value, "model_dump", None)  # Pydantic models
     if callable(dump):
-        return canonical(dump(mode="json"))
+        return _canonical(dump(mode="json"), depth, active)
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        return canonical(dataclasses.asdict(value))
+        return _canonical(dataclasses.asdict(value), depth, active)
     if isinstance(value, os.PathLike):
         return os.fspath(value)
     raise TypeError(

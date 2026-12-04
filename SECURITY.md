@@ -81,7 +81,8 @@ Any bypass of a guarantee described in the documentation, for example:
 - **Python objects in the data or outputs** (round 3b): the guard reads every attribute
   an object stores (`__dict__`, private attributes included, and `__slots__`), whatever
   its `__str__` shows, as well as dataclasses, Pydantic models, mappings and sequences,
-  with cycle detection. What it cannot read in full is **refused** (fail-closed, flag
+  with cycle detection (a cyclic output no longer crashes the run: the audit reports it
+  as `output_unhashable`). What it cannot read in full is **refused** (fail-closed, flag
   `uninspectable`, the execution fails with `EgressBlocked`): an object that stores no
   attribute and has no text of its own (`str()` is the default `<… object at 0x…>`), an
   iterator or a generator, content nested deeper than 32 levels, an executor whose `outgoing_text()`
@@ -126,7 +127,11 @@ see reaches the model, and is **not** treated as a vulnerability:
   number that also passes the EAN-13 barcode check is a barcode, not a card). Since round 3b, a French phone without its leading 0 is
   recognized in two forms: a mobile in the 1-2-2-2-2 grouping (`6 12 34 56 78`, one
   separator), or nine digits right after a phone word (`tél.`, `phone:`, `mobile`, a
-  `tel` key of the data, also stored as an integer or a float); a NIR whose key is
+  `tel` key of the data, also stored as an integer or a float). In the data and
+  outputs, a number stored as an integer or an integral float of nine digits starting
+  with 6 or 7 (or eleven starting with 336 or 337) is also checked as a phone number,
+  whatever its key: an order number of that shape stored as a number is blocked too
+  (fail-closed; store such identifiers as text). A NIR whose key is
   introduced by `clé` or `key` is recognized too. It also recognizes street
   addresses (number, street type, name), IBANs cut by line breaks or linking words, and
   dates of birth introduced by a keyword in French, English, Spanish, German, Italian,
@@ -161,7 +166,7 @@ see reaches the model, and is **not** treated as a vulnerability:
   Round 3b, missed and measured on the counter-audit's third-round report: a French
   phone without its 0 outside the two recognized forms (nine digits without a phone word
   nearby, a landline grouping such as `1 42 68 53 00`, a number stored under a data key
-  that is not a phone word); phone digits separated by emoji or other pictographs
+  that is not a phone word and written as text); phone digits separated by emoji or other pictographs
   (`06🔸12🔸34🔸56🔸78`); an e-mail with a quoted local part (`"jean.dupont"@exemple.fr`)
   or a domain literal (`jean@[192.0.2.10]`); an IBAN written in words; a birth date
   introduced by `Né(e) en` (year first: `Née en 1985, le 3 avril`) or given as a birthday (`son
