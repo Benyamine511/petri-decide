@@ -87,7 +87,10 @@ def router_lock(router: object) -> AbstractContextManager[Any]:
 # device are left out since the second round of 0.5.1 (RevueCode RC-N1): an export copied
 # elsewhere, or a model moved from cpu to cuda, keeps its calibration; the export content
 # is bound by its fingerprints (runtime, tokenizer and model SHA-256).
-_RUNTIME_KNOBS = frozenset({"threads", "serialize", "shared", "export_dir", "device"})
+# Out of the routing context: execution knobs that do not change the probabilities, and
+# the ``sha256:`` pins, whose content is already there through the fingerprints of the
+# model, runtime and tokenizer (pinning after a calibration keeps it, RevueCode RC2-3).
+_RUNTIME_KNOBS = frozenset({"threads", "serialize", "shared", "export_dir", "device", "sha256"})
 
 
 def _without_runtime_knobs(described: Mapping[str, Any]) -> dict[str, Any]:
