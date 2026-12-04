@@ -17,8 +17,9 @@ itself (the README's ``executors={"llm": analyze}``). Only an executor that decl
 ``sends_to_llm = False`` (local code; the built-in ``echo``) is left out. The content
 checked is ``executor.outgoing_text(view)`` when the executor provides it, otherwise the
 request text followed by the summary of the previous failures (what the built-in
-executors send) and, for an executor that is not a built-in LLM executor, the task
-``data`` it can read.
+executors send), then **always** the task ``data`` serialized in full (JSON, and every
+value as written): the guard does not trust what the executor declares (``sends_to_llm``,
+an incomplete ``outgoing_text()``) about the data it can read (third round, SecOps R2-2).
 
 When the workflow declares no protective detector (no routing point, no ``pii``), the
 built-in ``pii`` detector guards the executors.
@@ -30,8 +31,10 @@ Opt-out, for an executor allowed to read personal data (local model, under contr
 
 from __future__ import annotations
 
+import dataclasses
 import json
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from typing import Any
 
 from ..routing.detectors import Detector
 from .feedback import summarize_errors
@@ -45,6 +48,7 @@ __all__ = [
     "guard_wanted",
     "outgoing_text",
     "sends_to_llm",
+    "serialize_data",
 ]
 
 PROTECTIVE_DETECTORS = frozenset({"pii", "gliner-entities"})
@@ -75,17 +79,63 @@ def default_outgoing_text(view: TaskView) -> str:
 
 
 def outgoing_text(executor: object, view: TaskView) -> str:
-    """Content ``executor`` would send for ``view`` (see the module)."""
+    """Content checked before ``executor`` runs on ``view`` (see the module).
+
+    The text the executor would send, then the task data serialized in full, whatever
+    the executor declares: every executor can read ``task.data``.
+    """
     method = getattr(executor, "outgoing_text", None)
-    if callable(method):
-        text = method(view)
-        if isinstance(text, str):
-            return text
-    text = default_outgoing_text(view)
-    if not sends_to_llm(executor) and view.data:
-        # Custom code reads the data too: check it as it could be sent.
-        text += "\n\n" + json.dumps(dict(view.data), ensure_ascii=False, default=str)
+    text = method(view) if callable(method) else None
+    if not isinstance(text, str):
+        text = default_outgoing_text(view)
+    if view.data:
+        text += "\n\n" + serialize_data(view.data)
     return text
+
+
+def serialize_data(data: Mapping[str, Any]) -> str:
+    """``data`` in full: JSON, then every value as written (``key: value`` lines).
+
+    The JSON form is what an executor would typically send; the written form keeps line
+    breaks and quotes that JSON escapes. Objects (dataclasses,
+    Pydantic models...) are serialized with their fields.
+    """
+    plain = _plain(data)
+    lines = [f"{path}: {value}" for path, value in _leaves(plain, "")]
+    return json.dumps(plain, ensure_ascii=False, default=str) + "\n" + "\n".join(lines)
+
+
+def _plain(value: Any, depth: int = 0) -> Any:
+    """``value`` as JSON-like builtins (mappings, lists, objects with fields)."""
+    if depth > 20 or isinstance(value, (str, int, float, bool, type(None))):
+        return value
+    if isinstance(value, Mapping):
+        return {str(k): _plain(v, depth + 1) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_plain(v, depth + 1) for v in value]
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        fields = {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
+        return _plain(fields, depth + 1)
+    dump = getattr(value, "model_dump", None)  # Pydantic v2
+    if callable(dump):
+        try:
+            return _plain(dump(), depth + 1)
+        except Exception:  # noqa: BLE001 (a broken model is checked as its text)
+            return str(value)
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
+    if isinstance(value, dict):
+        for key, item in value.items():
+            yield from _leaves(item, f"{path}.{key}" if path else key)
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _leaves(item, f"{path}[{index}]")
+    else:
+        yield path, value
 
 
 class EgressGuard:
