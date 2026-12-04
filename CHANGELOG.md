@@ -57,8 +57,11 @@ merged into 0.6.0.
   (`ConfigError`), and `DecisionGate.decide(content_hash=...)` requires a `str`
   (`TypeError`) (Tests T3-1).
 - Documentation: the detector timing is the measured one (RevueCode RC2-5).
-- Tests: one red test per finding before its fix; mutation survivors killed (Tests
-  T3-1); strict assertions restored (T3-2); the skip count without onnx is the same in
+- Tests: one red test per finding before its fix; the five significant mutation
+  survivors killed (Tests T3-1): mutation score of `gate` and `conformal` 90.48 %
+  (874/966, `6aea400`, test review) → 91.14 % (885/971, after the third round, same
+  method: mutmut 3.9.0, whole suite, Python 3.13 `[dev,onnx]`); strict assertions
+  restored (T3-2); the skip count without onnx is the same in
   the progress line and the summary (a module-level `importorskip` became a `skipif`
   mark, T3-3).
 
