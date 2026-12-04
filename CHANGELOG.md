@@ -7,7 +7,7 @@ French, as they were published; a French README is available in
 ## 0.6.0 — 2026-12-04
 
 Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the
-findings of two counter-reviews (second and third rounds, below). Several fixes change a
+findings of three counter-reviews (second and third rounds, round 3b, below). Several fixes change a
 default or refuse what 0.5.0 accepted, hence a minor version: read
 [docs/migration-0.6.0.md](docs/migration-0.6.0.md) before upgrading; every breaking
 change is listed under "Changed (breaking...)" below and has a row, with its restore
@@ -15,6 +15,52 @@ line, in the guide.
 
 These fixes were first prepared as 0.5.1, which was never published: its notes are
 merged into 0.6.0.
+
+### Round 3b (third counter-review)
+
+- **Strict supply-chain mode that works on an installed package** (Tests R3-4, SecOps
+  R3-A, blocking): `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` (also `true`, `yes`, `on`)
+  turns `SupplyChainWarning` into a `ConfigError`; an unknown value is refused. In-process,
+  `warnings.simplefilter("error", SupplyChainWarning)` does the same. The
+  `-W error::petri_decide.SupplyChainWarning` form documented in the third round is
+  rejected by Python for an installed package and is no longer documented (SECURITY.md,
+  production.md, migration guide). Tested in subprocesses on the installed wheel,
+  without `PYTHONPATH`, Python 3.11 to 3.13.
+- **Opaque Python objects close the guard** (SecOps R3-B, RevueCode R3-N2): the egress
+  guard reads the attributes of objects in `data`, `output` and `outputs` (`__dict__`,
+  private ones, `__slots__`, dataclasses, enums, dates, UUIDs...) with cycle detection
+  and a depth limit, and refuses (flag `uninspectable`, `EgressBlocked`) what it cannot
+  read: an object without stored state or text of its own, an iterator or generator,
+  nesting deeper than 32 levels, a failing `outgoing_text()`. The scalar items of a list
+  are also checked joined (R3-N3). A cyclic value no longer crashes the run: the task
+  view freezes it, the guard reads it once, and the audit reports a cyclic or too deep
+  output as `output_unhashable` (`canonical` raises `TypeError`).
+- **`pii` detector** (SecOps R3-C, R3-D, RevueCode R3-N1): `user@host:/path` is flagged
+  again unless a technical cue makes it an SSH/SCP remote; French mobile numbers without
+  their 0 (`6 12 34 56 78`, nine digits after a phone word, and in structured content
+  any integer or integral float of nine digits starting with 6 or 7, or eleven starting
+  with 336/337), keycap digits (U+20E3), `\u{40}` and octal `\100` escapes, spaced
+  e-mails (`jean @ exemple . fr`), a NIR key after `clé`, numbers in words without
+  `zéro` or with `septante`/`huitante`/`octante`/`nonante`. False alarms removed:
+  UUIDs and hexadecimal hashes, 13-digit EAN barcodes, international-looking references
+  whose national part starts with `00`, `ssh -p 2200 user@host`. The remaining misses
+  are listed in SECURITY.md (MAC, VIN, tax number, GPS, `Né(e) en`, birthday, quoted
+  local part, domain literal, emoji separators, items in separate sub-lists...).
+- `from petri_decide.orchestrator import *` does not export the deprecated constants
+  (they are not in `__all__`; named access still works with a `DeprecationWarning`):
+  documented in the migration guide (RevueCode R3-N5).
+- Tests: strict equality restored in `test_fail_closed_and_egress_text`; subprocess tests
+  run the installed package (no `src` injection); every measure of this round is taken
+  on the built wheel installed in fresh virtual environments, without `PYTHONPATH`:
+  1977 passed / 1 skipped with `[onnx]`, 1957 passed / 21 skipped without, on Python
+  3.11, 3.12 and 3.13; coverage 98.33 / 98.37 / 98.37 % with `[onnx]` and 97.48 / 97.53
+  / 97.53 % without (3.11 / 3.12 / 3.13), `gate.py`, `conformal.py` and `egress.py` at
+  100 %. Mutation score of `gate` and `conformal`: 91.14 % (885/971), unchanged (same
+  method; neither module changed in round 3b). Mutation cannot run on the installed
+  wheel: mutmut swaps in the mutated source through its own `mutants/` copy placed first
+  on `sys.path`, so it runs on a source archive of the commit (the test checking that a
+  subprocess imports the same package as the test process is deselected for that
+  reason).
 
 ### Third round (second counter-review)
 
@@ -42,8 +88,11 @@ merged into 0.6.0.
   R3-N1 regression); `ssh -p 2200 user@host` is no longer flagged (SecOps R3-D).
 - Detector refactored (RevueCode RC2-4): split into `_pii_text` (normalization) and
   `_pii_numbers` (digit groups); radon: no function rated C or worse (was D 22 for
-  `_gap_kind`, 6 functions rated C), average complexity B 6.77 → A 4.48, maintainability
-  index of `detectors.py` 24.79 → 53.22.
+  `_gap_kind`, 6 functions rated C), average complexity of the detector modules B 6.77
+  → A 4.48 (A 4.28 at the 0.6.0 head, after round 3b), maintainability index of
+  `detectors.py` 24.79 → 53.37 at the third-round commit `4aa6678`, 49.91 at the 0.6.0
+  head (round 3b added rules; radon, default options). The 53.22 cited earlier could
+  not be reproduced (RevueCode R3-N4).
 - Calibration context (RevueCode RC2-3): the `sha256:` pins stay out of it (their
   content is already there through the model, runtime and tokenizer fingerprints):
   pinning after a calibration, or in another case, keeps it.

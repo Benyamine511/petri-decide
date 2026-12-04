@@ -176,7 +176,16 @@ see reaches the model, and is **not** treated as a vulnerability:
   list are joined and checked, see above); personal data written inside a UUID-shaped
   or 32-character hexadecimal token.
 - **Measured** (third round of 0.6.0, `detect_pii`, no model, commit `8e1e33c` and
-  later; the second-round figures are unchanged by the third round):
+  later; the second-round figures are unchanged by the third round; round 3b figures
+  re-measured on the built wheel installed without `PYTHONPATH`, Python 3.13, and
+  unchanged unless stated):
+  - round 3b: the 27 forms written for the round 3b tests (phones without their 0,
+    keycap digits, `\u{40}` and octal escapes, spaced e-mails, NIR keys after `clé`,
+    numbers in words without `zéro` or with `septante`/`nonante`) are flagged (1/27 at
+    `4aa6678`), and the 10 benign look-alikes written with them are not (3/10 flagged at
+    `4aa6678`); random UUIDs and SHA-256 hashes: 0/5000 and 0/5000 flagged (52/5000 and
+    47/5000 at `4aa6678`). The counter-audit's own round 3b variants were not used and
+    are to be replayed by it;
   - the 33 new forms written for the third-round tests (HTML markup and comments,
     address comments, CSS escapes, punctuation lookalikes, IBANs over several lines or
     cut by words, ISO and multilingual birth dates, cards with `mille`, phones with
