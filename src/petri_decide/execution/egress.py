@@ -17,9 +17,13 @@ itself (the README's ``executors={"llm": analyze}``). Only an executor that decl
 ``sends_to_llm = False`` (local code; the built-in ``echo``) is left out. The content
 checked is ``executor.outgoing_text(view)`` when the executor provides it, otherwise the
 request text followed by the summary of the previous failures (what the built-in
-executors send), then **always** the task ``data`` serialized in full (JSON, and every
-value as written): the guard does not trust what the executor declares (``sends_to_llm``,
-an incomplete ``outgoing_text()``) about the data it can read (third round, SecOps R2-2).
+executors send), then **always** the failure summary and the task ``data``, ``output``
+(previous executor) and ``outputs`` serialized in full (JSON, and every value as
+written, numbers included): the guard does not trust what the executor declares
+(``sends_to_llm``, an incomplete ``outgoing_text()``) about what it can read (third
+round: SecOps R2-2, RevueCode RC2-1, RC2-2). A built-in LLM executor sends only the text
+and the failure summary, but its call is blocked too when the task holds personal data
+elsewhere: fail-safe, opt out with ``egress_guard: false``.
 
 When the workflow declares no protective detector (no routing point, no ``pii``), the
 built-in ``pii`` detector guards the executors.
@@ -81,15 +85,23 @@ def default_outgoing_text(view: TaskView) -> str:
 def outgoing_text(executor: object, view: TaskView) -> str:
     """Content checked before ``executor`` runs on ``view`` (see the module).
 
-    The text the executor would send, then the task data serialized in full, whatever
-    the executor declares: every executor can read ``task.data``.
+    The text the executor would send, the summary of the previous failures, then
+    ``data``, ``output`` and ``outputs`` serialized in full, whatever the executor
+    declares: every executor can read them (third round: SecOps R2-2, RevueCode RC2-1).
     """
     method = getattr(executor, "outgoing_text", None)
     text = method(view) if callable(method) else None
     if not isinstance(text, str):
         text = default_outgoing_text(view)
-    if view.data:
-        text += "\n\n" + serialize_data(view.data)
+    elif view.errors:  # the executor's own text: the failure summary is checked too
+        text += "\n\n" + summarize_errors(view.errors)
+    readable = {
+        name: value
+        for name, value in (("data", view.data), ("output", view.output), ("outputs", view.outputs))
+        if value not in (None, {}, "", [], ())
+    }
+    if readable:
+        text += "\n\n" + serialize_data(readable)
     return text
 
 
