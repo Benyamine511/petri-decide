@@ -21,7 +21,8 @@ def _read(name):
 def test_routing_doc_gives_the_measured_timing():
     text = _read("docs/routing.md")
     assert "under 0.25 s" not in text
-    assert "0.24 s" in text and "under load" in text
+    # Round 3b: re-measured on the installed wheel (round3b/40k-head.txt): 0.249 s.
+    assert "0.25 s at worst" in text and "under load" in text and "round 3b" in text
 
 
 def test_configuration_and_migration_say_data_and_outputs_are_always_checked():
