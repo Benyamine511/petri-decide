@@ -102,7 +102,7 @@ def test_the_in_process_warning_filter_also_refuses(monkeypatch):
     monkeypatch.delenv(STRICT, raising=False)
     with warnings.catch_warnings():
         warnings.simplefilter("error", SupplyChainWarning)
-        with pytest.raises(SupplyChainWarning):
+        with pytest.raises(SupplyChainWarning, match="without revision"):
             gliner.warn_supply_chain("model org/model without revision")
 
 
