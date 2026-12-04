@@ -7,8 +7,10 @@ with a wrong format or length.
 
 from __future__ import annotations
 
+import importlib
+
 from petri_decide.execution import egress
-from petri_decide.routing import _pii_text, detectors
+from petri_decide.routing import detectors
 from petri_decide.routing.detectors import detect_pii, iban_ok
 
 
@@ -21,6 +23,10 @@ def serialize_data(data):
 
 def _words_to_digits(words):
     return detectors._words_to_digits(words)
+
+
+def _text():
+    return importlib.import_module("petri_decide.routing._pii_text")
 
 
 class _BrokenModel:
@@ -58,7 +64,7 @@ def test_a_second_hundred_starts_a_new_number():
 
 
 def test_css_escapes_out_of_range_stay_as_written():
-    variants = list(_pii_text.detection_variants("jean\\910000exemple \\D800"))
+    variants = list(_text().detection_variants("jean\\910000exemple \\D800"))
     assert all("\\910000" in v or "910000" in v for v in variants)
     assert not detect_pii("code \\910000 et \\D800")
 
@@ -69,7 +75,7 @@ def test_markup_and_escapes_together():
 
 def test_url_encoding_nested_deeper_than_the_rounds():
     # Three decoding rounds at most: a fourth level of encoding stays encoded.
-    assert _pii_text.normalize_for_detection("%2525252540") == "%2540"
+    assert _text().normalize_for_detection("%2525252540") == "%2540"
 
 
 def test_iban_with_a_wrong_format_or_length():
