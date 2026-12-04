@@ -37,7 +37,7 @@ merged into 0.6.0.
   output as `output_unhashable` (`canonical` raises `TypeError`).
 - **`pii` detector** (SecOps R3-C, R3-D, RevueCode R3-N1): `user@host:/path` is flagged
   again unless a technical cue makes it an SSH/SCP remote; French mobile numbers without
-  their 0 (`6 12 34 56 78`, nine digits after a phone word, and in structured content
+  their 0 (`6 47 20 93 18`, nine digits after a phone word, and in structured content
   any integer or integral float of nine digits starting with 6 or 7, or eleven starting
   with 336/337), keycap digits (U+20E3), `\u{40}` and octal `\100` escapes, spaced
   e-mails (`jean @ exemple . fr`), a NIR key after `clé`, numbers in words without

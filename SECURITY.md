@@ -82,7 +82,8 @@ Any bypass of a guarantee described in the documentation, for example:
   an object stores (`__dict__`, private attributes included, and `__slots__`), whatever
   its `__str__` shows, as well as dataclasses, Pydantic models, mappings and sequences,
   with cycle detection (a cyclic output no longer crashes the run: the audit reports it
-  as `output_unhashable`). What it cannot read in full is **refused** (fail-closed, flag
+  as `output_unhashable`, as it does for an output nested deeper than 200 levels, the
+  limit of the audit fingerprint). What it cannot read in full is **refused** (fail-closed, flag
   `uninspectable`, the execution fails with `EgressBlocked`): an object that stores no
   attribute and has no text of its own (`str()` is the default `<… object at 0x…>`), an
   iterator or a generator, content nested deeper than 32 levels, an executor whose `outgoing_text()`
@@ -125,8 +126,9 @@ see reaches the model, and is **not** treated as a vulnerability:
   `then`) are recombined, and kept only if they form a phone number with a regular
   grouping (starting with 0 or +33) or a card passing Luhn (since round 3b, a 13-digit
   number that also passes the EAN-13 barcode check is a barcode, not a card). Since round 3b, a French phone without its leading 0 is
-  recognized in two forms: a mobile in the 1-2-2-2-2 grouping (`6 12 34 56 78`, one
-  separator), or nine digits right after a phone word (`tél.`, `phone:`, `mobile`, a
+  recognized in two forms: a mobile in the 1-2-2-2-2 grouping (`6 47 20 93 18`, one
+  separator; not when the last four groups make an arithmetic progression, see the
+  limits below), or nine digits right after a phone word (`tél.`, `phone:`, `mobile`, a
   `tel` key of the data, also stored as an integer or a float). In the data and
   outputs, a number stored as an integer or an integral float of nine digits starting
   with 6 or 7 (or eleven starting with 336 or 337) is also checked as a phone number,
@@ -174,7 +176,15 @@ see reaches the model, and is **not** treated as a vulnerability:
   (VIN), a tax number, the GPS coordinates of a home; a datum split into the items of a list
   nested in separate sub-lists or objects of the data (the scalar items of one
   list are joined and checked, see above); personal data written inside a UUID-shaped
-  or 32-character hexadecimal token.
+  or 32-character hexadecimal token. Round 3c: a mobile without its 0 whose last four
+  groups make an arithmetic progression (constant step, such as `6 10 20 30 40`) is read
+  as a list of numbers, not a phone; an e-mail followed by `:/path` is taken for an
+  SSH/SCP remote as soon as a technical word (`ssh`, `scp`, `sftp`, `rsync`, `git`, `hg`,
+  `svn`) appears before it: a technical word anywhere earlier on the same line suffices,
+  so `git : écris à jean@exemple.fr:/contact` or `rsync puis écris à
+  jean@exemple.fr:/contact` is not flagged; a mobile stored as a `Decimal` in the data
+  is written as text (`612345678`) and not read as a phone, unlike an integer or a
+  float.
 - **Measured** (third round of 0.6.0, `detect_pii`, no model, commit `8e1e33c` and
   later; the second-round figures are unchanged by the third round; round 3b figures
   re-measured on the built wheel installed without `PYTHONPATH`, Python 3.13, and
