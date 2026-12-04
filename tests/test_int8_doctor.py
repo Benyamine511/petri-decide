@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import json
 import logging
@@ -18,8 +19,10 @@ from petri_decide.doctor import diagnose
 from petri_decide.routing import gliner
 from petri_decide.routing.gliner import is_quantized
 
-pytest.importorskip("onnxruntime")
-pytest.importorskip("tokenizers")
+# A skipif mark rather than a module-level importorskip (Tests T3-3): each test is then
+# reported as skipped, and the progress line agrees with the summary.
+_MISSING = [m for m in ("onnxruntime", "tokenizers") if importlib.util.find_spec(m) is None]
+pytestmark = pytest.mark.skipif(bool(_MISSING), reason=f"not installed: {_MISSING}")
 
 RUNTIME = """
 class Task:
