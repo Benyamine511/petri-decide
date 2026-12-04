@@ -24,17 +24,23 @@ import uuid
 import pytest
 
 from petri_decide import Orchestrator
-from petri_decide.execution.egress import (
-    UNINSPECTABLE,
-    EgressGuard,
-    egress_flags,
-    serialize_data,
-)
+from petri_decide.execution import egress
+from petri_decide.execution.egress import EgressGuard, serialize_data
 from petri_decide.routing.detectors import detect_pii
 from test_fail_closed_and_egress_text import _config, _view
 
 EMAIL = "jean.dupont@exemple.fr"
 GUARD = EgressGuard({"pii": detect_pii})
+# Read from the module so that, before the fix, the tests fail on their assertion rather
+# than on an import (Tests R3: a red test for a real reason).
+UNINSPECTABLE = getattr(egress, "UNINSPECTABLE", "uninspectable")
+
+
+def egress_flags(guard, executor, view):
+    check = getattr(egress, "egress_flags", None)
+    if check is None:  # before round 3b: the content was built then checked
+        return guard(egress.outgoing_text(executor, view))
+    return check(guard, executor, view)
 
 
 class Weird:
