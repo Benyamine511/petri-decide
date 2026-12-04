@@ -1,62 +1,122 @@
-"""Third round of 0.6.0 (SecOps E3): the strict supply-chain mode is real and documented.
+"""0.6.0, round 3b (Tests R3-4 / SecOps R3-A): a strict supply-chain mode that works installed.
 
 Pinning stays a warning by default: refusing an unpinned model or an export without
 ``sha256:`` would break every existing configuration, and petri-decide cannot know the
-right commit or digest for the user. The opt-in strict mode is Python's own warning
-filter, ``-W error::petri_decide.SupplyChainWarning`` (or ``PYTHONWARNINGS``): this
-checks that it really refuses an unpinned model, and that SECURITY.md and
-docs/production.md state the risk level and the mechanism.
+right commit or digest for the user.
+
+The third round documented Python's filter ``-W error::petri_decide.SupplyChainWarning``
+as the strict mode. Python processes ``-W`` and ``PYTHONWARNINGS`` before ``site-packages``
+is on ``sys.path``, so for an installed package it prints "invalid module name" and ignores
+the filter: it only worked with ``PYTHONPATH=src``. The strict mode is now internal: the
+environment variable ``PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`` turns the warning into a
+``ConfigError``, and ``warnings.simplefilter("error", SupplyChainWarning)`` in the
+application stays the in-process alternative. Every subprocess here runs the installed
+package, without ``PYTHONPATH``.
 """
 
 import os
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
+import pytest
+
+from petri_decide import ConfigError, SupplyChainWarning
+from petri_decide.routing import gliner
+
 ROOT = Path(__file__).resolve().parents[1]
-FLAG = "error::petri_decide.SupplyChainWarning"
-# The warning comes before the optional gliner2 import: without the extra, the
-# constructor then raises ConfigError, which the snippet ignores.
+STRICT = "PETRI_DECIDE_STRICT_SUPPLY_CHAIN"
+# The supply-chain check comes before the optional gliner2 import: without the extra,
+# the constructor then raises a ConfigError about the missing extra, printed as "extra".
 UNPINNED = (
+    "import sys\n"
     "from petri_decide import ConfigError\n"
     "from petri_decide.routing.gliner import GlinerRouter\n"
     "try:\n"
     "    GlinerRouter('org/model')\n"
-    "except ConfigError:\n"
-    "    pass\n"
+    "except ConfigError as exc:\n"
+    "    if 'revision' in str(exc):\n"
+    "        print('REFUSED', exc)\n"
+    "        sys.exit(3)\n"
+    "    print('extra')\n"
 )
 
 
 def _python(*args, env=None):
+    clean = {k: v for k, v in os.environ.items() if k not in (STRICT, "PYTHONPATH")}
     return subprocess.run(
         [sys.executable, *args, "-c", UNPINNED],
         capture_output=True,
         text=True,
-        env={**os.environ, **(env or {})},
+        env={**clean, **(env or {})},
         check=False,
     )
 
 
+def test_the_subprocess_runs_the_installed_package_not_the_source_tree():
+    done = subprocess.run(
+        [sys.executable, "-c", "import petri_decide; print(petri_decide.__file__)"],
+        capture_output=True,
+        text=True,
+        env={k: v for k, v in os.environ.items() if k != "PYTHONPATH"},
+        check=True,
+    )
+    import petri_decide
+
+    assert done.stdout.strip() == petri_decide.__file__
+
+
 def test_unpinned_model_only_warns_by_default():
-    assert _python().returncode == 0
-
-
-def test_w_error_refuses_an_unpinned_model():
-    done = _python("-W", FLAG)
-    assert done.returncode != 0
+    done = _python()
+    assert done.returncode == 0, done.stdout + done.stderr
     assert "SupplyChainWarning" in done.stderr
 
 
-def test_pythonwarnings_refuses_an_unpinned_model():
-    done = _python(env={"PYTHONWARNINGS": FLAG})
-    assert done.returncode != 0
-    assert "SupplyChainWarning" in done.stderr
+@pytest.mark.parametrize("value", ["1", "true", "YES", "on"])
+def test_the_environment_variable_refuses_an_unpinned_model(value):
+    done = _python(env={STRICT: value})
+    assert done.returncode == 3, done.stdout + done.stderr
+    assert STRICT in done.stdout
+
+
+@pytest.mark.parametrize("value", ["", "0", "false", "No", "off"])
+def test_the_environment_variable_can_be_off(value):
+    assert _python(env={STRICT: value}).returncode == 0
+
+
+def test_an_unknown_value_is_refused_rather_than_ignored(monkeypatch):
+    monkeypatch.setenv(STRICT, "strict")
+    with pytest.raises(ConfigError, match=STRICT):
+        gliner.warn_supply_chain("model org/model without revision")
+
+
+def test_strict_mode_in_process(monkeypatch):
+    monkeypatch.setenv(STRICT, "1")
+    with pytest.raises(ConfigError, match="without revision.*" + STRICT):
+        gliner.warn_supply_chain("model org/model without revision")
+    assert gliner.warn_supply_chain(None) is None
+
+
+def test_the_in_process_warning_filter_also_refuses(monkeypatch):
+    monkeypatch.delenv(STRICT, raising=False)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", SupplyChainWarning)
+        with pytest.raises(SupplyChainWarning):
+            gliner.warn_supply_chain("model org/model without revision")
+
+
+def test_the_python_w_filter_is_no_longer_documented():
+    """It is silently ignored for an installed package ("invalid module name")."""
+    for name in ("SECURITY.md", "docs/production.md", "docs/migration-0.6.0.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert "error::petri_decide" not in text, name
 
 
 def test_security_and_production_state_the_risk_and_the_strict_mode():
-    for name in ("SECURITY.md", "docs/production.md"):
+    for name in ("SECURITY.md", "docs/production.md", "docs/migration-0.6.0.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
-        assert "-W error::petri_decide.SupplyChainWarning" in text, name
-        assert "PYTHONWARNINGS" in text, name
+        assert f"{STRICT}=1" in text, name
+        assert 'simplefilter("error", SupplyChainWarning)' in text, name
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     assert "Risk level" in security
