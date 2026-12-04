@@ -208,6 +208,10 @@ def test_error_feedback_does_not_leak_data(capture):
     def crm_lookup(task):
         raise ExecutionError(f"CRM lookup failed for {task.data['client_email']}")
 
+    # Declared local on purpose (Tests T3-2): this test is about the *error feedback*
+    # path (SecOps M1), so the CRM lookup must run and fail with the e-mail in its
+    # message. Undeclared, the guard blocks the lookup itself before it runs (data always
+    # checked): see test_undeclared_crm_lookup_is_blocked_before_it_runs.
     crm_lookup.sends_to_llm = False  # local code: reads the data, sends nothing out
     config = {
         "name": "leak",
@@ -255,6 +259,62 @@ def test_error_feedback_does_not_leak_data(capture):
     result = orch.run("Compare les offres A et B", data={"client_email": EMAIL})
     assert EMAIL not in capture.sent
     assert "llm_failed" in result.path
+
+
+def test_undeclared_crm_lookup_is_blocked_before_it_runs(capture):
+    ran = []
+
+    def crm_lookup(task):
+        ran.append(task)
+        raise ExecutionError(f"CRM lookup failed for {task.data['client_email']}")
+
+    config = {
+        "name": "leak",
+        "net": {
+            "places": ["request", "enrich", "llm", "done"],
+            "initial": {"request": 1},
+            "terminal": ["done"],
+            "max_fires": 10,
+            "max_calls": 2,
+            "transitions": {
+                "route_llm": {"pre": {"request": 1}, "post": {"enrich": 1}},
+                "route_human": {"pre": {"request": 1}, "post": {"done": 1}},
+                "lookup": {
+                    "pre": {"enrich": 1},
+                    "post": {"llm": 1},
+                    "executor": "crm",
+                    "max_calls": 0,
+                    "on_failure": "lookup_failed",
+                },
+                "lookup_failed": {"pre": {"enrich": 1}, "post": {"llm": 1}},
+                "run_llm": {
+                    "pre": {"llm": 1},
+                    "post": {"done": 1},
+                    "executor": "llm",
+                    "max_calls": 1,
+                    "on_failure": "llm_failed",
+                },
+                "llm_failed": {"pre": {"llm": 1}, "post": {"done": 1}},
+            },
+        },
+        "routing": {
+            "name": "tri",
+            "source": "request",
+            "fallback": "route_human",
+            "tau": 0.5,
+            "detectors": ["pii"],
+            "constraints": [{"when": "pii", "forbid": ["complexe"]}],
+            "labels": {"complexe": {"transition": "route_llm", "keywords": ["compar"]}},
+        },
+        "executors": {"crm": {"type": "echo"}, "llm": {"type": "echo"}},
+    }
+    orch = Orchestrator(
+        config, executors={"crm": crm_lookup, "llm": llm(capture)}, audit_key_env=None
+    )
+    result = orch.run("Compare les offres A et B", data={"client_email": EMAIL})
+    assert not ran  # EgressBlocked before the call: the data are checked by default
+    assert EMAIL not in capture.sent
+    assert "lookup_failed" in result.path and "llm_failed" in result.path
 
 
 # -- SecOps M3: checkpoint integrity ----------------------------------------------------
