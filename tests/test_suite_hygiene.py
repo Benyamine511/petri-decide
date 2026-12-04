@@ -146,3 +146,43 @@ def test_pii_cases_are_not_duplicated_in_test_gate():
 @pytest.mark.parametrize("name", ["test_pii_detector_positives", "test_pii_detector_negatives"])
 def test_former_duplicates_are_gone(name):
     assert name not in (TESTS / "test_gate.py").read_text(encoding="utf-8")
+
+
+# -- T3-3 (third round of 0.5.1): skips counted the same way everywhere ----------------
+
+
+# Modules of extras outside ``[dev]`` (``[onnx]``, ``[gliner]``): absent from the CI job
+# without onnx. A module-level ``importorskip`` of a ``[dev]`` dependency (pydantic-ai)
+# never skips in the suite and guards the imports that follow it, so it stays.
+_OUTSIDE_DEV = {"onnxruntime", "tokenizers", "numpy", "gliner2", "huggingface_hub", "torch"}
+
+
+def _module_level_importorskip(path: Path) -> list[int]:
+    lines = []
+    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+        value = node.value if isinstance(node, (ast.Expr, ast.Assign)) else None
+        if (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Attribute)
+            and value.func.attr == "importorskip"
+            and value.args
+            and isinstance(value.args[0], ast.Constant)
+            and value.args[0].value in _OUTSIDE_DEV
+        ):
+            lines.append(node.lineno)
+    return lines
+
+
+def test_no_module_level_importorskip_of_an_extra_outside_dev():
+    """A module-level ``importorskip`` skips the whole file at collection time.
+
+    pytest then counts it once in the summary ("10 skipped") but prints no ``s`` in the
+    progress line (9 ``s``), in series and under xdist alike: the 9-versus-10 gap the
+    test review saw without onnx. A ``skipif`` mark skips each test, so both counts agree.
+    """
+    found = {
+        str(path.relative_to(ROOT)): lines
+        for path in _test_files()
+        if (lines := _module_level_importorskip(path))
+    }
+    assert not found
