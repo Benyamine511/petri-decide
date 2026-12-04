@@ -129,8 +129,10 @@ may call a model themselves), the orchestrator runs the protective detectors of 
 workflow (`pii`, `gliner-entities` and every detector used by a constraint; the
 built-in `pii` detector when the workflow declares none, for instance without any
 routing point) on the exact content about to be sent: request text, the summary of the
-previous failures and, for an executor that is not a built-in LLM executor, the task
-`data` it can read. If a flag is raised, nothing is sent: the execution fails with
+previous failures, and the task `data`, `output` and `outputs` (serialized in full and
+value by value), for every executor, built-in LLM executors included (third round of
+0.5.1: a built-in LLM executor that only sends the text is over-blocked rather than
+trusted; exempt it if its data may contain personal data on purpose). If a flag is raised, nothing is sent: the execution fails with
 `EgressBlocked` and the net follows `on_failure` (without `on_failure`, the run stops
 with `RunError`). This closes the paths the labels do not cover: `fallback`/`error`
 transitions, a second label on the same transition, hooks that rewrite the text, data

@@ -69,7 +69,10 @@ Any bypass of a guarantee described in the documentation, for example:
   egress guard by default; an executor declared local (`sends_to_llm = False`, the
   built-in `echo`) or exempted (`egress_guard: false`, `egress_exempt`,
   `Orchestrator(egress_guard=False)`) is not, and `verify` lists it. What such an
-  executor sends is your responsibility.
+  executor sends is your responsibility. The guard checks the request text, the failure
+  summary and the task `data`, `output` and `outputs` separately: a personal datum
+  **split between the request text and the data** (half of an IBAN in each) is not
+  recombined, so it is not seen.
 - The built-in `pii` detector is a safety net, not a guarantee: see
   [Semantic limits of the PII detectors](#semantic-limits-of-the-pii-detectors).
 - Routing accuracy and the quality of a model's answers are **measured**; they are not
@@ -88,13 +91,21 @@ see reaches the model, and is **not** treated as a vulnerability:
   `chez` (bare, only after an address-like name with `.`, `_` or a digit), `at-sign`,
   `[dot]`, `point`, letters or digits spaced or joined by any
   separator, HTML entities, URL, `\uXXXX`, `\xXX` and quoted-printable escapes, base64
-  chunks (nested twice), French and English numbers written in words. Digit groups
+  chunks (nested twice), French and English numbers written in words (with `cent`,
+  `mille`, `hundred`, `thousand`), and since the third round of 0.5.1: HTML tags and
+  comments and address comments such as `(perso)` removed, CSS escapes (`\40`)
+  decoded, punctuation lookalikes (Greek question mark, ideographic full stop, middle
+  dots) read as dots, digit groups separated by single letters. Digit groups
   separated by anything (symbols, punctuation, a list word such as `puis`, `suivi de`,
   `then`) are recombined, and kept only if they form a phone number with a regular
   grouping (starting with 0 or +33) or a card passing Luhn. It also recognizes street
-  addresses (number, street type, name) and dates of birth introduced by a keyword
-  (`né le`, `date de naissance`, `DOB`, `born on`...), numeric or with the month in
-  letters.
+  addresses (number, street type, name), IBANs cut by line breaks or linking words, and
+  dates of birth introduced by a keyword in French, English, Spanish, German, Italian,
+  Portuguese or Dutch (`né le`, `date de naissance`, `DOB`, `born on`, `geboren am`...),
+  numeric, ISO dates (`1985-04-03`) or with the month in letters.
+- **The `pii` detector alone does not cover names.** A name, a city or a free-form
+  address without number goes through it: combine it with `gliner-entities` (or your
+  own NER detector) whenever names must not leave.
 - **What it does not see**: **names** alone, cities alone, an address without a number,
   a date of birth without such a keyword, an IP address, a licence plate, a passport or
   driving licence number, tax numbers and other identifiers without a checksum or a
@@ -103,8 +114,8 @@ see reaches the model, and is **not** treated as a vulnerability:
   digits reversed or given as a riddle, digits spread over several messages, a
   translation).
 - **Technical addresses are flagged**: an e-mail such as `support@vendor.com`,
-  `noreply@...` or `git@github.com:org/repo` is an e-mail for the detector (except the
-  `git@`/`hg@`/`svn@` SSH forms) and blocks the call; exempt the executor or route such
+  `noreply@...` or `deploy@vendor.com` is an e-mail for the detector (except the
+  SSH/SCP remotes `user@host:path`, recognized by their structure) and blocks the call; exempt the executor or route such
   texts elsewhere if they are legitimate.
 - **Measured** (second round of 0.5.1, `detect_pii`, no model, commit `f93f25a` and
   later):

@@ -82,8 +82,12 @@ variation selectors), non-ASCII and circled digits turned into ASCII, the letter
 inside digit groups read as 0, `@` lookalikes, HTML entities (`&#64;`), URL encoding
 (`%40`), `\uXXXX`, `\xXX` and quoted-printable escapes decoded, characters spaced out
 or joined by separators (`j.e.a.n`, `0-6-1-2`) put back together, French and English
-numbers written in words, and base64 chunks (decoded up to twice). The rules stay
-linear: under 0.25 s on 40,000-character adversarial inputs.
+numbers written in words (with `cent`/`mille`, `hundred`/`thousand`), HTML tags and
+comments removed, CSS escapes (`\40`) decoded, punctuation lookalikes (`;` Greek
+question mark, ideographic full stop...) read as dots, and base64 chunks (decoded up to
+twice). The rules stay linear (time proportional to the length): on 40,000-character
+adversarial inputs, 0.24 s at worst measured on an idle machine (Python 3.13, third
+round of 0.5.1), more under load (0.31 s measured by the code review).
 
 **False alarms (second round).** A date with a time (`12/03/2025 14:30`), a list of
 numbers (`articles 3, 7, 12 et 15`), a version, an amount or a reference no longer

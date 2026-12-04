@@ -178,8 +178,8 @@ folder after a rename, which does not exist on Windows. Details:
 - The quality of the answers and the accuracy of the routing are measured, they are not
   proven. The GLiNER routers are tested with doubles and a real ONNX export: validate on
   your data with the real weights.
-- The built-in `pii` detector (regular expressions and checksums) sees neither names, nor
-  postal addresses, nor numbers written in words: plug in your own
+- The built-in `pii` detector (regular expressions and checksums) sees neither names nor
+  postal addresses without a number: plug in your own
   (`Orchestrator(detectors={"pii": ...})`), or the `gliner-entities` detector.
 - An executor **without** `on_failure` falls outside the proof: its failure stops the run
   (`RunError`), which `verify` reports.
