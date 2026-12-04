@@ -186,3 +186,22 @@ def test_no_module_level_importorskip_of_an_extra_outside_dev():
         if (lines := _module_level_importorskip(path))
     }
     assert not found
+
+
+def test_subprocess_tests_run_the_installed_package_not_src():
+    """Round 3b (Tests R3-4): a test that starts Python must not put ``src`` first.
+
+    ``PYTHONPATH=src`` or ``sys.path.insert(0, ".../src")`` in a child process hid that the
+    third-round strict mode only worked from the source tree. The suite is run on the
+    installed wheel: child processes must import the same installed package.
+    """
+    offenders = []
+    for path in _test_files():
+        if path.name == "test_suite_hygiene.py":
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if ("PYTHONPATH" in line and "SRC" in line) or (
+                "sys.path.insert" in line and ("src" in line or "{src" in line)
+            ):
+                offenders.append(f"{path.name}:{number}")
+    assert offenders == []
