@@ -22,8 +22,6 @@ from helpers import TEMPLATE
 from petri_decide import MemoryAuditSink, Orchestrator, load_config
 from petri_decide.audit import stable_hash
 
-SRC = Path(__file__).resolve().parents[1] / "src"
-
 
 def _old_formula(value):
     payload = json.dumps(value, sort_keys=True, ensure_ascii=False)
@@ -48,7 +46,7 @@ def _hash_in_subprocess(seed: str) -> str:
         "print(stable_hash({'s': {'alpha', 'beta', 'gamma', 'delta', 'epsilon'},"
         " 'f': frozenset({'x', 'y', 'z', 'w'})}))\n"
     )
-    env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(SRC)}
+    env = {**os.environ, "PYTHONHASHSEED": seed}  # the installed package (round 3b)
     out = subprocess.run(
         [sys.executable, "-c", code], env=env, capture_output=True, text=True, check=False
     )

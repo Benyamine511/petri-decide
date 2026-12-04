@@ -242,7 +242,6 @@ def test_no_default_encoding_anywhere(tmp_path):
     script = textwrap.dedent(
         f"""
         import sys
-        sys.path.insert(0, {str(ROOT / "src")!r})
         from petri_decide.cli import main
         from petri_decide.routing.calibration import load_labeled
         from petri_decide import ConformalCalibration

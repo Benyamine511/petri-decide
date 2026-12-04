@@ -16,7 +16,7 @@ import time
 import pytest
 
 import petri_decide
-from helpers import ROOT, TEMPLATE
+from helpers import TEMPLATE
 from petri_decide import (
     CheckpointError,
     FileCheckpointStore,
@@ -145,7 +145,6 @@ def test_lock_is_released_when_the_run_fails(tmp_path):
 _HOLDER = textwrap.dedent(
     """
     import sys, time
-    sys.path.insert(0, {src!r})
     from petri_decide import FileCheckpointStore
     store = FileCheckpointStore({directory!r})
     store.claim("r")
@@ -156,7 +155,7 @@ _HOLDER = textwrap.dedent(
 
 
 def _start_holder(directory):
-    code = _HOLDER.format(src=str(ROOT / "src"), directory=str(directory))
+    code = _HOLDER.format(directory=str(directory))
     proc = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True)
     assert proc.stdout is not None and proc.stdout.readline().strip() == "pris"
     return proc
@@ -191,7 +190,6 @@ def test_resume_after_a_hard_crash_of_another_process(tmp_path):
     code = textwrap.dedent(
         f"""
         import os, sys
-        sys.path.insert(0, {str(ROOT / "src")!r})
         from petri_decide import FileCheckpointStore, Orchestrator
         def dies(task):
             os._exit(9)
