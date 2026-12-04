@@ -130,7 +130,9 @@ see reaches the model, and is **not** treated as a vulnerability:
   translation).
 - **Technical addresses are flagged**: an e-mail such as `support@vendor.com`,
   `noreply@...` or `deploy@vendor.com` is an e-mail for the detector (except the
-  SSH/SCP remotes `user@host:path`, recognized by their structure) and blocks the call; exempt the executor or route such
+  SSH/SCP remotes `user@host:path` with a technical cue, a `.git` path or a remote
+  command such as `scp` on the line, and logins after `ssh`/`sftp`) and blocks the
+  call; exempt the executor or route such
   texts elsewhere if they are legitimate.
 - **Forms of the covered formats that are still missed** (third round of 0.6.0, by
   design of the rules): a datum split between the request text and the data, or across

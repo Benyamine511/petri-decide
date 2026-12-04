@@ -37,7 +37,9 @@ merged into 0.6.0.
   (`5 Wall Street analyses`), `2 boulevard designs`, codes glued to two capitals (ISIN).
   Generalized rules (RevueCode): SSH/SCP remotes `user@host:path` recognized by their
   structure (no user list), country-code domains after `chez`, progressions of any
-  length.
+  length. **(round 3b)** The remote needs a technical cue (a `.git` path or a remote
+  command on the line): `jean.dupont@exemple.fr:/contact` is flagged again (RevueCode
+  R3-N1 regression); `ssh -p 2200 user@host` is no longer flagged (SecOps R3-D).
 - Detector refactored (RevueCode RC2-4): split into `_pii_text` (normalization) and
   `_pii_numbers` (digit groups); radon: no function rated C or worse (was D 22 for
   `_gap_kind`, 6 functions rated C), average complexity B 6.77 → A 4.48, maintainability

@@ -103,9 +103,16 @@ _EMAIL_CHEZ = re.compile(
 )
 _COMMON_TLD = re.compile(_COMMON_TLDS, re.IGNORECASE)
 _ADDRESS_LIKE_LOCAL = re.compile(r"[._\d]")
-# "git@github.com:org/repo.git", "deploy@host:/srv/app": an SSH/SCP remote (address
-# followed by ":" and a path), not a person's address.
-_REMOTE_PATH = re.compile(r":[\w.~-]*/")
+# "git clone git@github.com:org/repo.git", "scp f deploy@host.org:/srv": an SSH/SCP
+# remote (address followed by ":" and a path) is not a person's address, but only with a
+# technical cue (round 3b: "jean.dupont@exemple.fr:/contact" is an address): a repository
+# path (".git") or a remote command earlier on the line. A login right after ssh/sftp
+# ("ssh -p 2200 user@host") is not an address either.
+_REMOTE_PATH = re.compile(r":[\w.~-]*/(\S*)")
+_REMOTE_COMMAND = re.compile(r"\b(?:ssh|scp|sftp|rsync|git|hg|svn)\b", re.IGNORECASE)
+_LOGIN_COMMAND = re.compile(
+    r"\b(?:ssh|sftp)\s++(?:-\w++(?:\s++[^\s@-][^\s@]*+)?\s++)*+$", re.IGNORECASE
+)
 
 # French phone numbers: 0X XX XX XX XX with **one** separator used throughout (space, dot
 # or dash, or none), +33 / 0033. Mixed separators ("09 16 20 25 16" cut out of a date
@@ -280,10 +287,23 @@ def _has_phone(text: str) -> bool:
     return False
 
 
+def _technical_remote(text: str, start: int, end: int) -> bool:
+    """True for ``user@host:path`` with a technical cue, or a login after ssh/sftp."""
+    line = text[text.rfind("\n", 0, start) + 1 : start]
+    if _LOGIN_COMMAND.search(line):
+        return True
+    path = _REMOTE_PATH.match(text, end)
+    if path is None:
+        return False
+    return path.group(1).rstrip(".,;:!?)").endswith(".git") or bool(
+        _REMOTE_COMMAND.search(line)
+    )
+
+
 def _has_email(text: str) -> bool:
     for match in _EMAIL.finditer(text):
-        if "@" in match.group() and _REMOTE_PATH.match(text, match.end()):
-            continue  # SSH/SCP remote: git@github.com:org/repo.git
+        if "@" in match.group() and _technical_remote(text, match.start(), match.end()):
+            continue  # SSH/SCP remote or login: git clone git@github.com:org/repo.git
         return True
     for match in _EMAIL_CHEZ.finditer(text):
         local, tld = match.groups()
