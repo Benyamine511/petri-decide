@@ -44,7 +44,12 @@ Any bypass of a guarantee described in the documentation, for example:
   configurations and exports ([Configuration](docs/configuration.md#executors)). An
   export without `sha256:` for `gliner_onnx.py`, or a GLiNER model without a 40-character
   commit `revision:`, is loaded with a `SupplyChainWarning` (also listed by `verify` and
-  `doctor`), not refused.
+  `doctor`), not refused. Risk level: high for an export without `sha256:` (its
+  `gliner_onnx.py` is code run at load time), moderate for an unpinned model (a new upload
+  changes the routing silently). Strict mode, opt-in:
+  `-W error::petri_decide.SupplyChainWarning` (or `PYTHONWARNINGS` set to
+  `error::petri_decide.SupplyChainWarning`) makes the warning fatal
+  ([Production](docs/production.md#supply-chain-models-and-exports)).
 - **Checkpoints** contain the request, the data and the outputs **in clear text**:
   protect their folder and purge them
   ([Persistence](docs/persistence.md#retention-purging-finished-checkpoints)).

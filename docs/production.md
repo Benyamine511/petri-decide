@@ -11,6 +11,7 @@ automatically checks those that can be checked without a network.
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
 | Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.5.1) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
+| Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `-W error::petri_decide.SupplyChainWarning` |
 | Deadlines | `timeout` (60 s by default, total deadline of the call) suited to your models |
 | Monitoring | `OtelObserver` + your alerts on `execution_failed` and fallbacks |
 
@@ -93,6 +94,21 @@ the request does not wait), the checkpoints of finished runs older than 30 days;
 The raw data are erased from the checkpoint as soon as the run ends (default since
 0.5.1; `keep_finished_data=True` keeps them). The audit itself only contains
 fingerprints, and none at all without audit key.
+
+## Supply chain (models and exports)
+
+A GLiNER model without a 40-character commit `revision:`, or an ONNX export whose
+`gliner_onnx.py` has no `sha256:`, is loaded with a `SupplyChainWarning`, not refused:
+petri-decide cannot know the right commit or digest for you, and refusing would break every
+existing configuration. The risk is that a new upload of the model repository, or a
+modified export, changes the routing silently; for `gliner_onnx.py`, it is code executed
+at load time. Pin both, check with `petri-decide doctor`, then make the warning fatal with
+Python's own filter, so that an unpinned model or export stops the process:
+
+```bash
+python -W error::petri_decide.SupplyChainWarning app.py
+PYTHONWARNINGS=error::petri_decide.SupplyChainWarning petri-decide run workflow.yaml "…"
+```
 
 ## Routing calibration
 
