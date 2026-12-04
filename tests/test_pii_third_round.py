@@ -67,7 +67,7 @@ CARDS = [
 PHONES = [
     "07x45y23z11w90",
     "rappel 06 a 45 b 23 c 11 d 90",
-    "0645k23m11p90",
+    "06-a-45-b-23-c-11-d-90",
 ]
 
 
@@ -107,3 +107,29 @@ BENIGN = [
 @pytest.mark.parametrize("text", BENIGN)
 def test_benign_texts_stay_clean(text):
     assert not detect_pii(text)
+
+
+# -- general rules instead of ad hoc ones (RevueCode round 2) --------------------------
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "git clone deploy@build.exemple-ci.net:/srv/app.git",  # any user, absolute path
+        "remote: ci-bot@forge.exemple.org:equipe/projet.git",
+        "Liste : 10 20 30 40 50, puis 100 200 300 400",  # progressions of any length
+    ],
+)
+def test_general_rules_leave_technical_texts_alone(text):
+    assert not detect_pii(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "écrire à marie.lefort@societe-demo.com: merci",  # ":" then a space: an address
+        "claire chez societe-demo point nl",  # a country-code domain
+    ],
+)
+def test_general_rules_keep_addresses(text):
+    assert detect_pii(text)
