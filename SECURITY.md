@@ -82,12 +82,14 @@ Any bypass of a guarantee described in the documentation, for example:
   an object stores (`__dict__`, private attributes included, and `__slots__`), whatever
   its `__str__` shows, as well as dataclasses, Pydantic models, mappings and sequences,
   with cycle detection. What it cannot read in full is **refused** (fail-closed, flag
-  `uninspectable`, the execution fails with `EgressBlocked`): an object with no stored
-  state (a value computed by a property or kept outside the instance), an iterator or a
-  generator, content nested deeper than 32 levels, an executor whose `outgoing_text()`
+  `uninspectable`, the execution fails with `EgressBlocked`): an object that stores no
+  attribute and has no text of its own (`str()` is the default `<… object at 0x…>`), an
+  iterator or a generator, content nested deeper than 32 levels, an executor whose `outgoing_text()`
   raises. Dates, numbers, `Decimal`, `UUID`, paths and enums are written as their value.
-  Opt-out: convert the object to a dict or a dataclass before putting it in the data, or
-  exempt the executor (`egress_guard: false`, `egress_exempt`).
+  A value that the object does not store (computed by a property, kept in a closure or
+  outside the instance) is not seen. Opt-out: convert the object to a dict or a
+  dataclass before putting it in the data, or exempt the executor (`egress_guard:
+  false`, `egress_exempt`).
 - The built-in `pii` detector is a safety net, not a guarantee: see
   [Semantic limits of the PII detectors](#semantic-limits-of-the-pii-detectors).
 - Routing accuracy and the quality of a model's answers are **measured**; they are not

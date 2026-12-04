@@ -294,10 +294,18 @@ def _has_phone(text: str) -> bool:
     """French or international phone number in ``text`` as is."""
     if _PHONE_FR.search(text) or _PHONE_WORD_NUMBER.search(text):
         return True
+    return _has_phone_without_zero(text) or _has_international_phone(text)
+
+
+def _has_phone_without_zero(text: str) -> bool:
     for match in _PHONE_FR_NO_ZERO.finditer(text):
         tail = [int(group) for group in re.findall(r"\d{2}", match.group()[1:])]
         if len({b - a for a, b in itertools.pairwise(tail)}) > 1:
             return True  # a constant step ("6 10 20 30 40") is a list
+    return False
+
+
+def _has_international_phone(text: str) -> bool:
     for match in _PHONE_INTL.finditer(text):
         number = match.group()
         groups = re.findall(r"\d+", number)

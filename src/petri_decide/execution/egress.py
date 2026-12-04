@@ -198,21 +198,9 @@ def _simple(value: Any) -> Any:
 def _container(value: Any, depth: int, active: set[int]) -> Any:
     if isinstance(value, Mapping):
         return {_key(k, depth, active): _plain(v, depth, active) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset, Sequence, AbstractSet)):
+    if isinstance(value, (Sequence, AbstractSet)):
         return [_plain(v, depth, active) for v in value]
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        fields = {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
-        return _plain(fields, depth, active)
-    for method in ("model_dump", "tolist"):  # Pydantic v2, NumPy
-        dump = getattr(value, method, None)
-        if callable(dump):
-            try:
-                return _plain(dump(), depth, active)
-            except Uninspectable:
-                raise
-            except Exception:  # noqa: BLE001 (a broken dump: read the attributes instead)
-                break
-    return _plain(_attributes(value), depth, active)
+    return _plain(_fields(value), depth, active)
 
 
 def _key(key: Any, depth: int, active: set[int]) -> str:
@@ -220,29 +208,47 @@ def _key(key: Any, depth: int, active: set[int]) -> str:
     return plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
 
 
+def _fields(value: Any) -> Any:
+    """The content of an object: dataclass fields, its dump, or its stored attributes."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
+    for method in ("model_dump", "tolist"):  # Pydantic v2, NumPy
+        dump = getattr(value, method, None)
+        if callable(dump):
+            try:
+                return dump()
+            except Exception:  # noqa: BLE001 (a broken dump: read the attributes instead)
+                break
+    return _attributes(value)
+
+
 def _attributes(value: Any) -> dict[str, Any]:
-    """Every attribute stored in ``value`` (``__dict__`` and ``__slots__``), and its text."""
-    found: dict[str, Any] = {}
-    readable = False
-    state = getattr(value, "__dict__", None)
-    if isinstance(state, Mapping):
-        readable = True
-        found.update(state)
-    for cls in type(value).__mro__:
-        slots = cls.__dict__.get("__slots__", ())
-        for slot in (slots,) if isinstance(slots, str) else slots:
-            if slot in ("__dict__", "__weakref__"):
-                continue
-            readable = True
-            name = f"_{cls.__name__.lstrip('_')}{slot}" if slot.startswith("__") else slot
-            if hasattr(value, name):
-                found[name] = getattr(value, name)
-    if not readable or isinstance(value, Iterator):
-        raise Uninspectable(f"object of type {type(value).__name__} without readable state")
+    """Every attribute stored in ``value`` (``__dict__``, ``__slots__``) and its own text.
+
+    Raises :class:`Uninspectable` for an iterator (reading it would consume it) and for
+    an object that stores nothing and has no text of its own.
+    """
+    if isinstance(value, Iterator):
+        raise Uninspectable(f"iterator of type {type(value).__name__}")
+    found = dict(_stored(value))
     text = str(value)
     if " object at 0x" not in text:
         found["__str__"] = text
+    if not found:
+        raise Uninspectable(f"object of type {type(value).__name__} without readable state")
     return found
+
+
+def _stored(value: Any) -> Iterator[tuple[str, Any]]:
+    state = getattr(value, "__dict__", None)
+    if isinstance(state, Mapping):
+        yield from state.items()
+    for cls in type(value).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else slots:
+            name = f"_{cls.__name__.lstrip('_')}{slot}" if slot.startswith("__") else slot
+            if slot not in ("__dict__", "__weakref__") and hasattr(value, name):
+                yield name, getattr(value, name)
 
 
 def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
