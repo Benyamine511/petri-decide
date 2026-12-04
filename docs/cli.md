@@ -37,10 +37,13 @@
 `run` and `resume` sign the audit with the key of the `PETRI_AUDIT_KEY` variable if it is
 set (HMAC-SHA256); otherwise the audit is chained with plain SHA-256.
 
-With `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`, every command refuses a GLiNER model without a
+With `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`, the commands that build the routers (`verify`,
+`try`, `run`, `resume`, `calibrate`, `fit-bias`) refuse a GLiNER model without a
 40-character commit `revision:` or an ONNX export without `sha256:` for `gliner_onnx.py`
 (`ConfigError`, exit code 2) instead of warning
-([Production](production.md#supply-chain-models-and-exports)).
+([Production](production.md#supply-chain-models-and-exports)). `doctor` does not refuse:
+it loads no model and reports the missing pin as a warning line, strict mode or not, so
+that it stays usable to find what to pin.
 
 The `run` command only runs with the executors of the configuration; for Python
 executors, use `type: python` or the API.
