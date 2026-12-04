@@ -15,7 +15,7 @@ import itertools
 import re
 from collections.abc import Iterator
 
-__all__ = ["has_grouped_number", "luhn_ok"]
+__all__ = ["card_number_ok", "ean13_ok", "has_grouped_number", "luhn_ok"]
 
 _TOKEN = re.compile(r"\d+|[^\W\d_]+|[^\w]+|_+")
 _SYMBOL_GAP = re.compile(r"[\s\-\u2010-\u2015\u2212~*|:+/\\.()\[\]{}<>_\u00b7\u2022;]{1,6}")
@@ -34,6 +34,23 @@ def luhn_ok(digits: str) -> bool:
         value = int(char) * (2 if index % 2 else 1)
         total += value - 9 if value > 9 else value
     return total % 10 == 0
+
+
+def ean13_ok(digits: str) -> bool:
+    """EAN-13 barcode check digit (weights 1 and 3)."""
+    total = sum(int(char) * (3 if index % 2 else 1) for index, char in enumerate(digits[:12]))
+    return len(digits) == 13 and (10 - total % 10) % 10 == int(digits[12])
+
+
+def card_number_ok(digits: str) -> bool:
+    """13 to 19 digits passing Luhn, except an EAN-13 barcode (round 3b).
+
+    A product barcode passes Luhn one time in ten; a 13-digit number that also passes the
+    EAN-13 check is read as a barcode (13-digit cards, an old Visa format, are rare).
+    """
+    if not 13 <= len(digits) <= 19 or not luhn_ok(digits):
+        return False
+    return not ean13_ok(digits)
 
 
 def _symbol_gap_kind(gap: str) -> str | None:
@@ -134,7 +151,7 @@ def _grouped_card(window: list[Group]) -> bool:
         return False
     if any(len(group) != 4 for group in groups[:-1]) or not 1 <= len(groups[-1]) <= 4:
         return False
-    return luhn_ok(joined)
+    return card_number_ok(joined)
 
 
 def _number_in(run: list[Group], start: int) -> bool:

@@ -11,14 +11,14 @@ Found by ``detect_pii``:
 * e-mails, including obfuscated ones: ``jean (at) exemple.fr``,
   ``jean[at]exemple[dot]fr``, ``jean arobase exemple point fr``;
 * French phone numbers (``06 12 34 56 78``, ``06.12.34.56.78``, ``+33 (0)6...``,
-  ``0033 6...``) and international ones in the ``+code`` or ``00code`` format (8 to 15
-  digits);
+  ``0033 6...``; without the 0, round 3b: ``6 12 34 56 78`` or nine digits after a phone
+  word) and international ones in the ``+code`` or ``00code`` format (8 to 15 digits);
 * IBAN, upper or lower case, grouped or not, cut by line breaks or by up to three
   linking words (third round of 0.6.0), **validated by the mod 97 check digits**;
-* French social security number (NIR, 15 digits, Corsica 2A/2B), **validated by its
-  key**;
+* French social security number (NIR, 15 digits, Corsica 2A/2B, key introduced by
+  ``clé`` or not), **validated by its key**;
 * bank cards (13 to 19 digits, **validated by Luhn**; a grouped SIRET
-  ``123 456 789 01234`` is not taken for a card).
+  ``123 456 789 01234`` or a valid EAN-13 barcode is not taken for a card).
 
 * street addresses (``12 rue de la Paix``, ``12 r. de la Paix``, ``3 bis avenue Foch``,
   ``221 Baker Street``; types that are everyday words, such as ``place`` or ``cours``,
@@ -40,8 +40,12 @@ French and English numbers written in words (with ``cent``/``mille``,
 ``hundred``/``thousand``). Third round: HTML/XML tags and comments and address
 comments such as ``(perso)`` removed, CSS escapes (a backslash and a hexadecimal code)
 decoded, punctuation lookalikes (Greek question mark, middle dots...) read as dots,
-single letters between digit groups read as separators. The normalization lives in
-:mod:`._pii_text`, the grouped numbers in :mod:`._pii_numbers`.
+single letters between digit groups read as separators. Round 3b: enclosing marks
+(keycaps) removed, two-dot leader and combining dot below read as dots, brace escapes
+(a backslash, then ``u{40}``) and three-digit octal escapes decoded, spaces around the
+``@`` and a spaced dot, ``septante``, ``huitante``/``octante``, ``nonante``; UUIDs and
+hexadecimal hashes are ignored. The normalization lives in :mod:`._pii_text`, the
+grouped numbers in :mod:`._pii_numbers`.
 
 **Grouped numbers.** A phone or card number cut into groups by **any** separator
 (``06|12|34|56|78``, ``(06)(12)(34)(56)(78)``, ``061 234 567 8``, ``06 12 34 suivi de 56
@@ -59,11 +63,12 @@ licence plate, IP address), and anything that needs understanding the meaning (u
 
 from __future__ import annotations
 
+import itertools
 import re
 from collections.abc import Callable
 
-from ._pii_numbers import has_grouped_number, luhn_ok
-from ._pii_text import detection_variants, normalize_for_detection
+from ._pii_numbers import card_number_ok, has_grouped_number
+from ._pii_text import detection_variants, normalize_for_detection, without_hex_ids
 from ._pii_text import words_to_digits as _words_to_digits  # noqa: F401 (tests, 0.6.0)
 
 __all__ = [
@@ -82,7 +87,9 @@ _AT = (
     r"(?:\s*@\s*|\s*[\(\[\{<]\s*(?:at|arobase|arrobase|chez|@)\s*[\)\]\}>]\s*"
     r"|\s+(?:at[\s-]sign|at|arobase|arrobase)\s+)"
 )
-_DOT = r"(?:\.|\s*[\(\[\{<]\s*(?:dot|point)\s*[\)\]\}>]\s*|\s+(?:dot|point)\s+)"
+# A dot with spaces on BOTH sides is a dot of an address ("jean @ exemple . fr", round
+# 3b); a sentence end (". " only) is not.
+_DOT = r"(?:\.|\s*[\(\[\{<]\s*(?:dot|point)\s*[\)\]\}>]\s*|\s+(?:dot|point|\.)\s+)"
 # The look-behind anchors the local part on a token boundary: without it, every start
 # position re-scanned the rest of the text (quadratic, 12 s for 20,000 characters, 0.5.0).
 _EMAIL = re.compile(
@@ -122,6 +129,14 @@ _PHONE_FR = re.compile(
     r"(?<![\d+])(?<![A-Z]{2})(?:(?:\+|00)33[\s.-]?(?:\(0\)[\s.-]?)?|0)[1-9]([\s.-]?)\d{2}"
     r"(?:\1\d{2}){3}(?!\d)"
 )
+# A French number without its leading 0 (round 3b): the 1-2-2-2-2 grouping of a mobile
+# (6 or 7) with one separator, or nine digits right after a phone word ("tél.",
+# "phone:", a "tel" key of the data, also stored as a float "761428539.0").
+_PHONE_FR_NO_ZERO = re.compile(r"(?<![\w+.,-])[67]([\s.-])(\d{2})(?:\1(\d{2})){3}(?![.,-]?\d)")
+_PHONE_WORD_NUMBER = re.compile(
+    r"\b(?i:t[ée]l(?:[ée]phone)?|phone|mobile|portable|gsm|whatsapp|cell(?:phone)?)"
+    r"[^\w\n]{0,6}(?<!\d)[1-9]\d{8}(?:\.0)?(?![\d,]|\.\d)"
+)
 # International: +code (8 to 15 digits) or 00code followed by a separator
 # (9 to 15 digits after 00; "006 084" is not an international number).
 _PHONE_INTL = re.compile(
@@ -143,7 +158,8 @@ _MAX_IBAN_GAP = 4
 
 _NIR = re.compile(
     r"(?<![\dA-Za-z])([1-478])[\s.-]?(\d{2})[\s.-]?(0[1-9]|1[0-2]|[2-9]\d)[\s.-]?"
-    r"(\d{2}|2[ABab])[\s.-]?(\d{3})[\s.-]?(\d{3})[\s.-]?(\d{2})(?![\dA-Za-z])"
+    r"(\d{2}|2[ABab])[\s.-]?(\d{3})[\s.-]?(\d{3})"
+    r"(?:[\s.-]*+(?i:cl[ée]f?|key)\s*+:?\s*+|[\s.-]?)(\d{2})(?![\dA-Za-z])"
 )
 
 # Street addresses: a number, a street type, then a name. Types that are also everyday
@@ -276,10 +292,17 @@ def nir_ok(match: re.Match[str]) -> bool:
 
 def _has_phone(text: str) -> bool:
     """French or international phone number in ``text`` as is."""
-    if _PHONE_FR.search(text):
+    if _PHONE_FR.search(text) or _PHONE_WORD_NUMBER.search(text):
         return True
+    for match in _PHONE_FR_NO_ZERO.finditer(text):
+        tail = [int(group) for group in re.findall(r"\d{2}", match.group()[1:])]
+        if len({b - a for a, b in itertools.pairwise(tail)}) > 1:
+            return True  # a constant step ("6 10 20 30 40") is a list
     for match in _PHONE_INTL.finditer(text):
         number = match.group()
+        groups = re.findall(r"\d+", number)
+        if len(groups) > 1 and groups[1].startswith("00"):
+            continue  # "0021 0043 0065": the national part never starts with 00
         international = number.startswith("00")
         count = sum(char.isdigit() for char in number) - (2 if international else 0)
         if (9 if international else 8) <= count <= 15:
@@ -295,9 +318,7 @@ def _technical_remote(text: str, start: int, end: int) -> bool:
     path = _REMOTE_PATH.match(text, end)
     if path is None:
         return False
-    return path.group(1).rstrip(".,;:!?)").endswith(".git") or bool(
-        _REMOTE_COMMAND.search(line)
-    )
+    return path.group(1).rstrip(".,;:!?)").endswith(".git") or bool(_REMOTE_COMMAND.search(line))
 
 
 def _has_email(text: str) -> bool:
@@ -316,7 +337,7 @@ def _has_card(text: str) -> bool:
     for match in _CARD_CANDIDATE.finditer(text):
         candidate = match.group().strip(" -")
         digits = re.sub(r"\D", "", candidate)
-        if not _SIRET_GROUPED.match(candidate) and 13 <= len(digits) <= 19 and luhn_ok(digits):
+        if not _SIRET_GROUPED.match(candidate) and card_number_ok(digits):
             return True
     return False
 
@@ -353,6 +374,7 @@ def detect_pii(text: str) -> bool:
         >>> detect_pii("jean.dupont\uff20exemple.fr"), detect_pii("06|12|34|56|78")
         (True, True)
     """
+    text = without_hex_ids(text)  # UUIDs and hashes are identifiers (round 3b)
     if _detect_raw(text):
         return True
     return any(_detect_raw(variant) for variant in dict.fromkeys(detection_variants(text)))

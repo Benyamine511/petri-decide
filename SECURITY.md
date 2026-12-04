@@ -101,19 +101,31 @@ see reaches the model, and is **not** treated as a vulnerability:
 
 - **The `pii` detector reads formats, not meaning.** It runs on the raw text and on
   normalized variants of it: Unicode NFKC, every invisible format character (category
-  Cf, tag characters, variation selectors) removed, non-ASCII and circled digits, the
+  Cf, tag characters, variation selectors) and, since round 3b, every enclosing mark
+  (category Me, such as the keycap U+20E3 of `6️⃣`) removed, non-ASCII and circled digits, the
   letter O used as a zero in digit groups, `@` lookalikes (`ⓐ`), `[at]`, `(arobase)`,
   `chez` (bare, only after an address-like name with `.`, `_` or a digit), `at-sign`,
   `[dot]`, `point`, letters or digits spaced or joined by any
   separator, HTML entities, URL, `\uXXXX`, `\xXX` and quoted-printable escapes, base64
-  chunks (nested twice), French and English numbers written in words (with `cent`,
-  `mille`, `hundred`, `thousand`), and since the third round of 0.6.0: HTML tags and
+  chunks (nested twice), French and English numbers written in words, with the leading `zéro` or
+  without the leading `zéro` (with `cent`, `mille`, `hundred`, `thousand`, and since round 3b
+  the Belgian and Swiss `septante`, `huitante`/`octante`, `nonante`), and since the
+  third round of 0.6.0: HTML tags and
   comments and address comments such as `(perso)` removed, CSS escapes (`\40`)
   decoded, punctuation lookalikes (Greek question mark, ideographic full stop, middle
-  dots) read as dots, digit groups separated by single letters. Digit groups
+  dots; round 3b: the two-dot leader and the combining dot below) read as dots, digit
+  groups separated by single letters; round 3b: `\u{40}` and three-digit octal (`\100`)
+  escapes, spaces around the `@` and around a dot surrounded by spaces
+  (`jean @ exemple . fr`). UUIDs and hexadecimal hashes of 32 characters or more are
+  ignored (they held false "phones" and "cards"). Digit groups
   separated by anything (symbols, punctuation, a list word such as `puis`, `suivi de`,
   `then`) are recombined, and kept only if they form a phone number with a regular
-  grouping (starting with 0 or +33) or a card passing Luhn. It also recognizes street
+  grouping (starting with 0 or +33) or a card passing Luhn (since round 3b, a 13-digit
+  number that also passes the EAN-13 barcode check is a barcode, not a card). Since round 3b, a French phone without its leading 0 is
+  recognized in two forms: a mobile in the 1-2-2-2-2 grouping (`6 12 34 56 78`, one
+  separator), or nine digits right after a phone word (`tél.`, `phone:`, `mobile`, a
+  `tel` key of the data, also stored as an integer or a float); a NIR whose key is
+  introduced by `clé` or `key` is recognized too. It also recognizes street
   addresses (number, street type, name), IBANs cut by line breaks or linking words, and
   dates of birth introduced by a keyword in French, English, Spanish, German, Italian,
   Portuguese or Dutch (`né le`, `date de naissance`, `DOB`, `born on`, `geboren am`...),
@@ -142,8 +154,20 @@ see reaches the model, and is **not** treated as a vulnerability:
   other than French, English, Spanish, German, Italian, Portuguese or Dutch, or by no
   keyword; numbers written in words in a language other than French or English; markup
   other than HTML/XML tags and comments (Markdown emphasis around the `@`, for
-  instance); escapes other than HTML entities, URL encoding, `\uXXXX`, `\xXX`,
-  quoted-printable and CSS (all checked on the commit above).
+  instance); escapes other than HTML entities, URL encoding, `\uXXXX`, `\u{X}`, `\xXX`,
+  quoted-printable, CSS and three-digit octal (all checked on the commit above).
+  Round 3b, missed and measured on the counter-audit's third-round report: a French
+  phone without its 0 outside the two recognized forms (nine digits without a phone word
+  nearby, a landline grouping such as `1 42 68 53 00`, a number stored under a data key
+  that is not a phone word); phone digits separated by emoji or other pictographs
+  (`06🔸12🔸34🔸56🔸78`); an e-mail with a quoted local part (`"jean.dupont"@exemple.fr`)
+  or a domain literal (`jean@[192.0.2.10]`); an IBAN written in words; a birth date
+  introduced by `Né(e) en` (year first: `Née en 1985, le 3 avril`) or given as a birthday (`son
+  anniversaire tombe le 3 avril`); a MAC address, a vehicle identification number
+  (VIN), a tax number, the GPS coordinates of a home; a datum split into the items of a list
+  nested in separate sub-lists or objects of the data (the scalar items of one
+  list are joined and checked, see above); personal data written inside a UUID-shaped
+  or 32-character hexadecimal token.
 - **Measured** (third round of 0.6.0, `detect_pii`, no model, commit `8e1e33c` and
   later; the second-round figures are unchanged by the third round):
   - the 33 new forms written for the third-round tests (HTML markup and comments,

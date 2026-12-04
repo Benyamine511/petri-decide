@@ -14,21 +14,29 @@ import unicodedata
 import urllib.parse
 from collections.abc import Iterator
 
-__all__ = ["detection_variants", "normalize_for_detection", "words_to_digits"]
+__all__ = [
+    "detection_variants",
+    "normalize_for_detection",
+    "without_hex_ids",
+    "words_to_digits",
+    "words_to_numbers",
+]
 
 # Invisible characters: every format character (Unicode category Cf: zero-width spaces,
-# joiners, bidi marks, soft hyphen, the invisible TAG characters U+E0000-E007F...) and
-# the variation selectors are removed; blank-looking letters and symbols (braille blank,
+# joiners, bidi marks, soft hyphen, the invisible TAG characters U+E0000-E007F...), every
+# enclosing mark (category Me: the keycap U+20E3, enclosing circles; round 3b) and the
+# variation selectors are removed; blank-looking letters and symbols (braille blank,
 # Hangul fillers) count as spaces.
 _VARIATION_SELECTORS = re.compile("[\u034f\u180b-\u180d\ufe00-\ufe0f\U000e0100-\U000e01ef]")
 _BLANKS = str.maketrans(dict.fromkeys("\u2800\u3164\u115f\u1160\uffa0\u2028\u2029", " "))
 # Full stops and dots that look like a "." (third round: Greek question mark and ano
-# teleia, middle dots, one-dot leader, Armenian and Arabic full stops, dot operators),
-# folded BEFORE NFKC (which would turn U+037E into ";").
+# teleia, middle dots, one-dot and two-dot leaders, the combining dot below, Armenian
+# and Arabic full stops, dot operators), folded BEFORE NFKC (which would turn U+037E
+# into ";" and U+2025 into "..").
 _DOTS = str.maketrans(
     dict.fromkeys(
-        "\u3002\uff61\u2024\ufe52\u037e\u0387\u00b7\u30fb\uff65\u2027\u0589\u06d4"
-        "\u2219\u22c5\u2e31\u2e33",
+        "\u3002\uff61\u2024\u2025\u0323\ufe52\u037e\u0387\u00b7\u30fb\uff65\u2027"
+        "\u0589\u06d4\u2219\u22c5\u2e31\u2e33",
         ".",
     )
 )
@@ -45,6 +53,13 @@ _LETTER_O_FOR_ZERO = re.compile(r"(?<![^\W\d_])[Oo](?=\d)")
 _GAP_SYMBOLS = r"[\s\-.|/_]{0,2}"
 _LETTER_GAP = re.compile(rf"{_GAP_SYMBOLS}[^\W\d_]{_GAP_SYMBOLS}")
 _LETTER_GAPS = re.compile(rf"(?<!\w)\d{{1,4}}(?:{_LETTER_GAP.pattern}\d{{1,4}}){{3,}}(?!\w)")
+# Hexadecimal identifiers (round 3b): a UUID (8-4-4-4-12) or a hash of 32 hexadecimal
+# characters or more is ignored; 1 % of random UUIDs and hashes held a "phone", an IBAN
+# or a "card" (digits glued to the letters a-f). A German IBAN (22 characters) is not one.
+_HEX_ID = re.compile(
+    r"(?<![\w-])(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"|[0-9a-fA-F]{32,})(?![\w-])"
+)
 _BASE64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{16,}={0,2}")
 _MAX_DECODE_ROUNDS = 3
 
@@ -57,10 +72,14 @@ _ADDRESS_COMMENT = re.compile(
     r"|(?<![\w)])\([^()\s]{1,40}\)(?=[\w.+-]{1,64}@)"
 )
 
-# Escapes typed as text: "\u0040", "\x40", quoted-printable "=40", CSS "\40 " or
-# "\000040" (1 to 6 hex digits, then an optional white space; third round).
+# Escapes typed as text: "\u0040", "\u{40}" (round 3b), "\x40", quoted-printable "=40",
+# CSS "\40 " or "\000040" (1 to 6 hex digits, then an optional white space; third
+# round); three-digit octal escapes ("\100", round 3b) give a second decoded form, as
+# "\100" is also a CSS escape.
+_OCTAL_ESCAPE = re.compile(r"\\([0-3][0-7]{2})")
 _ESCAPES = re.compile(
-    r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|=([0-9A-F]{2})|\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n])?"
+    r"\\u\{([0-9a-fA-F]{1,6})\}|\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|=([0-9A-F]{2})"
+    r"|\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n])?"
 )
 
 _UNITS = {
@@ -75,6 +94,7 @@ _TENS = {
     "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
     "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
     "eighty": 80, "ninety": 90,
+    "septante": 70, "huitante": 80, "octante": 80, "nonante": 90,  # Belgium, Switzerland
 }  # fmt: skip
 _HUNDRED = frozenset({"cent", "cents", "hundred"})
 _THOUSAND = frozenset({"mille", "thousand"})
@@ -154,8 +174,14 @@ def words_to_digits(words: list[str]) -> str:
 
     ``["zéro", "six", "douze"]`` → ``"0612"``; ``soixante-dix-huit`` → ``"78"``;
     ``quatre-vingt-douze`` → ``"92"``; ``quatre mille neuf cent soixante-dix`` →
-    ``"4970"`` (third round: ``mille``/``cent``, ``thousand``/``hundred``).
+    ``"4970"`` (third round: ``mille``/``cent``, ``thousand``/``hundred``); ``septante``,
+    ``huitante``/``octante``, ``nonante`` (round 3b).
     """
+    return "".join(words_to_numbers(words))
+
+
+def words_to_numbers(words: list[str]) -> list[str]:
+    """The numbers of :func:`words_to_digits`, one string per number."""
     digits: list[str] = []
     number = _Number()
 
@@ -179,14 +205,20 @@ def words_to_digits(words: list[str]) -> str:
             flush()  # "zéro" is a digit of its own
         index += 1
     flush()
-    return "".join(digits)
+    return digits
 
 
-def _spelled_numbers(text: str) -> str:
-    """``text`` with French or English number words replaced by their digits."""
+def _spelled_numbers(text: str, joiner: str = "") -> str:
+    """``text`` with French or English number words replaced by their digits.
+
+    ``joiner`` separates the numbers: ``""`` reads "zéro six douze" as ``0612``, ``" "``
+    as ``0 6 12`` (round 3b: a phone spelled without its leading "zéro" keeps its
+    grouping).
+    """
 
     def replace(match: re.Match[str]) -> str:
-        return words_to_digits([w.lower() for w in re.findall(r"[^\W\d_]+", match.group())])
+        words = [w.lower() for w in re.findall(r"[^\W\d_]+", match.group())]
+        return joiner.join(words_to_numbers(words))
 
     replaced = _NUMBER_WORDS.sub(replace, text)
     return _NUMBER_WORD_BEFORE_DIGITS.sub(replace, replaced)
@@ -209,7 +241,7 @@ def _ascii_digits(text: str) -> str:
 
 
 def _strip_invisible(text: str) -> str:
-    kept = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    kept = "".join(char for char in text if unicodedata.category(char) not in ("Cf", "Me"))
     return _VARIATION_SELECTORS.sub("", kept).translate(_BLANKS)
 
 
@@ -262,6 +294,15 @@ def _unescaped(text: str) -> str:
     return _ESCAPES.sub(_escaped_char, text)
 
 
+def _unescaped_octal(text: str) -> str:
+    return _OCTAL_ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), text)
+
+
+def without_hex_ids(text: str) -> str:
+    """``text`` with UUIDs and hexadecimal hashes (32 characters or more) made spaces."""
+    return _HEX_ID.sub(" ", text)
+
+
 def _without_markup(text: str, joiner: str) -> str:
     """HTML comments and tags replaced by ``joiner``, address comments removed."""
     text = _HTML_TAG.sub(joiner, _HTML_COMMENT.sub(joiner, text))
@@ -282,6 +323,7 @@ def _variants_of(normalized: str) -> Iterator[str]:
     yield _SPACED_CHARACTERS.sub(lambda m: m.group().replace(" ", ""), collapsed)
     yield _LETTER_O_FOR_ZERO.sub("0", separated)
     yield _SPACES.sub(" ", _spelled_numbers(separated))
+    yield _SPACES.sub(" ", _spelled_numbers(separated, " "))
     yield _LETTER_GAPS.sub(lambda m: _LETTER_GAP.sub(" ", m.group()), collapsed)
 
 
@@ -290,6 +332,9 @@ def _rewritten(normalized: str) -> Iterator[str]:
     unescaped = _unescaped(normalized)
     if unescaped != normalized:
         yield normalize_for_detection(unescaped)
+    octal = _unescaped_octal(normalized)
+    if octal != normalized:
+        yield normalize_for_detection(octal)
     if "<" in normalized or "(" in normalized:
         for joiner in ("", " "):
             bare = _without_markup(normalized, joiner)

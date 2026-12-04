@@ -47,9 +47,9 @@ def test_a_second_hundred_starts_a_new_number():
 
 
 def test_css_escapes_out_of_range_stay_as_written():
-    variants = list(_pii_text.detection_variants("jean\\110000exemple \\D800"))
-    assert all("\\110000" in v or "110000" in v for v in variants)
-    assert not detect_pii("code \\110000 et \\D800")
+    variants = list(_pii_text.detection_variants("jean\\910000exemple \\D800"))
+    assert all("\\910000" in v or "910000" in v for v in variants)
+    assert not detect_pii("code \\910000 et \\D800")
 
 
 def test_markup_and_escapes_together():

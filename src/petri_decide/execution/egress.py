@@ -23,9 +23,9 @@ written, numbers included): the guard does not trust what the executor declares
 (``sends_to_llm``, an incomplete ``outgoing_text()``) about what it can read (third
 round: SecOps R2-2, RevueCode RC2-1, RC2-2). The attributes of Python objects are read
 whatever their ``__str__`` shows, and what cannot be read in full blocks with the flag
-``uninspectable`` (round 3b: SecOps R3-B, RevueCode R3-N2). A built-in LLM executor sends only the text
-and the failure summary, but its call is blocked too when the task holds personal data
-elsewhere: fail-safe, opt out with ``egress_guard: false``.
+``uninspectable`` (round 3b: SecOps R3-B, RevueCode R3-N2). A built-in LLM executor
+sends only the text and the failure summary, but its call is blocked too when the task
+holds personal data elsewhere: fail-safe, opt out with ``egress_guard: false``.
 
 When the workflow declares no protective detector (no routing point, no ``pii``), the
 built-in ``pii`` detector guards the executors.
