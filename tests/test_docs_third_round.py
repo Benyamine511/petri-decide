@@ -1,4 +1,4 @@
-"""Third round of 0.5.1: the documentation states what the code now does, and its limits.
+"""Third round of 0.6.0 (prepared as 0.5.1): the documentation states what the code now does, and its limits.
 
 - RC2-5: docs/routing.md no longer claims "under 0.25 s" (0.307 s measured under load
   by the code review): it gives the measured figure and says it depends on the load;
@@ -25,7 +25,7 @@ def test_routing_doc_gives_the_measured_timing():
 
 
 def test_configuration_and_migration_say_data_and_outputs_are_always_checked():
-    for name in ("docs/configuration.md", "docs/migration-0.5.1.md"):
+    for name in ("docs/configuration.md", "docs/migration-0.6.0.md"):
         text = _read(name)
         assert "`data`, `output` and `outputs`" in text, name
         assert "built-in LLM executors included" in text, name
