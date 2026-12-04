@@ -63,7 +63,8 @@ merged into 0.6.0.
   method: mutmut 3.9.0, whole suite, Python 3.13 `[dev,onnx]`); strict assertions
   restored (T3-2); the skip count without onnx is the same in
   the progress line and the summary (a module-level `importorskip` became a `skipif`
-  mark, T3-3).
+  mark, T3-3); coverage 98.16 % → 98.34 % with `[onnx]` and 97.27 % → 97.47 % without
+  (Python 3.13), `gate.py`, `conformal.py` and `egress.py` at 100 %.
 
 ### Second round (first counter-review)
 
