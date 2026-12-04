@@ -121,9 +121,11 @@ class _BadOwn:
         return "ok"
 
 
-def test_outgoing_text_of_a_builtin_llm_executor_leaves_the_data_out():
+def test_outgoing_text_of_a_builtin_llm_executor_includes_the_data_too():
+    # Third round (SecOps R2-2): the data is checked whatever the executor declares.
     view = _view(data={"email": EMAIL})
-    assert outgoing_text(_LLM(), view) == "Compare A et B"
+    sent = outgoing_text(_LLM(), view)
+    assert sent.startswith("Compare A et B\n\n") and EMAIL in sent
 
 
 def test_outgoing_text_of_custom_code_includes_its_data():
@@ -138,7 +140,7 @@ def test_outgoing_text_without_data_is_the_default_text():
 
 def test_executor_outgoing_text_takes_precedence_and_a_bad_one_falls_back():
     view = _view(data={"email": EMAIL})
-    assert outgoing_text(_Own(), view) == "exactly this"
+    assert outgoing_text(_Own(), view).startswith("exactly this")
     assert EMAIL in outgoing_text(_BadOwn(), view)
 
 
