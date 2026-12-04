@@ -7,9 +7,20 @@ with a wrong format or length.
 
 from __future__ import annotations
 
-from petri_decide.execution.egress import serialize_data
-from petri_decide.routing import _pii_text
-from petri_decide.routing.detectors import _words_to_digits, detect_pii, iban_ok
+from petri_decide.execution import egress
+from petri_decide.routing import _pii_text, detectors
+from petri_decide.routing.detectors import detect_pii, iban_ok
+
+
+# Round 3b (Tests R3): looked up when a test runs, so that on the second-round tree
+# (6aea400) these tests fail on their assertion (AttributeError: the function does not
+# exist yet) instead of the whole file failing to import.
+def serialize_data(data):
+    return egress.serialize_data(data)
+
+
+def _words_to_digits(words):
+    return detectors._words_to_digits(words)
 
 
 class _BrokenModel:

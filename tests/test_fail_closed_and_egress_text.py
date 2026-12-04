@@ -12,7 +12,12 @@ from __future__ import annotations
 import pytest
 
 from petri_decide import ExecutionError, Orchestrator
-from petri_decide.execution.egress import EgressGuard, default_outgoing_text, outgoing_text
+from petri_decide.execution.egress import (
+    EgressGuard,
+    default_outgoing_text,
+    outgoing_text,
+    serialize_data,
+)
 from petri_decide.execution.task import Task
 from petri_decide.routing import DecisionGate, DecisionPoint, LabelSpec
 
@@ -140,7 +145,11 @@ def test_outgoing_text_without_data_is_the_default_text():
 
 def test_executor_outgoing_text_takes_precedence_and_a_bad_one_falls_back():
     view = _view(data={"email": EMAIL})
-    assert outgoing_text(_Own(), view).startswith("exactly this")
+    # Round 3b (Tests R3): the exact content, not a prefix: the executor's own text,
+    # then the data serialized in full, whatever the executor declares.
+    assert outgoing_text(_Own(), view) == "exactly this\n\n" + serialize_data(
+        {"data": {"email": EMAIL}}
+    )
     assert EMAIL in outgoing_text(_BadOwn(), view)
 
 
