@@ -120,3 +120,10 @@ def test_security_and_production_state_the_risk_and_the_strict_mode():
         assert 'simplefilter("error", SupplyChainWarning)' in text, name
     security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
     assert "Risk level" in security
+
+
+def test_cli_doc_says_doctor_reports_rather_than_refuses():
+    """Round 3c (SecOps R3-A info): ``doctor`` loads no model and keeps warning."""
+    text = " ".join((ROOT / "docs" / "cli.md").read_text(encoding="utf-8").split())
+    assert "every command refuses" not in text
+    assert "`doctor` does not refuse" in text
