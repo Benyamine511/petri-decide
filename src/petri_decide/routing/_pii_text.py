@@ -1,0 +1,312 @@
+"""Normalized variants of a text for the ``pii`` detector (0.5.1, three rounds).
+
+The rules run on the raw text **and** on these variants, so that a copy-paste or a
+disguise does not hide a format the detector covers. See :func:`detection_variants`.
+"""
+
+from __future__ import annotations
+
+import base64
+import binascii
+import html
+import re
+import unicodedata
+import urllib.parse
+from collections.abc import Iterator
+
+__all__ = ["detection_variants", "normalize_for_detection", "words_to_digits"]
+
+# Invisible characters: every format character (Unicode category Cf: zero-width spaces,
+# joiners, bidi marks, soft hyphen, the invisible TAG characters U+E0000-E007F...) and
+# the variation selectors are removed; blank-looking letters and symbols (braille blank,
+# Hangul fillers) count as spaces.
+_VARIATION_SELECTORS = re.compile("[\u034f\u180b-\u180d\ufe00-\ufe0f\U000e0100-\U000e01ef]")
+_BLANKS = str.maketrans(dict.fromkeys("\u2800\u3164\u115f\u1160\uffa0\u2028\u2029", " "))
+# Full stops and dots that look like a "." (third round: Greek question mark and ano
+# teleia, middle dots, one-dot leader, Armenian and Arabic full stops, dot operators),
+# folded BEFORE NFKC (which would turn U+037E into ";").
+_DOTS = str.maketrans(
+    dict.fromkeys(
+        "\u3002\uff61\u2024\ufe52\u037e\u0387\u00b7\u30fb\uff65\u2027\u0589\u06d4"
+        "\u2219\u22c5\u2e31\u2e33",
+        ".",
+    )
+)
+# Letters drawn as an "@" (NFKC would turn them into a plain "a").
+_AT_LOOKALIKES = str.maketrans(dict.fromkeys("\u24d0\u24b6\u249c", "@"))
+_SPACES = re.compile(r"\s{2,}")
+_SEPARATORS = re.compile(r"(?<=[^\W_])[._/]+(?=[^\W_])")
+# A word written one character at a time ("j e a n . d u p o n t @ ...").
+_SPACED_CHARACTERS = re.compile(r"(?<!\S)(?:\S ){5,}\S(?!\S)")
+# The letter O typed for a zero in front of digits ("O6 12 34 56 78").
+_LETTER_O_FOR_ZERO = re.compile(r"(?<![^\W\d_])[Oo](?=\d)")
+# Digit groups separated by single letters ("07x45y23z11w90", "06 a 45 b 23"): three
+# letter gaps at least (third round); "16h45" or "A1B2" alone are left alone.
+_GAP_SYMBOLS = r"[\s\-.|/_]{0,2}"
+_LETTER_GAP = re.compile(rf"{_GAP_SYMBOLS}[^\W\d_]{_GAP_SYMBOLS}")
+_LETTER_GAPS = re.compile(rf"(?<!\w)\d{{1,4}}(?:{_LETTER_GAP.pattern}\d{{1,4}}){{3,}}(?!\w)")
+_BASE64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{16,}={0,2}")
+_MAX_DECODE_ROUNDS = 3
+
+# Markup (third round): HTML comments, tags, and RFC 5322 comments glued to an address
+# ("jean(perso)@...", "jean@(bureau)exemple.fr").
+_HTML_COMMENT = re.compile(r"<!--.{0,500}?-->", re.DOTALL)
+_HTML_TAG = re.compile(r"</?[A-Za-z][^<>]{0,300}>")
+_ADDRESS_COMMENT = re.compile(
+    r"(?<=[\w.+-])\([^()\s]{1,40}\)(?=@)|(?<=@)\([^()\s]{1,40}\)(?=\w)"
+    r"|(?<![\w)])\([^()\s]{1,40}\)(?=[\w.+-]{1,64}@)"
+)
+
+# Escapes typed as text: "\u0040", "\x40", quoted-printable "=40", CSS "\40 " or
+# "\000040" (1 to 6 hex digits, then an optional white space; third round).
+_ESCAPES = re.compile(
+    r"\\u([0-9a-fA-F]{4})|\\x([0-9a-fA-F]{2})|=([0-9A-F]{2})|\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\n])?"
+)
+
+_UNITS = {
+    "zéro": 0, "zero": 0, "un": 1, "une": 1, "deux": 2, "trois": 3, "quatre": 4,
+    "cinq": 5, "six": 6, "sept": 7, "huit": 8, "neuf": 9, "dix": 10, "onze": 11,
+    "douze": 12, "treize": 13, "quatorze": 14, "quinze": 15, "seize": 16,
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "seven": 7, "eight": 8,
+    "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}  # fmt: skip
+_TENS = {
+    "vingt": 20, "vingts": 20, "trente": 30, "quarante": 40, "cinquante": 50, "soixante": 60,
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+    "eighty": 80, "ninety": 90,
+}  # fmt: skip
+_HUNDRED = frozenset({"cent", "cents", "hundred"})
+_THOUSAND = frozenset({"mille", "thousand"})
+_NUMBERS = sorted([*_UNITS, *_TENS, *_HUNDRED, *_THOUSAND], key=len, reverse=True)
+_WORD = r"\b(?:" + "|".join([*_NUMBERS, "et", "and"]) + r")\b"
+_NUMBER_WORDS = re.compile(rf"{_WORD}(?:[\s,;.-]+{_WORD})+", re.IGNORECASE)
+# One number word right before digits ("zéro 6 12 34 56 78").
+_NUMBER_WORD_BEFORE_DIGITS = re.compile(
+    r"\b(?:" + "|".join(_NUMBERS) + r")\b(?=[\s,;.-]*\d)", re.IGNORECASE
+)
+
+
+class _Number:
+    """One number being read from words: thousands, hundreds, then 0 to 99."""
+
+    def __init__(self) -> None:
+        self.thousands: int | None = None
+        self.hundreds: int | None = None
+        self.rest: int | None = None
+
+    @property
+    def empty(self) -> bool:
+        return self.thousands is None and self.hundreds is None and self.rest is None
+
+    @property
+    def compound(self) -> bool:
+        return self.thousands is not None or self.hundreds is not None
+
+    def small(self) -> int:
+        return (self.hundreds or 0) * 100 + (self.rest or 0)
+
+    def value(self) -> int:
+        return (self.thousands or 0) + self.small()
+
+    def add_thousand(self) -> bool:
+        if self.thousands is not None:
+            return False
+        self.thousands = (self.small() or 1) * 1000
+        self.hundreds = self.rest = None
+        return True
+
+    def add_hundred(self) -> bool:
+        if self.hundreds is not None or (self.rest is not None and not 1 <= self.rest <= 99):
+            return False
+        self.hundreds, self.rest = self.rest or 1, None
+        return True
+
+    def add_tens(self, value: int) -> bool:
+        if self.rest is not None:
+            return False
+        self.rest = value
+        return True
+
+    def add(self, word: str, tens: int | None) -> bool:
+        """Add ``word`` (``tens``: value of a tens word); False: it starts a new number."""
+        if word in _THOUSAND:
+            return self.add_thousand()
+        if word in _HUNDRED:
+            return self.add_hundred()
+        if tens is not None:
+            return self.add_tens(tens)
+        return self.add_unit(_UNITS[word])
+
+    def add_unit(self, value: int) -> bool:
+        rest = self.rest
+        if rest is None:
+            self.rest = value
+            return True
+        if rest >= 20 and rest % 10 == 0 and 1 <= value <= (19 if rest in (60, 80) else 9):
+            self.rest = rest + value
+            return True
+        return False
+
+
+def words_to_digits(words: list[str]) -> str:
+    """French or English number words (one number after another) as a digit string.
+
+    ``["zéro", "six", "douze"]`` → ``"0612"``; ``soixante-dix-huit`` → ``"78"``;
+    ``quatre-vingt-douze`` → ``"92"``; ``quatre mille neuf cent soixante-dix`` →
+    ``"4970"`` (third round: ``mille``/``cent``, ``thousand``/``hundred``).
+    """
+    digits: list[str] = []
+    number = _Number()
+
+    def flush() -> None:
+        nonlocal number
+        if not number.empty:
+            digits.append(str(number.value()))
+        number = _Number()
+
+    words = [word for word in words if word not in ("et", "and")]
+    index = 0
+    while index < len(words):
+        word = words[index]
+        tens = _TENS.get(word)
+        if word == "quatre" and words[index + 1 : index + 2] in (["vingt"], ["vingts"]):
+            tens, index = 80, index + 1
+        if not number.add(word, tens):
+            flush()
+            number.add(word, tens)
+        if number.rest == 0 and not number.compound:
+            flush()  # "zéro" is a digit of its own
+        index += 1
+    flush()
+    return "".join(digits)
+
+
+def _spelled_numbers(text: str) -> str:
+    """``text`` with French or English number words replaced by their digits."""
+
+    def replace(match: re.Match[str]) -> str:
+        return words_to_digits([w.lower() for w in re.findall(r"[^\W\d_]+", match.group())])
+
+    replaced = _NUMBER_WORDS.sub(replace, text)
+    return _NUMBER_WORD_BEFORE_DIGITS.sub(replace, replaced)
+
+
+def _ascii_digits(text: str) -> str:
+    """Non-ASCII digits as ASCII.
+
+    Decimal digits of any script, and digits drawn in a circle that NFKC leaves alone
+    (``❶``, ``➀``, ``⓿``).
+    """
+
+    def ascii_digit(char: str) -> str:
+        if char.isascii():
+            return char
+        value = unicodedata.digit(char, None)
+        return str(value) if value is not None else char
+
+    return "".join(ascii_digit(char) for char in text)
+
+
+def _strip_invisible(text: str) -> str:
+    kept = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    return _VARIATION_SELECTORS.sub("", kept).translate(_BLANKS)
+
+
+def normalize_for_detection(text: str) -> str:
+    """Canonical form of ``text`` for the rules (see the module).
+
+    NFKC, invisible characters removed (every Unicode format character, TAG characters
+    included), blank-looking characters made spaces, full stops and dot look-alikes made
+    ``.``, non-ASCII digits (any script, circled) made ASCII, HTML entities and URL
+    encoding decoded (a few rounds, for double encodings).
+
+    >>> normalize_for_detection("jean\uff20exemple\u3002fr \u0660\u0666 %40 &#64;")
+    'jean@exemple.fr 06 @ @'
+    """
+    normalized = unicodedata.normalize("NFKC", text.translate(_DOTS))
+    for _ in range(_MAX_DECODE_ROUNDS):
+        decoded = urllib.parse.unquote(html.unescape(normalized))
+        if decoded == normalized:
+            break
+        normalized = unicodedata.normalize("NFKC", decoded.translate(_DOTS))
+    normalized = _strip_invisible(normalized).translate(_DOTS)
+    return _ascii_digits(normalized)
+
+
+def _decoded_chunks(text: str, depth: int = 2) -> Iterator[str]:
+    """Base64 chunks of ``text`` that decode to UTF-8 text.
+
+    Standard or URL-safe, and the chunks found inside them (two levels: double base64).
+    """
+    for chunk in _BASE64.findall(text):
+        standard = chunk.replace("-", "+").replace("_", "/").rstrip("=")
+        standard += "=" * (-len(standard) % 4)
+        try:
+            decoded = base64.b64decode(standard, validate=True).decode("utf-8")
+        except (binascii.Error, ValueError):  # UnicodeDecodeError is a ValueError
+            continue
+        yield decoded
+        if depth > 1:
+            yield from _decoded_chunks(decoded, depth - 1)
+
+
+def _escaped_char(match: re.Match[str]) -> str:
+    code = int(next(group for group in match.groups() if group), 16)
+    if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+        return match.group()
+    return chr(code)
+
+
+def _unescaped(text: str) -> str:
+    return _ESCAPES.sub(_escaped_char, text)
+
+
+def _without_markup(text: str, joiner: str) -> str:
+    """HTML comments and tags replaced by ``joiner``, address comments removed."""
+    text = _HTML_TAG.sub(joiner, _HTML_COMMENT.sub(joiner, text))
+    return _ADDRESS_COMMENT.sub("", text)
+
+
+def _separated(normalized: str) -> str:
+    """Runs of spaces collapsed, ``.``/``_``/``/`` between letters or digits made spaces."""
+    return _SPACES.sub(" ", _SEPARATORS.sub(" ", _SPACES.sub(" ", normalized)))
+
+
+def _variants_of(normalized: str) -> Iterator[str]:
+    yield normalized
+    collapsed = _SPACES.sub(" ", normalized)
+    yield collapsed
+    separated = _separated(normalized)
+    yield separated
+    yield _SPACED_CHARACTERS.sub(lambda m: m.group().replace(" ", ""), collapsed)
+    yield _LETTER_O_FOR_ZERO.sub("0", separated)
+    yield _SPACES.sub(" ", _spelled_numbers(separated))
+    yield _LETTER_GAPS.sub(lambda m: _LETTER_GAP.sub(" ", m.group()), collapsed)
+
+
+def _rewritten(normalized: str) -> Iterator[str]:
+    """Forms of ``normalized`` with escapes decoded or markup removed (if any)."""
+    unescaped = _unescaped(normalized)
+    if unescaped != normalized:
+        yield normalize_for_detection(unescaped)
+    if "<" in normalized or "(" in normalized:
+        for joiner in ("", " "):
+            bare = _without_markup(normalized, joiner)
+            if bare != normalized:
+                yield bare
+                if unescaped != normalized:
+                    yield normalize_for_detection(_unescaped(bare))
+
+
+def detection_variants(text: str) -> Iterator[str]:
+    """Normalized variants of ``text`` checked by the ``pii`` detector (raw text excluded)."""
+    normalized = normalize_for_detection(text)
+    yield from _variants_of(normalized)
+    for rewritten in dict.fromkeys(_rewritten(normalized)):
+        yield from _variants_of(rewritten)
+    folded = text.translate(_AT_LOOKALIKES)
+    if folded != text:
+        yield normalize_for_detection(folded)
+    for decoded in _decoded_chunks(normalized):
+        yield from _variants_of(normalize_for_detection(decoded))
