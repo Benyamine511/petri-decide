@@ -12,7 +12,7 @@ from typing import Any
 from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
-from ..execution.egress import EgressGuard, outgoing_text
+from ..execution.egress import EgressGuard, egress_flags
 from ..execution.task import Outcome, Task
 from ..human.policies import HumanPolicy
 from ..net.engine import consume, produce
@@ -208,7 +208,7 @@ class BatchRunner:
         executor = self._executors[name]
         view, counter = state.task.view(transition.name, budget)
         if name in self._guarded:
-            flags = self._egress_guard(outgoing_text(executor, view))
+            flags = egress_flags(self._egress_guard, executor, view)
             if flags:
                 return self._egress_blocked(state, transition, name, flags)
         started = time.perf_counter()

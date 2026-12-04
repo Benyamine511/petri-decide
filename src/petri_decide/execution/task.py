@@ -70,16 +70,47 @@ class FrozenList(list[Any]):
 _IMMUTABLE = (str, bytes, int, float, complex, bool, type(None), frozenset)
 
 
+class _Cycle(Exception):
+    """A container holds itself: :func:`freeze` falls back to a deep copy."""
+
+
 def freeze(value: Any) -> Any:
-    """Deeply immutable copy of ``value`` (see the module)."""
+    """Deeply immutable copy of ``value`` (see the module).
+
+    Data that contains itself (a cycle) is copied with :func:`copy.deepcopy` instead,
+    which keeps the cycle (round 3b: it raised ``RecursionError``).
+    """
+    try:
+        return _freeze(value, set())
+    except _Cycle:
+        return copy.deepcopy(value)
+
+
+def _freeze(value: Any, active: set[int]) -> Any:
     if isinstance(value, _IMMUTABLE):
         return value
+    if isinstance(value, (Mapping, list, tuple)):
+        if id(value) in active:
+            raise _Cycle
+        active.add(id(value))
+        try:
+            return _freeze_container(value, active)
+        finally:
+            active.discard(id(value))
+    return _freeze_other(value)
+
+
+def _freeze_container(value: Any, active: set[int]) -> Any:
     if isinstance(value, Mapping):
-        return FrozenDict({k: freeze(v) for k, v in value.items()})
+        return FrozenDict({k: _freeze(v, active) for k, v in value.items()})
     if isinstance(value, list):
-        return FrozenList(freeze(v) for v in value)
-    if isinstance(value, tuple) and not hasattr(value, "_fields"):
-        return tuple(freeze(v) for v in value)
+        return FrozenList(_freeze(v, active) for v in value)
+    if not hasattr(value, "_fields"):  # a plain tuple
+        return tuple(_freeze(v, active) for v in value)
+    return _freeze_other(value)
+
+
+def _freeze_other(value: Any) -> Any:
     if isinstance(value, set):
         return frozenset(value)
     try:  # any object (Pydantic model, dataclass...): copy owned by the view

@@ -21,7 +21,9 @@ executors send), then **always** the failure summary and the task ``data``, ``ou
 (previous executor) and ``outputs`` serialized in full (JSON, and every value as
 written, numbers included): the guard does not trust what the executor declares
 (``sends_to_llm``, an incomplete ``outgoing_text()``) about what it can read (third
-round: SecOps R2-2, RevueCode RC2-1, RC2-2). A built-in LLM executor sends only the text
+round: SecOps R2-2, RevueCode RC2-1, RC2-2). The attributes of Python objects are read
+whatever their ``__str__`` shows, and what cannot be read in full blocks with the flag
+``uninspectable`` (round 3b: SecOps R3-B, RevueCode R3-N2). A built-in LLM executor sends only the text
 and the failure summary, but its call is blocked too when the task holds personal data
 elsewhere: fail-safe, opt out with ``egress_guard: false``.
 
@@ -36,8 +38,15 @@ Opt-out, for an executor allowed to read personal data (local model, under contr
 from __future__ import annotations
 
 import dataclasses
+import datetime
+import decimal
+import enum
 import json
-from collections.abc import Iterator, Mapping
+import numbers
+import uuid
+from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Set as AbstractSet
+from pathlib import PurePath
 from typing import Any
 
 from ..routing.detectors import Detector
@@ -46,9 +55,12 @@ from .task import TaskView
 
 __all__ = [
     "PROTECTIVE_DETECTORS",
+    "UNINSPECTABLE",
     "EgressGuard",
+    "Uninspectable",
     "declared_local",
     "default_outgoing_text",
+    "egress_flags",
     "guard_wanted",
     "outgoing_text",
     "sends_to_llm",
@@ -105,38 +117,132 @@ def outgoing_text(executor: object, view: TaskView) -> str:
     return text
 
 
+UNINSPECTABLE = "uninspectable"
+"""Flag of a content the guard cannot read in full (round 3b): nothing is sent."""
+
+_MAX_DEPTH = 32
+_FAITHFUL = (datetime.date, datetime.time, datetime.timedelta, decimal.Decimal, numbers.Number)
+_FAITHFUL_STR = (uuid.UUID, PurePath)
+
+
+class Uninspectable(ValueError):
+    """The guard cannot read a value in full: it blocks rather than guess (fail-closed)."""
+
+
+def egress_flags(guard: EgressGuard, executor: object, view: TaskView) -> tuple[str, ...]:
+    """Flags raised on the content ``executor`` could send; fail-closed (round 3b).
+
+    A content the guard cannot read in full (an object without readable state, an
+    iterator, nesting deeper than 32 levels), or a failure while building it (a broken
+    ``outgoing_text()``), gives the flag :data:`UNINSPECTABLE` instead of crashing the run
+    or letting the content out.
+    """
+    try:
+        text = outgoing_text(executor, view)
+    except Exception:  # noqa: BLE001 (fail-closed: what cannot be checked is not sent)
+        return (UNINSPECTABLE,)
+    return guard(text)
+
+
 def serialize_data(data: Mapping[str, Any]) -> str:
     """``data`` in full: JSON, then every value as written (``key: value`` lines).
 
     The JSON form is what an executor would typically send; the written form keeps line
-    breaks and quotes that JSON escapes. Objects (dataclasses,
-    Pydantic models...) are serialized with their fields.
+    breaks and quotes that JSON escapes. Objects are serialized with their fields:
+    dataclasses, Pydantic models, and any object's attributes (``__dict__``, private ones
+    included, and ``__slots__``), whatever its ``__str__`` shows (round 3b). The scalar
+    items of a list are also written joined by spaces, so that a value split into items
+    is checked whole. Raises :class:`Uninspectable` for what cannot be read.
     """
-    plain = _plain(data)
+    plain = _plain(data, 0, set())
     lines = [f"{path}: {value}" for path, value in _leaves(plain, "")]
     return json.dumps(plain, ensure_ascii=False, default=str) + "\n" + "\n".join(lines)
 
 
-def _plain(value: Any, depth: int = 0) -> Any:
-    """``value`` as JSON-like builtins (mappings, lists, objects with fields)."""
-    if depth > 20 or isinstance(value, (str, int, float, bool, type(None))):
+def _plain(value: Any, depth: int, active: set[int]) -> Any:
+    """``value`` as JSON-like builtins (mappings, lists, objects with their fields)."""
+    if isinstance(value, (str, int, float, bool, type(None))):
         return value
+    if depth > _MAX_DEPTH:
+        raise Uninspectable(f"content nested deeper than {_MAX_DEPTH} levels")
+    simple = _simple(value)
+    if simple is not _NOT_SIMPLE:
+        return simple
+    if id(value) in active:  # a cycle: this object is already being read
+        return "<cycle>"
+    active.add(id(value))
+    try:
+        return _container(value, depth + 1, active)
+    finally:
+        active.discard(id(value))
+
+
+_NOT_SIMPLE = object()
+
+
+def _simple(value: Any) -> Any:
+    """Values whose text is faithful, or ``_NOT_SIMPLE``."""
+    if isinstance(value, enum.Enum):
+        return _plain(value.value, 0, set())
+    if isinstance(value, _FAITHFUL):
+        return value.isoformat() if hasattr(value, "isoformat") else str(value)
+    if isinstance(value, _FAITHFUL_STR):
+        return str(value)
+    if isinstance(value, (bytes, bytearray, memoryview)):
+        return bytes(value).decode("utf-8", errors="replace")
+    if type(value) is object:  # a bare sentinel carries nothing
+        return "object"
+    return _NOT_SIMPLE
+
+
+def _container(value: Any, depth: int, active: set[int]) -> Any:
     if isinstance(value, Mapping):
-        return {str(k): _plain(v, depth + 1) for k, v in value.items()}
-    if isinstance(value, (list, tuple, set, frozenset)):
-        return [_plain(v, depth + 1) for v in value]
+        return {_key(k, depth, active): _plain(v, depth, active) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset, Sequence, AbstractSet)):
+        return [_plain(v, depth, active) for v in value]
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         fields = {f.name: getattr(value, f.name, None) for f in dataclasses.fields(value)}
-        return _plain(fields, depth + 1)
-    dump = getattr(value, "model_dump", None)  # Pydantic v2
-    if callable(dump):
-        try:
-            return _plain(dump(), depth + 1)
-        except Exception:  # noqa: BLE001 (a broken model is checked as its text)
-            return str(value)
-    if isinstance(value, bytes):
-        return value.decode("utf-8", errors="replace")
-    return str(value)
+        return _plain(fields, depth, active)
+    for method in ("model_dump", "tolist"):  # Pydantic v2, NumPy
+        dump = getattr(value, method, None)
+        if callable(dump):
+            try:
+                return _plain(dump(), depth, active)
+            except Uninspectable:
+                raise
+            except Exception:  # noqa: BLE001 (a broken dump: read the attributes instead)
+                break
+    return _plain(_attributes(value), depth, active)
+
+
+def _key(key: Any, depth: int, active: set[int]) -> str:
+    plain = _plain(key, depth, active)
+    return plain if isinstance(plain, str) else json.dumps(plain, ensure_ascii=False)
+
+
+def _attributes(value: Any) -> dict[str, Any]:
+    """Every attribute stored in ``value`` (``__dict__`` and ``__slots__``), and its text."""
+    found: dict[str, Any] = {}
+    readable = False
+    state = getattr(value, "__dict__", None)
+    if isinstance(state, Mapping):
+        readable = True
+        found.update(state)
+    for cls in type(value).__mro__:
+        slots = cls.__dict__.get("__slots__", ())
+        for slot in (slots,) if isinstance(slots, str) else slots:
+            if slot in ("__dict__", "__weakref__"):
+                continue
+            readable = True
+            name = f"_{cls.__name__.lstrip('_')}{slot}" if slot.startswith("__") else slot
+            if hasattr(value, name):
+                found[name] = getattr(value, name)
+    if not readable or isinstance(value, Iterator):
+        raise Uninspectable(f"object of type {type(value).__name__} without readable state")
+    text = str(value)
+    if " object at 0x" not in text:
+        found["__str__"] = text
+    return found
 
 
 def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
@@ -146,6 +252,9 @@ def _leaves(value: Any, path: str) -> Iterator[tuple[str, Any]]:
     elif isinstance(value, list):
         for index, item in enumerate(value):
             yield from _leaves(item, f"{path}[{index}]")
+        scalars = [str(item) for item in value if isinstance(item, (str, int))]
+        if len(scalars) > 1:
+            yield f"{path}[*]", " ".join(scalars)
     else:
         yield path, value
 
