@@ -142,3 +142,22 @@ def test_the_cue_is_looked_for_on_the_line_of_the_address_only():
 
 def test_trailing_punctuation_after_a_git_path():
     assert not detect_pii("Dépôt : git@github.com:org/repo.git, merci")
+
+
+def test_the_cue_line_ends_at_the_address_not_at_a_later_line_break():
+    assert not detect_pii("rsync : jean@exemple.fr:/contact\nfin")
+
+
+def test_a_reference_starting_with_00_does_not_hide_a_later_phone():
+    assert _has_international_phone("Ref 0021 0043 0065 puis appel +44 20 7946 0958")
+
+
+def test_an_unset_dataclass_field_is_written_as_none():
+    import dataclasses
+
+    @dataclasses.dataclass
+    class Partial:
+        mail: str
+        later: str = dataclasses.field(init=False)
+
+    assert serialize_data({"x": Partial(EMAIL)}).endswith("x.mail: " + EMAIL + "\nx.later: None")
