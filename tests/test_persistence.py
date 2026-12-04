@@ -136,7 +136,7 @@ def test_pydantic_output_survives_a_resume():
         TEMPLATE,
         executors={"llm": lambda t: Model(x=7)},
         checkpoints=store,
-        keep_finished_data=True,  # erased by default since 0.5.1
+        keep_finished_data=True,  # erased by default since 0.6.0
     )
     run = orch.run(COMPLEX, run_id="model-run")
     assert orch.resume("model-run").output == Model(x=7) == run.output

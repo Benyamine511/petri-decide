@@ -66,7 +66,7 @@ from petri_decide import FileCheckpointStore, JsonlAuditSink
 
 workflow = petri_decide.load(
     "my-project/workflow.yaml",
-    executors={"agent": lambda task: f"processed: {task.text}"},  # guarded function
+    executors={"agent": lambda task: f"processed: {task.text}"},  # egress-guarded
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
     retention="30d",
@@ -90,11 +90,12 @@ input without an `error` transition (`MalformedInput`) or an executor failure wi
 `task.record()` is not counted.
 
 At run time: local routing without an LLM; routes forbidden when a detector fires
-(`pii` spots e-mail addresses, phone numbers, IBANs, French social security numbers and
-cards with regular expressions and checksums, not names or addresses); resumption after
-a crash (an interrupted step is replayed: *at least once*); a single active run per
-`run_id`; an audit without text or model output, chained and verifiable
-(`petri-decide audit-verify`, HMAC with `PETRI_AUDIT_KEY`).
+(`pii`: e-mails, phones, IBANs, NIR, cards, addresses, birth dates, by regular
+expressions and checksums, **not names**: add `gliner-entities`); an **egress guard** on
+every executor, functions included, checks the text, data and outputs about to be sent
+(a flag sends nothing; local code declares `sends_to_llm = False`); resumption after a
+crash (*at least once*); one active run per `run_id`; an audit without text or model
+output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_KEY`).
 
 **Not guaranteed:** the quality of the answers and the accuracy of the routing, which are
 *measured* (`calibrate`, conformal prediction). Details and limits:
@@ -106,7 +107,7 @@ a crash (an interrupted step is replayed: *at least once*); a single active run 
 |---|---|
 | [Getting started](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | from hello world to a project with an LLM, step by step |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
-| [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
+| [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
 | [FAQ and troubleshooting](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | common error messages and fixes |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |

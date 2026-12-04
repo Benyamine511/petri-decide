@@ -1,4 +1,4 @@
-"""Second round of 0.5.1 (RevueCode RC-N7): edge cases of the new code, and a few old
+"""Second round of 0.6.0 (RevueCode RC-N7): edge cases of the new code, and a few old
 branches that had no test, so the coverage keeps a real margin above the CI threshold.
 """
 

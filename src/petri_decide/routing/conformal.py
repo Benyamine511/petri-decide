@@ -53,7 +53,7 @@ _EPS = 1e-12
 GLOBAL_KEY = "*"
 FORMAT_V1 = "petri-decide/conformal@1"
 FORMAT = "petri-decide/conformal@2"
-"""Current file format (0.5.1): adds ``context``, the fingerprint of the routing context."""
+"""Current file format (0.6.0): adds ``context``, the fingerprint of the routing context."""
 
 
 def _check_alpha(alpha: float) -> None:
@@ -108,7 +108,7 @@ def conformal_quantile(scores: Sequence[float], alpha: float) -> float:
     k = math.ceil(round((n + 1) * (1.0 - alpha), 9))
     if k > n:
         return 1.0
-    # A NaN score counts as the maximal nonconformity (0.5.1): NaN broke sorted() and
+    # A NaN score counts as the maximal nonconformity (0.6.0): NaN broke sorted() and
     # could LOWER the quantile, hence a coverage below 1 - alpha.
     cleaned = [1.0 if math.isnan(score) else score for score in scores]
     return sorted(cleaned)[k - 1]
@@ -132,7 +132,7 @@ class ConformalCalibration:
     ``conformal@1`` file (0.5.0) or a calibration fitted without it."""
 
     def __post_init__(self) -> None:
-        """Validate the calibration (0.5.1: the Python API is as strict as the files)."""
+        """Validate the calibration (0.6.0: the Python API is as strict as the files)."""
         _check_alpha(self.alpha)
         _check_mode(self.mode)
         labels = tuple(self.labels)
@@ -211,7 +211,7 @@ class ConformalCalibration:
     @property
     def fingerprint(self) -> str:
         """SHA-256 fingerprint of the calibration (traced in the provenance)."""
-        # 0.5.0 format (ASCII), through the package's single canonical JSON (0.5.1, m2).
+        # 0.5.0 format (ASCII), through the package's single canonical JSON (0.6.0, m2).
         payload = canonical_json(self.to_dict(), ensure_ascii=True).encode()
         return "sha256:" + hashlib.sha256(payload).hexdigest()
 
@@ -219,7 +219,7 @@ class ConformalCalibration:
     def from_dict(cls, data: Mapping[str, Any]) -> ConformalCalibration:
         """Read a calibration back; raises ``ValueError`` if the content is inconsistent.
 
-        Reads ``conformal@2`` (0.5.1) and ``conformal@1`` (0.5.0, no routing context).
+        Reads ``conformal@2`` (0.6.0) and ``conformal@1`` (0.5.0, no routing context).
         """
         if not isinstance(data, Mapping):
             raise ValueError("calibration: a JSON object is expected")
@@ -288,9 +288,9 @@ def fit_conformal(
         mode: ``"mondrian"`` (one threshold per label) or ``"global"`` (a single one).
         point: name of the point, recorded in the calibration.
         context: fingerprint of the routing context (``DecisionGate.routing_context``),
-            checked when the calibration is loaded (0.5.1). Empty: a ``conformal@1``
+            checked when the calibration is loaded (0.6.0). Empty: a ``conformal@1``
             calibration that nothing can check, written with a ``UserWarning`` (second
-            round of 0.5.1, RevueCode RC-N2); :func:`calibrate_conformal` always sets it.
+            round of 0.6.0, RevueCode RC-N2); :func:`calibrate_conformal` always sets it.
 
     Raises:
         ValueError: ``alpha`` outside ]0, 1[, unknown ``mode``, duplicate labels, unknown
@@ -355,7 +355,7 @@ class ConformalReport:
     singleton_rate: float
     """Share routed automatically (single-label set, properly calibrated)."""
     singleton_accuracy: float
-    """Accuracy on the share routed automatically; ``nan`` if nothing is (0.5.1)."""
+    """Accuracy on the share routed automatically; ``nan`` if nothing is (0.6.0)."""
     mean_set_size: float
 
 

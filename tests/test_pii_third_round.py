@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (SecOps R2-1): general mechanisms, checked on our own variants.
+"""Third round of 0.6.0 (SecOps R2-1): general mechanisms, checked on our own variants.
 
 SecOps keeps its set unseen and replays it: the variants below are written by us, one
 or more per mechanism, never copied from the review.

@@ -1,4 +1,4 @@
-"""Grouped numbers for the ``pii`` detector (0.5.1, second and third rounds).
+"""Grouped numbers for the ``pii`` detector (0.6.0, second and third rounds).
 
 A phone or card number cut into groups by ANY separator ("06|12|34|56|78",
 "(06)(12)(34)(56)(78)", "061 234 567 8", "4111 puis 1111 puis 1111 puis 1111") is found

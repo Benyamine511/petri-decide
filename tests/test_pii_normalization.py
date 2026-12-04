@@ -1,4 +1,4 @@
-"""0.5.1: the ``pii`` detector sees through disguises (SecOps C1) and stays linear (C1/M4).
+"""0.6.0: the ``pii`` detector sees through disguises (SecOps C1) and stays linear (C1/M4).
 
 The variants are those of the 0.5.0 security audit (23 bypasses, 10 controls); the
 benign texts check that the normalization does not add false positives.

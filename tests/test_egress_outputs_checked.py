@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (RevueCode RC2-1, RC2-2): everything that can leave is checked.
+"""Third round of 0.6.0 (RevueCode RC2-1, RC2-2): everything that can leave is checked.
 
 The output of a local executor (``task.output``, ``task.outputs``) reached the next LLM
 executor unchecked. The guard now checks the text, the failure summary, ``data``,

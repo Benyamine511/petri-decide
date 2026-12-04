@@ -111,10 +111,10 @@ class OpenAICompatible:
         extra_body: former name of ``settings`` (alias). Giving a name and its alias raises
             ``ValueError``.
         egress_guard: ``False`` exempts this executor from the orchestrator's egress
-            guard (0.5.1, see :mod:`petri_decide.execution.egress`): only for a model
+            guard (0.6.0, see :mod:`petri_decide.execution.egress`): only for a model
             allowed to read personal data.
         allow_insecure_http: accept plain ``http`` to a host other than the loopback
-            (0.5.1; refused by default: the key and the prompts would travel in clear).
+            (0.6.0; refused by default: the key and the prompts would travel in clear).
     """
 
     def __init__(
@@ -198,14 +198,14 @@ class OpenAICompatible:
         return f"OpenAICompatible(model={self.model!r}, base_url={self.base_url!r})"
 
     sends_to_llm = True
-    """Read by the orchestrator's egress guard (0.5.1)."""
+    """Read by the orchestrator's egress guard (0.6.0)."""
 
     def describe(self) -> dict[str, Any]:
         """Description for the provenance (without secret)."""
         return {"type": "openai", "model": self.model, "base_url": self.base_url}
 
     def outgoing_text(self, task: TaskView) -> str:
-        """User content sent for ``task`` (checked by the egress guard, 0.5.1)."""
+        """User content sent for ``task`` (checked by the egress guard, 0.6.0)."""
         return self._messages(task)[-1]["content"]
 
     def _messages(self, task: TaskView) -> list[dict[str, str]]:
@@ -257,7 +257,7 @@ class OpenAICompatible:
                     outcome["body"] = self._read(response, cancelled)
             except BaseException as exc:  # noqa: BLE001 (re-raised in the calling thread)
                 if isinstance(exc, urllib.error.HTTPError):
-                    # 0.5.1 (T-RW): the error response holds the socket; only its status
+                    # 0.6.0 (T-RW): the error response holds the socket; only its status
                     # code is used, the body is never read.
                     with contextlib.suppress(Exception):
                         exc.close()

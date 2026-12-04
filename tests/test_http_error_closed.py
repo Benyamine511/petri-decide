@@ -1,4 +1,4 @@
-"""Tests review T-RW (0.5.1): an HTTP error response is closed by ``OpenAICompatible``.
+"""Tests review T-RW (0.6.0): an HTTP error response is closed by ``OpenAICompatible``.
 
 In 0.5.0, the ``HTTPError`` raised by ``urlopen`` kept its socket open until garbage
 collection (``ResourceWarning: unclosed <socket.socket>`` for every 4xx/5xx answer).

@@ -1,4 +1,4 @@
-"""0.5.1: API, canonical JSON, typed reasons, Wilson, key rotation (RevueCode m2, m12, S1-S4, S6).
+"""0.6.0: API, canonical JSON, typed reasons, Wilson, key rotation (RevueCode m2, m12, S1-S4, S6).
 
 Red on 0.5.0:
 

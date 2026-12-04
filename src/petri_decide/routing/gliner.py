@@ -189,7 +189,7 @@ def check_task_name(value: Any, where: str) -> str:
 
 
 def check_revision(value: Any, where: str) -> str | None:
-    """Validate a Hugging Face ``revision`` (0.5.1): commit, tag or branch; ``None``: none.
+    """Validate a Hugging Face ``revision`` (0.6.0): commit, tag or branch; ``None``: none.
 
     Only a full commit (40 hexadecimal characters) **pins** the model: a branch or a tag
     can move (see :func:`is_pinned_revision` and ``petri-decide doctor``).
@@ -210,7 +210,7 @@ def is_pinned_revision(revision: str | None) -> bool:
 
 
 def unpinned_model_warning(model: str, revision: str | None, where: str) -> str | None:
-    """Warning for a Hub model not pinned by a full commit (second round of 0.5.1, E3).
+    """Warning for a Hub model not pinned by a full commit (second round of 0.6.0, E3).
 
     ``None`` for a pinned model or a local directory.
     """
@@ -249,7 +249,7 @@ def file_sha256(path: Path) -> str:
 
 
 def check_hashes(value: Any, allowed: Sequence[str], where: str) -> dict[str, str]:
-    """Validate ``sha256: {file: hex digest}`` (0.5.1) without reading any file."""
+    """Validate ``sha256: {file: hex digest}`` (0.6.0) without reading any file."""
     if value is None:
         return {}
     if not isinstance(value, Mapping):
@@ -282,7 +282,7 @@ def verify_hashes(directory: Path, hashes: Mapping[str, str], where: str) -> Non
 class GlinerRouter:
     """GLiNER2 through the ``gliner2.classification`` API (single-label task, softmax).
 
-    Thread-safe (0.5.1): the PyTorch model, possibly shared by several routers, is
+    Thread-safe (0.6.0): the PyTorch model, possibly shared by several routers, is
     serialized by its own lock, so the gates add none (``thread_safe = True``).
 
     Args:
@@ -299,13 +299,13 @@ class GlinerRouter:
             model reads, so it can be tuned like the instruction (recalibrate after a change).
         default_instruction: instruction sent when the point's instruction is empty
             (default ``""``: none, as gliner2 does).
-        revision: Hugging Face revision of ``model`` (0.5.1). A full commit (40
+        revision: Hugging Face revision of ``model`` (0.6.0). A full commit (40
             hexadecimal characters) pins the weights: without it, a new upload of the
             repository changes the model silently (``doctor`` warns).
     """
 
     thread_safe: ClassVar[bool] = True
-    """0.5.1 (RevueCode M3): serialized internally, the gates add no lock."""
+    """0.6.0 (RevueCode M3): serialized internally, the gates add no lock."""
 
     def __init__(
         self,
@@ -323,7 +323,7 @@ class GlinerRouter:
         self.supply_chain_warning = warn_supply_chain(
             unpinned_model_warning(model, self.revision, "gliner")
         )
-        """Unpinned model warning (second round of 0.5.1), listed by ``verify()``."""
+        """Unpinned model warning (second round of 0.6.0), listed by ``verify()``."""
         self.task = check_prompt_text(check_task_name(task, "gliner.task"), "gliner.task")
         self.default_instruction = check_prompt_text(
             default_instruction, "gliner.default_instruction"
@@ -506,17 +506,17 @@ class GlinerOnnxRouter:
             ``""`` sends none, exactly like the ``gliner`` router; ``None`` (default) keeps
             the historical ``"Which label fits?"`` (or ``instruction`` if given).
         sha256: ``{file: sha256}`` pinned digests of ``gliner_onnx.py``, the model file
-            and/or ``tokenizer.json`` (0.5.1), checked before ``gliner_onnx.py`` is
+            and/or ``tokenizer.json`` (0.6.0), checked before ``gliner_onnx.py`` is
             executed (``ConfigError`` on mismatch). Pin at least ``gliner_onnx.py``:
             ``doctor`` warns otherwise.
-        serialize: one inference at a time on the session (0.5.1). ``False``
+        serialize: one inference at a time on the session (0.6.0). ``False``
             (default): concurrent calls run in parallel, ``InferenceSession.run`` being
             thread-safe, like the reference runtime (onnxruntime + ``tokenizers``, no
             shared mutable state); set ``True`` for a runtime that is not.
     """
 
     thread_safe: ClassVar[bool] = True
-    """0.5.1 (RevueCode M3): the gates call this router concurrently."""
+    """0.6.0 (RevueCode M3): the gates call this router concurrently."""
 
     def __init__(
         self,
@@ -535,13 +535,13 @@ class GlinerOnnxRouter:
         if not isinstance(serialize, bool):
             raise ConfigError("gliner-onnx.serialize: expected true or false")
         self.serialize = serialize
-        """One inference at a time on the session (0.5.1)."""
+        """One inference at a time on the session (0.6.0)."""
         self.task = check_prompt_text(check_task_name(task, "gliner-onnx.task"), "gliner-onnx.task")
         _check_threads(threads)
         self.sha256 = check_hashes(
             sha256, (RUNTIME_FILE, model_file, TOKENIZER_FILE), "gliner-onnx"
         )
-        """Pinned digests, checked at construction (0.5.1)."""
+        """Pinned digests, checked at construction (0.6.0)."""
         self.supply_chain_warning = warn_supply_chain(
             None
             if RUNTIME_FILE in self.sha256
@@ -549,7 +549,7 @@ class GlinerOnnxRouter:
             f"without sha256 check; pin it: sha256: {{{RUNTIME_FILE}: <sha256sum>}} (and "
             "the model file)"
         )
-        """Unpinned export warning (second round of 0.5.1), listed by ``verify()``."""
+        """Unpinned export warning (second round of 0.6.0), listed by ``verify()``."""
         runtime, runtime_file, model_path, tokenizer_path = _load_export(
             Path(export_dir), model_file, self.sha256
         )
@@ -605,7 +605,7 @@ class GlinerOnnxRouter:
             **self._task_options,
         )
         model = self._shared.get()
-        # No lock by default: InferenceSession.run is thread-safe (0.5.1, M3).
+        # No lock by default: InferenceSession.run is thread-safe (0.6.0, M3).
         with self._shared.lock if self.serialize else contextlib.nullcontext():
             output = model.probabilities(text, [task])[self.task]
         return {str(k): float(v) for k, v in dict(output).items()}
@@ -627,7 +627,7 @@ class GlinerOnnxRouter:
     def content_fingerprint(self) -> str:
         """SHA-256 of the model file (pinned value, or computed once), for the calibration.
 
-        Second round of 0.5.1 (RevueCode RC-N1): the calibration context is bound to the
+        Second round of 0.6.0 (RevueCode RC-N1): the calibration context is bound to the
         content of the export (model, runtime, tokenizer), not to its location.
         """
         if self._model_sha256 is None:

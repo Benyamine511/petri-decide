@@ -102,7 +102,7 @@ def adjust_probabilities(
     if not logs or total <= 0.0:
         return result
     top = max(logs.values())
-    # Shift BEFORE dividing by T (0.5.1): (log p - top) <= 0, so an extreme T or bias
+    # Shift BEFORE dividing by T (0.6.0): (log p - top) <= 0, so an extreme T or bias
     # gives exp(-inf) = 0 or exp(0) = 1, never inf - inf = NaN (which min(1.0, nan) used
     # to turn into 1.0: a label at 0 could then be routed, sum up to 3).
     weights = {name: math.exp((value - top) / temperature) for name, value in logs.items()}

@@ -144,13 +144,13 @@ def test_resume_reads_a_0_3_0_checkpoint(tmp_path):
     _crashed_run(store, {"m": Reco(reco="C"), "l": [1]})
     saved = store.load("r1")
     saved["data"] = {"m": {"__pydantic__": f"{__name__}:Reco", "data": {"reco": "C"}}, "l": [1]}
-    for signed in ("mac", "text_hash"):  # unsigned format before 0.5.1
+    for signed in ("mac", "text_hash"):  # unsigned format before 0.6.0
         saved.pop(signed)
     saved["format"] = "petri-decide/checkpoint@1"
     store.save("r1", saved)
     result = Orchestrator(
         TEMPLATE, executors={"llm": _ok}, checkpoints=store, checkpoint_models=[Reco]
-    ).resume("r1", accept_unsigned=True)  # unsigned format: explicit since 0.5.1
+    ).resume("r1", accept_unsigned=True)  # unsigned format: explicit since 0.6.0
     assert result.data == {"m": Reco(reco="C"), "l": [1]}
 
 

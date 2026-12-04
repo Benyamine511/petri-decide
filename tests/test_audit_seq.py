@@ -132,7 +132,7 @@ def test_checkpoint_written_by_0_3_0_resumes_without_reusing_seq():
         )
     saved = store.load("r")
     saved.pop("seq_reserved", None)
-    for signed in ("mac", "text_hash"):  # unsigned format before 0.5.1
+    for signed in ("mac", "text_hash"):  # unsigned format before 0.6.0
         saved.pop(signed)
     saved["format"] = "petri-decide/checkpoint@1"
     store.save("r", saved)

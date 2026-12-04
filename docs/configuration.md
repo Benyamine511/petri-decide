@@ -108,7 +108,7 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
 | `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
-| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.5.1) |
+| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.6.0) |
 | `python` | `class` (required, `"module:Class"`, outside the standard library), `options` (keyword arguments); the instance must have `probabilities(text, labels, instruction)` |
 
 ## `executors`
@@ -116,22 +116,22 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 | `type` | Parameters |
 |---|---|
 | `echo` | — |
-| `python` | `callable: "module:function"` (the folder of the configuration is importable), `egress_guard` (default `true`; second round of 0.5.1) |
+| `python` | `callable: "module:function"` (the folder of the configuration is importable), `egress_guard` (default `true`; second round of 0.6.0) |
 | `openai` | `model`, `base_url`, `api_key_env`, `instructions`, `output_type` (`module:Class`), `temperature`, `max_tokens`, `timeout` (60 s, total), `settings`, `json_mode`, `headers`, `egress_guard` (default `true`), `allow_insecure_http` (default `false`: `base_url` must be `https`, or `http` to the loopback); aliases: `system`, `output_model`, `extra_body` |
 | `pydantic-ai` | same keys as `openai` (except `json_mode`, `headers`); aliases: `system`, `output_model` |
 
 Executors passed in Python (`Orchestrator(executors=...)`) replace those of the
 configuration. An executor that is passed but not referenced is an error (typo).
 
-**Egress guard (0.5.1).** Before each call of **any executor** (built-in `openai` and
-`pydantic-ai`, and since the second round of 0.5.1 Python functions and objects too, which
+**Egress guard (0.6.0).** Before each call of **any executor** (built-in `openai` and
+`pydantic-ai`, and since the second round of 0.6.0 Python functions and objects too, which
 may call a model themselves), the orchestrator runs the protective detectors of the
 workflow (`pii`, `gliner-entities` and every detector used by a constraint; the
 built-in `pii` detector when the workflow declares none, for instance without any
 routing point) on the exact content about to be sent: request text, the summary of the
 previous failures, and the task `data`, `output` and `outputs` (serialized in full and
 value by value), for every executor, built-in LLM executors included (third round of
-0.5.1: a built-in LLM executor that only sends the text is over-blocked rather than
+0.6.0: a built-in LLM executor that only sends the text is over-blocked rather than
 trusted; exempt it if its data may contain personal data on purpose). If a flag is raised, nothing is sent: the execution fails with
 `EgressBlocked` and the net follows `on_failure` (without `on_failure`, the run stops
 with `RunError`). This closes the paths the labels do not cover: `fallback`/`error`

@@ -113,7 +113,7 @@ class Interactive:
         r"""Display the task and wait for an answer.
 
         Control, format and bidi characters of the text and of the output are shown
-        escaped (``\x1b``, ``\u202e``, 0.5.1): an output manipulated by prompt injection
+        escaped (``\x1b``, ``\u202e``, 0.6.0): an output manipulated by prompt injection
         cannot rewrite the reviewer's screen.
         """
         self._show(f"[review {task.transition}] {safe_for_terminal(task.text)}")

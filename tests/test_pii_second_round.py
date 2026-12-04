@@ -1,6 +1,6 @@
-"""Second round (SecOps counter-review of 0.5.1, N2 and N4): general normalization.
+"""Second round (SecOps counter-review of 0.6.0, N2 and N4): general normalization.
 
-Red on 0.5.1 (995a08f): 22 format variants that SECURITY.md declared covered reached the
+Red on the first round of 0.6.0 (995a08f): 22 format variants that SECURITY.md declared covered reached the
 LLM (separators ``|`` ``:`` ``+`` ``–`` and parentheses between digit groups, digits
 spaced one by one, triplets, circled digits, invisible TAG characters, ``ⓐ`` for ``@``,
 written-out connectors, ``(chez)``, abbreviated street types, birth dates in words), and

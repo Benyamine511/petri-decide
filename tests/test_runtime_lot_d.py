@@ -1,4 +1,4 @@
-"""0.5.1: concurrency, observability and lifecycle (RevueCode M3, M5, M6, m3, m4, m5, m9, S7).
+"""0.6.0: concurrency, observability and lifecycle (RevueCode M3, M5, M6, m3, m4, m5, m9, S7).
 
 Red on 0.5.0:
 

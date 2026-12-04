@@ -62,7 +62,7 @@ def test_old_finished_checkpoints_are_purged_after_a_run(tmp_path):
     store.save("interrompu", {"finished": False})
     _age(store, "vieux", 2 * 86400)
     _age(store, "interrompu", 3 * 86400)
-    orch.close()  # 0.5.1: the purge runs in the background; close() waits for it
+    orch.close()  # 0.6.0: the purge runs in the background; close() waits for it
     orch._checkpointing._last_purge = float("-inf")  # lift the "once a minute" limit
     orch.run(COMPLEX, run_id="nouveau")
     orch.close()

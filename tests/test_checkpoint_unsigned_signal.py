@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (SecOps R2-3): a keyless resume is signalled clearly.
+"""Third round of 0.6.0 (SecOps R2-3): a keyless resume is signalled clearly.
 
 Without audit key, the checkpoint ``mac`` is a plain SHA-256: anyone who can write the
 store can alter a ``checkpoint@2`` and recompute it. Such a resume cannot be refused

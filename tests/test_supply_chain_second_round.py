@@ -1,6 +1,6 @@
-"""Second round of 0.5.1 (SecOps E3): unpinned models are warned by default.
+"""Second round of 0.6.0 (SecOps E3): unpinned models are warned by default.
 
-In 0.5.1 ``revision`` (GLiNER) and ``sha256`` (ONNX export) were optional and only
+In the first round of 0.6.0 ``revision`` (GLiNER) and ``sha256`` (ONNX export) were optional and only
 ``petri-decide doctor`` mentioned their absence. Now the router or detector warns when
 it is built (:class:`SupplyChainWarning`, also logged) and ``verify()`` lists it.
 """

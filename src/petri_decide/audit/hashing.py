@@ -13,10 +13,10 @@ to another. :func:`canonical` therefore reduces a value to pure JSON before hash
   collision, for example ``{1: ..., "1": ...}``, is refused);
 * any other value raises ``TypeError`` (in 0.3.0: ``repr``, which often contains a
   memory address, hence a different fingerprint at every execution);
-* ``NaN`` and infinities raise ``ValueError`` (0.5.1: they are not JSON).
+* ``NaN`` and infinities raise ``ValueError`` (0.6.0: they are not JSON).
 
 :func:`canonical_json` is the **single** serialization behind every fingerprint of the
-package (0.5.1, RevueCode m2): configuration and value fingerprints (spaced separators,
+package (0.6.0, RevueCode m2): configuration and value fingerprints (spaced separators,
 0.3.0 format), audit chaining and checkpoint MAC (``compact=True``), conformal
 calibration (``ensure_ascii=True``, 0.5.0 format). The formats are unchanged for the
 values that 0.5.0 accepted.
@@ -94,7 +94,7 @@ def canonical(value: Any) -> Any:
 
 
 def canonical_json(value: Any, *, compact: bool = False, ensure_ascii: bool = False) -> str:
-    """Canonical JSON text of ``value``: the basis of every fingerprint (0.5.1, m2).
+    """Canonical JSON text of ``value``: the basis of every fingerprint (0.6.0, m2).
 
     Keys sorted, value reduced by :func:`canonical` (``TypeError`` for a value without
     canonical form, never ``repr``), ``NaN``/infinities refused (``ValueError``).

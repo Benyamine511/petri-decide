@@ -214,15 +214,15 @@ class TauRow:
     """Share **routed automatically** (probability ≥ tau). Not to be confused with the
     conformal coverage (true label in the predicted set, :class:`ConformalReport`)."""
     accuracy: float
-    """Accuracy on the share routed automatically; ``nan`` when nothing is routed (0.5.1:
+    """Accuracy on the share routed automatically; ``nan`` when nothing is routed (0.6.0:
     0.5.0 said 0.0, which read as "0 % correct")."""
     fallback_rate: float
     routed: int = 0
-    """Number of examples routed automatically (0.5.1): basis of :attr:`accuracy_lower`."""
+    """Number of examples routed automatically (0.6.0): basis of :attr:`accuracy_lower`."""
 
     @property
     def accuracy_lower(self) -> float:
-        """95 % Wilson lower bound of :attr:`accuracy` (0.5.1); 0 if nothing is routed."""
+        """95 % Wilson lower bound of :attr:`accuracy` (0.6.0); 0 if nothing is routed."""
         if self.routed <= 0 or math.isnan(self.accuracy):
             return 0.0
         return wilson_lower_bound(round(self.accuracy * self.routed), self.routed)
@@ -251,7 +251,7 @@ def shared_examples(
     must be **disjoint**.
     """
     seen = {_normalized(sample.text) for sample in calibration}
-    shared: dict[str, None] = {}  # ordered set: linear (0.5.1, S7; a list was O(n²))
+    shared: dict[str, None] = {}  # ordered set: linear (0.6.0, S7; a list was O(n²))
     for sample in evaluation:
         if _normalized(sample.text) in seen:
             shared.setdefault(sample.text)
@@ -318,7 +318,7 @@ unreliable estimate (wide confidence interval)."""
 
 
 def wilson_lower_bound(successes: int, n: int, z: float = 1.959963984540054) -> float:
-    """Lower bound of the Wilson score interval (95 % by default) of a proportion (0.5.1).
+    """Lower bound of the Wilson score interval (95 % by default) of a proportion (0.6.0).
 
     ``0.0`` when ``n == 0``. Example: 9 correct out of 10 → about 0.596; 190 out of 200 →
     about 0.910: the same observed accuracy is far less certain on few examples.
@@ -343,7 +343,7 @@ def recommend_tau(
     returns the one with the highest automatic routing; on a tie, the highest ``tau``
     (more cautious on new data). ``None`` if no threshold reaches the target.
 
-    Since 0.5.1 (RevueCode S4) a row holds the target when the **95 % Wilson lower
+    Since 0.6.0 (RevueCode S4) a row holds the target when the **95 % Wilson lower
     bound** of its accuracy (:attr:`TauRow.accuracy_lower`) reaches it, so that 9 lucky
     examples out of 10 no longer win against 190 out of 200. ``conservative=False``
     restores the 0.5.0 rule (observed accuracy, optimistic on the calibration set).
@@ -351,7 +351,7 @@ def recommend_tau(
     Raises:
         ValueError: ``target_accuracy`` outside ]0, 1]; in conservative mode, a row that
             routes examples but has no :attr:`TauRow.routed` (built by hand, as with
-            0.5.0): the Wilson bound needs that count (second round of 0.5.1, RC-N3; it
+            0.5.0): the Wilson bound needs that count (second round of 0.6.0, RC-N3; it
             silently returned ``None``). Pass ``routed=``, or ``conservative=False``.
     """
     if not 0.0 < target_accuracy <= 1.0:

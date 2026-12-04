@@ -13,13 +13,13 @@ detects it.
   recovered by trying a dictionary of texts.
 * **Without a key** (default), chaining uses SHA-256 (``sha256:`` prefix): it detects
   accidents and naive edits, but **not** someone able to rewrite the whole file, who can
-  recompute the whole chain. Since 0.5.1 no content fingerprint is written without a key
+  recompute the whole chain. Since 0.6.0 no content fingerprint is written without a key
   (``input_hash`` is ``"unkeyed"``; ``content_hash``, ``output_hash`` and ``error_hash``
   are absent): a plain SHA-256 of a phone number is found back by enumeration.
-* **Across runs** (0.5.1), each ``run_started`` carries the orchestrator instance
+* **Across runs** (0.6.0), each ``run_started`` carries the orchestrator instance
   (``extra.instance``, random) and its run counter (``extra.instance_seq``): deleting a
   whole run, or copying a run into another file, leaves a gap that :func:`verify_audit`
-  reports. Since the second round of 0.5.1, the ``run_started`` of an instance are
+  reports. Since the second round of 0.6.0, the ``run_started`` of an instance are
   emitted in the order of their number (runs moved out of order are refused), and
   :class:`~petri_decide.JsonlAuditSink` keeps the head of each instance in ``FILE.head``:
   the last runs deleted (tail truncation) are reported. Limit: a rollback of both the
@@ -76,15 +76,15 @@ DEFAULT_AUDIT_KEY_ENV = "PETRI_AUDIT_KEY"
 
 MIN_KEY_LENGTH = 16
 MIN_KEY_BITS = 64
-"""Below this estimated entropy, a key is refused (``"k" * 32``: 0 bit), 0.5.1.
+"""Below this estimated entropy, a key is refused (``"k" * 32``: 0 bit), 0.6.0.
 
-Since the second round of 0.5.1 the estimate discounts sequences, keyboard rows, runs,
+Since the second round of 0.6.0 the estimate discounts sequences, keyboard rows, runs,
 repeated blocks and common words (``"abcd…"``, ``"azerty…"``, ``"0123…"``,
 ``"password…"``)."""
 RECOMMENDED_KEY_BITS = 128
 """Below this estimate, ``doctor`` warns; ``secrets.token_urlsafe(32)`` gives about 200."""
 UNKEYED = "unkeyed"
-"""``input_hash`` written without audit key (0.5.1): no reversible fingerprint."""
+"""``input_hash`` written without audit key (0.6.0): no reversible fingerprint."""
 _PLAIN = "sha256:"
 _KEYED = "hmac-sha256:"
 
@@ -92,7 +92,7 @@ _KEYED = "hmac-sha256:"
 def canonical_json(value: Any) -> str:
     """Canonical JSON (sorted keys, no spaces): basis of the chaining fingerprints.
 
-    Since 0.5.1 the compact form of :func:`petri_decide.audit.hashing.canonical_json`:
+    Since 0.6.0 the compact form of :func:`petri_decide.audit.hashing.canonical_json`:
     ``TypeError`` for a value without canonical form (0.5.0 used ``repr``), ``ValueError``
     for ``NaN`` or an infinity.
     """
@@ -104,7 +104,7 @@ def resolve_audit_key(
 ) -> Secret | None:
     """Given key, otherwise the ``key_env`` environment variable if set, otherwise ``None``.
 
-    A key that is too short, or whose estimated entropy is below ``MIN_KEY_BITS`` (0.5.1),
+    A key that is too short, or whose estimated entropy is below ``MIN_KEY_BITS`` (0.6.0),
     is refused with a message that does not contain its value.
 
     Args:
@@ -203,7 +203,7 @@ class AuditHasher:
         return self._digest(self._chain_key, canonical_json(body))
 
     def checkpoint_mac(self, state: Mapping[str, Any]) -> str:
-        """Signature of a checkpoint (0.5.1): every field except ``mac``.
+        """Signature of a checkpoint (0.6.0): every field except ``mac``.
 
         Computed on the JSON form (what the stores keep), so that a reloaded checkpoint
         gives the same value.
@@ -212,7 +212,7 @@ class AuditHasher:
         return self._digest(self._checkpoint_key, canonical_json(body))
 
     def fingerprint_text(self, text: str) -> str | None:
-        """Content fingerprint for the audit: HMAC with a key, ``None`` without (0.5.1)."""
+        """Content fingerprint for the audit: HMAC with a key, ``None`` without (0.6.0)."""
         return self.text(text) if self.keyed else None
 
     def fingerprint_value(self, value: Any) -> str | None:
@@ -221,7 +221,7 @@ class AuditHasher:
         return self._digest(self._content_key, payload) if self.keyed else None
 
     def seal(self, event: AuditEvent) -> AuditEvent:
-        """Return ``event`` completed with its ``key_id`` (with a key, 0.5.1) and ``hash``."""
+        """Return ``event`` completed with its ``key_id`` (with a key, 0.6.0) and ``hash``."""
         if self._key_id is not None:
             event = replace(event, key_id=self._key_id)
         return replace(event, hash=self.event_hash(event.to_dict()))
@@ -231,7 +231,7 @@ class AuditHasher:
 
 
 class RunStatus(StrEnum):
-    """Status of a run in :class:`AuditVerification` (0.5.1, RevueCode S1).
+    """Status of a run in :class:`AuditVerification` (0.6.0, RevueCode S1).
 
     English names, serialized values kept since 0.4: ``FINISHED == "terminé"``,
     ``INCOMPLETE == "incomplet"``.
@@ -242,7 +242,7 @@ class RunStatus(StrEnum):
 
 
 class FileMode(StrEnum):
-    """Fingerprints found in an audit file (0.5.1; values kept since 0.4)."""
+    """Fingerprints found in an audit file (0.6.0; values kept since 0.4)."""
 
     HMAC = "hmac-sha256"
     SHA256 = "sha256"
@@ -270,7 +270,7 @@ class AuditVerification:
     key_missing: bool = False
     """True if the file is signed but no key was given to verify it."""
     key_ids: tuple[str, ...] = ()
-    """Identifiers of the keys that signed the events (``key_id``, 0.5.1), sorted."""
+    """Identifiers of the keys that signed the events (``key_id``, 0.6.0), sorted."""
 
     def summary(self) -> str:
         """Readable summary: status, file content and whether a key was used."""
@@ -399,7 +399,7 @@ def verify_audit(
         source: path of a JSON Lines file, or sequence of events (``AuditEvent`` or
             ``dict``).
         key: audit key (``str`` or :class:`Secret`).
-        keys: other audit keys (0.5.1, key rotation): each signed event is checked with
+        keys: other audit keys (0.6.0, key rotation): each signed event is checked with
             the key whose identifier it carries (``key_id``); an event of 0.5.0 (without
             ``key_id``) is accepted if one of the keys verifies it.
         key_env: variable read if ``key`` is absent (``None``: never).
@@ -492,9 +492,9 @@ class _AuditCheck:
         track.last_kind = kind
 
     def _note_instance(self, label: str, run_id: str, extra: Any, claimed: str) -> None:
-        """Record the instance counter of a ``run_started`` (0.5.1, cross-run chain)."""
+        """Record the instance counter of a ``run_started`` (0.6.0, cross-run chain)."""
         if not isinstance(extra, Mapping) or "instance" not in extra:
-            return  # audit written before 0.5.1
+            return  # audit written before 0.6.0
         instance, number = extra.get("instance"), extra.get("instance_seq")
         if not isinstance(instance, str) or isinstance(number, bool) or not isinstance(number, int):
             self.errors.append(f"{label}: invalid instance or instance_seq")
@@ -616,7 +616,7 @@ class _AuditCheck:
             self.errors.append(f"{label}: unknown fingerprint format")
 
     def _check_signature(self, label: str, claimed: str, data: Mapping[str, Any]) -> None:
-        """HMAC of a signed event, with the key named by its ``key_id`` (0.5.1, S6)."""
+        """HMAC of a signed event, with the key named by its ``key_id`` (0.6.0, S6)."""
         key_id = data.get("key_id")
         if isinstance(key_id, str):
             self.key_ids.add(key_id)
@@ -628,7 +628,7 @@ class _AuditCheck:
                 )
                 return
             candidates = [hasher]
-        else:  # written before 0.5.1: any of the given keys
+        else:  # written before 0.6.0: any of the given keys
             candidates = list(self.by_id.values())
         if not any(hmac.compare_digest(claimed, h.event_hash(data)) for h in candidates):
             self.errors.append(f"{label}: invalid signature (modified event or other key)")

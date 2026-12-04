@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (SecOps E3): the strict supply-chain mode is real and documented.
+"""Third round of 0.6.0 (SecOps E3): the strict supply-chain mode is real and documented.
 
 Pinning stays a warning by default: refusing an unpinned model or an export without
 ``sha256:`` would break every existing configuration, and petri-decide cannot know the

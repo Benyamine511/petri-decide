@@ -1,4 +1,4 @@
-"""Second round of 0.5.1 (Tests T2-1, T2-2): safety properties that no test locked.
+"""Second round of 0.6.0 (Tests T2-1, T2-2): safety properties that no test locked.
 
 * T2-1: on a malformed input, a detector that raises (or returns something else than
   ``False``) raises its flag (fail-closed); the mutant that turns it fail-open survived.

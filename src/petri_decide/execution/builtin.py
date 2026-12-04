@@ -44,7 +44,7 @@ class EchoExecutor:
 class PythonExecutor:
     """Wrap a Python function ``(TaskView) -> output`` designated by its path.
 
-    Like any executor, it is egress-guarded (0.5.1) unless the function declares
+    Like any executor, it is egress-guarded (0.6.0) unless the function declares
     ``sends_to_llm = False`` or ``egress_guard`` is false.
 
     Args:

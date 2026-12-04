@@ -423,7 +423,7 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     )
     _check_reviewers(orchestrator, args)
     items = _read_items(args.input)
-    # 0.5.1: close() waits for the background purge and closes the audit file.
+    # 0.6.0: close() waits for the background purge and closes the audit file.
     with orchestrator:
         results = orchestrator.run_many(
             [
@@ -698,7 +698,7 @@ def _calibrate_conformal(
 
 
 def _finite(value: float) -> float | None:
-    """``None`` instead of ``nan`` in JSON output (nothing measured, 0.5.1)."""
+    """``None`` instead of ``nan`` in JSON output (nothing measured, 0.6.0)."""
     return None if math.isnan(value) else value
 
 

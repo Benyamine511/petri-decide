@@ -1,6 +1,6 @@
-"""Names removed from a module in 0.5.1, still importable with a warning (internal).
+"""Names removed from a module in 0.6.0, still importable with a warning (internal).
 
-Second round of 0.5.1 (RevueCode RC-N4): the split of ``orchestrator`` and
+Second round of 0.6.0 (RevueCode RC-N4): the split of ``orchestrator`` and
 ``config.loader`` (m10) had removed 11 constants that 0.5.0 re-exported there. They are
 served again by a module ``__getattr__`` that emits a ``DeprecationWarning`` naming the
 module to import them from.
@@ -42,7 +42,7 @@ def moved(module: str, names: Mapping[str, str]) -> Callable[[str], Any]:
         if target is None:
             raise AttributeError(f"module {module!r} has no attribute {name!r}")
         warnings.warn(
-            f"{module}.{name} is deprecated (moved in 0.5.1): import it from {target}",
+            f"{module}.{name} is deprecated (moved in 0.6.0): import it from {target}",
             DeprecationWarning,
             stacklevel=2,
         )

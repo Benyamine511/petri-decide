@@ -63,7 +63,7 @@ class AuditEvent:
     final_state: str | None = None
     extra: dict[str, Any] = field(default_factory=dict)
     key_id: str | None = None
-    """Non-secret identifier of the audit key that signed the event (0.5.1, key rotation:
+    """Non-secret identifier of the audit key that signed the event (0.6.0, key rotation:
     ``verify_audit(keys=[old, new])``); absent without key."""
     prev_hash: str | None = None
     """Fingerprint (``hash``) of the previous event of the same run; absent for the first."""

@@ -57,7 +57,7 @@ _ROUTER_EXTRAS = {"gliner": "gliner", "gliner-onnx": "onnx"}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 SAFE_TRANSFORMERS = (5, 10, 0)
 """First transformers without the advisories known for 4.x (PYSEC-2026-2288, -2289, -2290,
--3929; measured with pip-audit, 0.5.1)."""
+-3929; measured with pip-audit, 0.6.0)."""
 _SUPPLY = "supply chain"
 
 
@@ -214,7 +214,7 @@ def _local_model(model: str, base_dir: Path) -> bool:
 
 
 def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
-    """GLiNER models without pinned revision, ONNX exports without SHA-256 (0.5.1, E3)."""
+    """GLiNER models without pinned revision, ONNX exports without SHA-256 (0.6.0, E3)."""
     from .routing.gliner import DEFAULT_MODEL, RUNTIME_FILE, is_pinned_revision
 
     pinned: list[tuple[str, str, Any]] = []

@@ -1,6 +1,6 @@
-"""Second round of 0.5.1 (SecOps F1/N6): tail truncation and reordering of runs.
+"""Second round of 0.6.0 (SecOps F1/N6): tail truncation and reordering of runs.
 
-0.5.1 detected a whole run deleted in the middle of an instance, but neither the
+The first round of 0.6.0 detected a whole run deleted in the middle of an instance, but neither the
 deletion of its last run(s) (tail truncation) nor runs moved out of order. Now:
 
 * each instance emits its ``run_started`` in the order of ``instance_seq``, and

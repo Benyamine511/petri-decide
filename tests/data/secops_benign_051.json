@@ -1,5 +1,5 @@
 {
-"source": "SecOps counter-review 0.5.1, fp/build_corpus.py (seed 51), 277 benign FR/EN texts",
+"source": "SecOps counter-review 0.6.0, fp/build_corpus.py (seed 51), 277 benign FR/EN texts",
 "texts": [
 {
 "cat": "dates",

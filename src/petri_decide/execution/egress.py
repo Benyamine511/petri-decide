@@ -1,4 +1,4 @@
-"""Egress guard (0.5.1): the last check before content leaves for an LLM executor.
+"""Egress guard (0.6.0): the last check before content leaves for an LLM executor.
 
 The decision gate protects **labels**; personal data could still reach a model through
 paths the gate never saw: a ``fallback`` or ``error`` transition leading to an LLM, a
@@ -11,7 +11,7 @@ the exact user content an LLM executor is about to send. If a flag is raised, no
 sent: the execution fails with :class:`~petri_decide.errors.EgressBlocked` and the net
 decides what comes next (``on_failure``), as for any failure.
 
-Every executor is guarded (second round of 0.5.1): the built-in ``openai`` and
+Every executor is guarded (second round of 0.6.0): the built-in ``openai`` and
 ``pydantic-ai`` ones and **any Python function or object**, which may call a model
 itself (the README's ``executors={"llm": analyze}``). Only an executor that declares
 ``sends_to_llm = False`` (local code; the built-in ``echo``) is left out. The content

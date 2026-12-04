@@ -4,14 +4,65 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
-## 0.5.1 — 2026-11-28
+## 0.6.0 — 2026-12-04
 
 Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the
-findings of the counter-review of 0.5.1 (second round, below). Several fixes change a
-default or refuse what 0.5.0 accepted: read
-[docs/migration-0.5.1.md](docs/migration-0.5.1.md) before upgrading.
+findings of two counter-reviews (second and third rounds, below). Several fixes change a
+default or refuse what 0.5.0 accepted, hence a minor version: read
+[docs/migration-0.6.0.md](docs/migration-0.6.0.md) before upgrading; every breaking
+change is listed under "Changed (breaking...)" below and has a row, with its restore
+line, in the guide.
 
-### Second round (counter-review of 0.5.1)
+These fixes were first prepared as 0.5.1, which was never published: its notes are
+merged into 0.6.0.
+
+### Third round (second counter-review)
+
+- **Everything an executor can send is checked** (SecOps R2-2, RevueCode RC2-1, RC2-2):
+  the egress guard checks the request text, the failure summary and the task `data`,
+  `output` and `outputs` for **every** executor, whatever it declares
+  (`sends_to_llm = True`, its own `outgoing_text()`): a local executor's output holding
+  personal data no longer reaches the next LLM executor. The values are serialized in
+  full and walked one by one (`key: value` lines), so a JSON escape or a number
+  serialization cannot hide them. Built-in LLM executors are checked too (over-blocking
+  rather than trust; exempt them with `egress_guard: false` if their data may hold
+  personal data on purpose). Limit: a datum split between the request text and the data
+  is not recombined (SECURITY.md).
+- `pii` detector, general mechanisms (SecOps R2-1): HTML tags and comments and address
+  comments such as `(perso)` removed, CSS escapes (`\40`) decoded, punctuation
+  lookalikes (Greek question mark, ideographic full stop, middle dots) read as dots,
+  IBANs cut by line breaks or linking words, ISO birth dates and birth keywords in seven
+  languages, numbers in words with `cent` / `mille` / `hundred` / `thousand`, digit
+  groups separated by single letters. False alarms fixed: English street noun phrases
+  (`5 Wall Street analyses`), `2 boulevard designs`, codes glued to two capitals (ISIN).
+  Generalized rules (RevueCode): SSH/SCP remotes `user@host:path` recognized by their
+  structure (no user list), country-code domains after `chez`, progressions of any
+  length.
+- Detector refactored (RevueCode RC2-4): split into `_pii_text` (normalization) and
+  `_pii_numbers` (digit groups); radon: no function rated C or worse (was D 22 for
+  `_gap_kind`, 6 functions rated C), average complexity B 6.77 → A 4.48, maintainability
+  index of `detectors.py` 24.79 → 53.22.
+- Calibration context (RevueCode RC2-3): the `sha256:` pins stay out of it (their
+  content is already there through the model, runtime and tokenizer fingerprints):
+  pinning after a calibration, or in another case, keeps it.
+- Keyless resume (SecOps R2-3): the `CheckpointIntegrityWarning` (and its log) names the
+  run, says that an alteration would not be detected, and points to
+  `require_audit_key=True` / `--require-audit-key`, the opt-in strict mode that refuses
+  it.
+- Supply chain (SecOps E3): pinning stays a warning by default (refusing would break
+  every unpinned configuration, and petri-decide cannot know the right commit or
+  digest); SECURITY.md states the risk level and the strict mode
+  `-W error::petri_decide.SupplyChainWarning` (or `PYTHONWARNINGS`), tested.
+- A router `content_fingerprint()` that returns neither a `str` nor `None` is refused
+  (`ConfigError`), and `DecisionGate.decide(content_hash=...)` requires a `str`
+  (`TypeError`) (Tests T3-1).
+- Documentation: the detector timing is the measured one (RevueCode RC2-5).
+- Tests: one red test per finding before its fix; mutation survivors killed (Tests
+  T3-1); strict assertions restored (T3-2); the skip count without onnx is the same in
+  the progress line and the summary (a module-level `importorskip` became a `skipif`
+  mark, T3-3).
+
+### Second round (first counter-review)
 
 - **Every executor is egress-guarded** (SecOps N1): Python functions and objects too,
   not only `openai` / `pydantic-ai` (a function can call a model itself). For an
@@ -68,7 +119,9 @@ default or refuse what 0.5.0 accepted: read
 - `doctor` reports a `pydantic-ai` provider model without `base_url` as "key read by the
   provider itself" instead of "no key (local server localhost)".
 - Mutation score of `gate` and `conformal` (mutmut 3.9.0, whole test suite, same method
-  on both versions): 82.20 % (522/635) on 0.5.0 → 89.85 % (841/936) on 0.5.1 (T2-7).
+  on every version): 82.20 % (522/635) on 0.5.0 → 89.85 % (841/936) after the first
+  round → 90.48 % (874/966) after the second round (`6aea400`), measured by the test
+  review (T2-7, T3-4).
 
 ### Changed (breaking, safety or reliability)
 
@@ -139,6 +192,15 @@ default or refuse what 0.5.0 accepted: read
   (`Orchestrator.implicit_reviewers`, `Orchestrator.stats`) (RevueCode m9, m10).
 - Signed audit events carry `key_id`; `verify_audit(path, keys=[old], key=new)` and
   `audit-verify --previous-key-env` verify a file spanning a key rotation (RevueCode S6).
+- **(third round)** The egress guard checks the task `data`, `output` and `outputs` for
+  every executor, built-in LLM executors included (SecOps R2-2, RevueCode RC2-1).
+- **(third round)** The `pii` detector flags new forms of the formats it covers (HTML
+  markup, CSS escapes, punctuation lookalikes, IBANs over several lines, ISO birth dates,
+  numbers with `mille`, digits separated by letters): texts that went through now raise
+  `pii` (SecOps R2-1).
+- **(third round)** A router `content_fingerprint()` returning neither `str` nor `None`
+  raises `ConfigError`; `DecisionGate.decide(content_hash=...)` with a non-`str` raises
+  `TypeError` (Tests T3-1).
 
 ### Security
 
@@ -147,7 +209,7 @@ default or refuse what 0.5.0 accepted: read
   encoding decoded, runs of spaces, `/` `_` `.` separators, connector words between
   digit groups, French numbers written in words, base64 chunks) and detects street
   addresses and dates of birth. On the 33 variants of the security audit, 23 reached the
-  LLM with 0.5.0, 0 with 0.5.1; 0 false alarm on 891 texts without personal data
+  LLM with 0.5.0, 0 after the first round; 0 false alarm on 891 texts without personal data
   (SecOps C1).
 - E-mail regular expression anchored: 12.4 s → 0.013 s on a 20,000-character input
   (ReDoS, SecOps M4, RevueCode C1).

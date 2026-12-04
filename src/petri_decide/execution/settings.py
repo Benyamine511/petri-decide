@@ -72,7 +72,7 @@ LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "0.0.0.0"})
 
 
 def check_base_url(base_url: object, allow_insecure_http: bool = False) -> str:
-    """Validate the address of an LLM server (0.5.1, SecOps F4).
+    """Validate the address of an LLM server (0.6.0, SecOps F4).
 
     Only ``http`` and ``https`` are accepted (no ``file:``, no ``ftp:``), with a host.
     Plain ``http`` to a host other than the loopback sends the key and the prompts in

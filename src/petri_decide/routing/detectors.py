@@ -23,9 +23,9 @@ Found by ``detect_pii``:
   ``221 Baker Street``; types that are everyday words, such as ``place`` or ``cours``,
   need a capitalized name) and dates of birth introduced by ``né le``, ``née le``,
   ``date de naissance``, ``date of birth``, ``DOB`` or ``born on``, in digits or with the
-  month in words (0.5.1).
+  month in words (0.6.0).
 
-**Normalization (0.5.1).** The rules are applied to the raw text **and** to normalized
+**Normalization (0.6.0).** The rules are applied to the raw text **and** to normalized
 variants, so that a copy-paste or a disguise does not hide a format the module covers:
 Unicode NFKC, every invisible format character removed (Unicode category Cf: zero-width
 spaces, soft hyphens, bidi marks, TAG characters), blank-looking characters made spaces,
@@ -56,7 +56,7 @@ from collections.abc import Callable
 
 from ._pii_numbers import has_grouped_number, luhn_ok
 from ._pii_text import detection_variants, normalize_for_detection
-from ._pii_text import words_to_digits as _words_to_digits  # noqa: F401 (tests, 0.5.1)
+from ._pii_text import words_to_digits as _words_to_digits  # noqa: F401 (tests, 0.6.0)
 
 __all__ = [
     "BUILTIN_DETECTORS",

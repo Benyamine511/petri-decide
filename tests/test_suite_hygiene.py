@@ -148,7 +148,7 @@ def test_former_duplicates_are_gone(name):
     assert name not in (TESTS / "test_gate.py").read_text(encoding="utf-8")
 
 
-# -- T3-3 (third round of 0.5.1): skips counted the same way everywhere ----------------
+# -- T3-3 (third round of 0.6.0): skips counted the same way everywhere ----------------
 
 
 # Modules of extras outside ``[dev]`` (``[onnx]``, ``[gliner]``): absent from the CI job

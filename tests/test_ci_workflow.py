@@ -74,7 +74,7 @@ def test_publish_uses_trusted_publishing_without_a_token():
     publish = workflow["jobs"]["publish"]
     assert publish["permissions"] == {"id-token": "write"}
     assert publish["environment"]["name"] == "pypi"
-    # 0.5.1: also after the provenance attestation (exact list: Tests T2-6).
+    # 0.6.0: also after the provenance attestation (exact list: Tests T2-6).
     assert publish["needs"] == ["build", "attest"]
     assert workflow["jobs"]["attest"]["needs"] == "build"
     steps = publish["steps"]

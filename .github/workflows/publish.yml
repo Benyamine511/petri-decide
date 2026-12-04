@@ -1,12 +1,12 @@
 # Publication of petri-decide on PyPI with Trusted Publishing (OpenID Connect).
 #
-# Triggered by pushing a version tag (v0.5.1, ...). No PyPI token is stored: PyPI trusts
+# Triggered by pushing a version tag (v0.6.0, ...). No PyPI token is stored: PyPI trusts
 # this workflow once a "trusted publisher" is declared on pypi.org for the project
 # (owner Benyamine511, repository petri-decide, workflow publish.yml, environment pypi).
 # The tag must match the version in src/petri_decide/_version.py (single source),
 # otherwise nothing is published.
 #
-# Supply chain (0.5.1, SecOps M6): actions pinned by commit, checkout without token,
+# Supply chain (0.6.0, SecOps M6): actions pinned by commit, checkout without token,
 # build tools pinned with hashes, build provenance attested in a separate job, PEP 740
 # attestations by the publishing action. To check on GitHub (not in this file): tag
 # protection for v*, required reviewers on the "pypi" environment.

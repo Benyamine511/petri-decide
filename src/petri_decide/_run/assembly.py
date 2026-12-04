@@ -158,7 +158,7 @@ def build_egress_guard(
     enabled: bool,
     exempt: Iterable[str],
 ) -> tuple[EgressGuard, frozenset[str]]:
-    """Egress guard (0.5.1): protective detectors and guarded executors.
+    """Egress guard (0.6.0): protective detectors and guarded executors.
 
     Protective detectors: those used by a constraint of their point, plus ``pii`` and
     ``gliner-entities`` wherever they are declared; the built-in ``pii`` detector when
@@ -200,7 +200,7 @@ def egress_warnings(
     guard: EgressGuard,
     guarded: frozenset[str],
 ) -> tuple[str, ...]:
-    """``verify`` warnings on the paths to LLM executors (0.5.1)."""
+    """``verify`` warnings on the paths to LLM executors (0.6.0)."""
     warnings: list[str] = []
     llm = {name for name, e in executors.items() if sends_to_llm(e)}
     for name in sorted(set(executors) - guarded):
@@ -274,7 +274,7 @@ def executors_reachable(net: Net, start: str) -> set[str]:
 
 
 def supply_chain_warnings(gates: Mapping[str, DecisionGate]) -> tuple[str, ...]:
-    """``verify`` warnings for unpinned models (second round of 0.5.1, SecOps E3)."""
+    """``verify`` warnings for unpinned models (second round of 0.6.0, SecOps E3)."""
     found: dict[str, None] = {}
     for name, gate in gates.items():
         for component in (gate.router, *gate.detectors.values()):

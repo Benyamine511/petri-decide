@@ -1,4 +1,4 @@
-"""Second round of 0.5.1: RevueCode counter-review findings RC-N1 to RC-N5.
+"""Second round of 0.6.0: RevueCode counter-review findings RC-N1 to RC-N5.
 
 * RC-N1: the calibration context must not depend on the absolute export path or on the
   device (a bit-identical export copied elsewhere keeps its calibration);

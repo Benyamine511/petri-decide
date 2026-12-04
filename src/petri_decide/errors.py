@@ -62,7 +62,7 @@ class BudgetExceeded(ExecutionError):
 
 
 class EgressBlocked(ExecutionError):
-    """The egress guard refused to send a content to an LLM executor (0.5.1).
+    """The egress guard refused to send a content to an LLM executor (0.6.0).
 
     A protective detector raised a flag on the exact content about to be sent; nothing
     was sent. The message names the flags, never the content.
@@ -78,7 +78,7 @@ class CheckpointError(PetriDecideError):
 
 
 class CheckpointIntegrityWarning(UserWarning):
-    """A checkpoint is resumed while its integrity is not guaranteed (0.5.1, SecOps N3).
+    """A checkpoint is resumed while its integrity is not guaranteed (0.6.0, SecOps N3).
 
     Without audit key, the checkpoint ``mac`` is a plain SHA-256 that anyone able to
     write the store can recompute: it detects corruption, not an attacker. Also emitted
@@ -87,7 +87,7 @@ class CheckpointIntegrityWarning(UserWarning):
 
 
 class SupplyChainWarning(UserWarning):
-    """A model is loaded without pinning (second round of 0.5.1, SecOps E3).
+    """A model is loaded without pinning (second round of 0.6.0, SecOps E3).
 
     GLiNER model without a 40-character commit ``revision`` (a new upload of the
     repository, or a moved branch or tag, changes it silently), or ONNX export whose

@@ -9,7 +9,7 @@ automatically checks those that can be checked without a network.
 | Human reviews | replace `approve_all` with a real policy |
 | Audit | `JsonlAuditSink` (or SQL) + `PETRI_AUDIT_KEY`: signed chain, regular `audit-verify` |
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
-| Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.5.1) |
+| Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.6.0) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
 | Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `-W error::petri_decide.SupplyChainWarning` |
 | Deadlines | `timeout` (60 s by default, total deadline of the call) suited to your models |
@@ -52,7 +52,7 @@ someone who rewrites the whole file. With `PETRI_AUDIT_KEY` (at least 16 random
 characters), each event is signed (HMAC-SHA256); the key is never written in the audit
 or in the logs. Keep it in a secret manager, separately from the audit files. The audit
 is *fail-closed*: if the destination fails, the run stops before calling the executor.
-`JsonlAuditSink` syncs each line to disk (`fsync`) by default; `fsync="per_run"` (0.5.1)
+`JsonlAuditSink` syncs each line to disk (`fsync`) by default; `fsync="per_run"` (0.6.0)
 only waits for the disk at the end of each run. The file stays open: close the
 orchestrator (`with Orchestrator(...) as orch:` or `orch.close()`), which closes its
 sinks; after a log rotation (file moved), the next event recreates the file.
@@ -70,7 +70,7 @@ locks on (local disk, NFSv4; some SMB mounts do not). `run_many(..., concurrency
 its inputs lazily, at most `2 × concurrency` in flight). Parallel executors of a batch
 share **one thread pool per orchestrator** (`max_workers`), released by `close()`.
 
-Routers (0.5.1): a router class may declare `thread_safe = True` to be called
+Routers (0.6.0): a router class may declare `thread_safe = True` to be called
 concurrently; otherwise one lock per router **instance** serializes it, even when it is
 shared by several points. `keyword` and `gliner-onnx` are thread-safe (ONNX inferences
 run in parallel; `serialize: true` for a runtime that is not), `gliner` and
@@ -87,12 +87,12 @@ from petri_decide import FileCheckpointStore
 petri_decide.load("workflow.yaml", checkpoints=FileCheckpointStore("ck/"), retention="30d")
 ```
 
-purges, after each run (at most once a minute, **in a background thread** since 0.5.1:
+purges, after each run (at most once a minute, **in a background thread** since 0.6.0:
 the request does not wait), the checkpoints of finished runs older than 30 days;
 `close()` waits for a purge in progress. Or schedule `orch.purge()` (synchronous) or
 `petri-decide purge ck/ --older-than 30d`.
 The raw data are erased from the checkpoint as soon as the run ends (default since
-0.5.1; `keep_finished_data=True` keeps them). The audit itself only contains
+0.6.0; `keep_finished_data=True` keeps them). The audit itself only contains
 fingerprints, and none at all without audit key.
 
 ## Supply chain (models and exports)
@@ -159,7 +159,7 @@ logging.getLogger("petri_decide").setLevel(logging.INFO)
 Log records never contain request texts or model outputs, only configuration names and
 paths, like error messages.
 
-Since 0.5.1 the orchestrator logs, at `WARNING`, every router failure (routed to the
+Since 0.6.0 the orchestrator logs, at `WARNING`, every router failure (routed to the
 fallback), execution failure, hook failure and egress block, and at `ERROR` a failure
 without `on_failure` that stops a run, with the `run_id`, the point or transition and
 the error **type**. `orch.stats` counts them (`runs`, `router_errors`,

@@ -301,7 +301,7 @@ def test_property_undercalibrated_label_is_never_routed(name):
                 assert d.prediction_set is not None, context
                 assert not set(d.prediction_set) & forbidden_by(constraints, flags), context
                 if d.label is not None and d.reason == CONFORMAL_REDIRECTED:
-                    # 0.5.1: deterministic redirection rule, the set is empty after removal
+                    # 0.6.0: deterministic redirection rule, the set is empty after removal
                     assert d.prediction_set == (), context
                     assert d.label not in forbidden_by(constraints, flags), context
                 elif d.label is not None:

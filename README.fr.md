@@ -64,7 +64,7 @@ from petri_decide import FileCheckpointStore, JsonlAuditSink
 
 workflow = petri_decide.load(
     "my-project/workflow.yaml",
-    executors={"agent": lambda task: f"traité : {task.text}"},  # fonction gardée
+    executors={"agent": lambda task: f"traité : {task.text}"},  # garde de sortie
     audit=JsonlAuditSink("audit.jsonl"),
     checkpoints=FileCheckpointStore("checkpoints/"),
     retention="30d",
@@ -89,11 +89,13 @@ Un appel de modèle fait par du code maison sans `task.charge()` / `task.record(
 pas compté.
 
 À l'exécution : routage local sans LLM ; routes interdites quand un détecteur se
-déclenche (`pii` repère e-mails, téléphones, IBAN, NIR et cartes par expressions
-régulières et sommes de contrôle, pas les noms ni les adresses) ; reprise après crash
-(pas interrompu rejoué : *au moins une fois*) ; un seul run actif par `run_id` ; audit
-sans texte ni sortie de modèle, chaîné et vérifiable (`petri-decide audit-verify`, HMAC
-avec `PETRI_AUDIT_KEY`).
+déclenche (`pii` : e-mails, téléphones, IBAN, NIR, cartes, adresses, dates de naissance,
+par expressions régulières et sommes de contrôle, **pas les noms** : ajoutez
+`gliner-entities`) ; une **garde de sortie** sur chaque exécutant, fonctions comprises,
+contrôle le texte, les données et les sorties à envoyer (un drapeau n'envoie rien ; le
+code local déclare `sends_to_llm = False`) ; reprise après crash (*au moins une fois*) ;
+un run actif par `run_id` ; audit sans texte ni sortie de modèle, chaîné et vérifiable
+(`petri-decide audit-verify`, HMAC avec `PETRI_AUDIT_KEY`).
 
 **Hors garantie :** la qualité des réponses et la justesse du routage, qui se
 *mesurent* (`calibrate`, prédiction conforme). Détails et limites :
@@ -105,7 +107,7 @@ avec `PETRI_AUDIT_KEY`).
 |---|---|
 | [Premiers pas](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
-| [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | changements de comportement et comment s'adapter |
+| [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | changements de comportement et comment s'adapter |
 | [FAQ et dépannage](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | messages d'erreur courants et solutions |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | référence complète des clés |

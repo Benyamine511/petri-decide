@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (SecOps R2-2): the egress guard no longer trusts the executor.
+"""Third round of 0.6.0 (SecOps R2-2): the egress guard no longer trusts the executor.
 
 ``task.data`` is always checked, serialized in full, whatever ``sends_to_llm`` and
 ``outgoing_text()`` say: an executor declaring ``sends_to_llm = True`` or an

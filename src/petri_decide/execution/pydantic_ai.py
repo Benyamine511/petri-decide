@@ -112,14 +112,14 @@ class PydanticAIExecutor:
         system: former name of ``instructions`` (alias).
         output_model: former name of ``output_type`` (alias).
         egress_guard: ``False`` exempts this executor from the orchestrator's egress
-            guard (0.5.1, see :mod:`petri_decide.execution.egress`). The guard checks the
+            guard (0.6.0, see :mod:`petri_decide.execution.egress`). The guard checks the
             prompt; the results of the agent's own tools are not checked.
         allow_insecure_http: accept a plain ``http`` ``base_url`` to a host other than
-            the loopback (0.5.1).
+            the loopback (0.6.0).
     """
 
     sends_to_llm = True
-    """Read by the orchestrator's egress guard (0.5.1)."""
+    """Read by the orchestrator's egress guard (0.6.0)."""
 
     def __init__(
         self,
@@ -211,7 +211,7 @@ class PydanticAIExecutor:
 
     @staticmethod
     def outgoing_text(task: TaskView) -> str:
-        """Prompt sent for ``task`` (checked by the egress guard, 0.5.1).
+        """Prompt sent for ``task`` (checked by the egress guard, 0.6.0).
 
         Previous failures help the model correct itself; bounded, cleaned summary (never
         the raw body of a server error).

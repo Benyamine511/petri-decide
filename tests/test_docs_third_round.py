@@ -1,4 +1,4 @@
-"""Third round of 0.6.0 (prepared as 0.5.1): the documentation states what the code now does, and its limits.
+"""Third round of 0.6.0 (prepared as 0.6.0): the documentation states what the code now does, and its limits.
 
 - RC2-5: docs/routing.md no longer claims "under 0.25 s" (0.307 s measured under load
   by the code review): it gives the measured figure and says it depends on the load;

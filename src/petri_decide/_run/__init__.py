@@ -1,4 +1,4 @@
-"""Internal components of the :class:`~petri_decide.Orchestrator` (0.5.1, RevueCode m10).
+"""Internal components of the :class:`~petri_decide.Orchestrator` (0.6.0, RevueCode m10).
 
 - :mod:`.state`: state of a run in progress, outcome of an execution, counters;
 - :mod:`.assembly`: construction of the gates, executors, reviewers, hooks and egress

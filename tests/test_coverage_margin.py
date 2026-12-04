@@ -1,4 +1,4 @@
-"""Second round of 0.5.1 (Tests T2-5): branches never executed, gate.py back to 100 %.
+"""Second round of 0.6.0 (Tests T2-5): branches never executed, gate.py back to 100 %.
 
 Each test checks a behaviour (not only a line): lock of a router that cannot be weakly
 referenced, HTTP messages 408/413, doctor checks on an old Python or without PyYAML…

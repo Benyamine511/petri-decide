@@ -1,4 +1,4 @@
-"""0.5.1: CI/CD supply chain and coverage (SecOps M6, F6; RevueCode m7, m8, S5; tests T-CI).
+"""0.6.0: CI/CD supply chain and coverage (SecOps M6, F6; RevueCode m7, m8, S5; tests T-CI).
 
 Red on 0.5.0: actions referenced by mutable tags (including the publishing action, in the
 job that holds the OIDC token), checkout keeping the token, unpinned build tools, CI not

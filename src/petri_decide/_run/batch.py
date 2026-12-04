@@ -31,7 +31,7 @@ class BatchRunner:
     """Play the execution steps of the runs of an orchestrator.
 
     Each call start is traced before the call; a batch of several independent executors
-    is played in parallel on **one pool per orchestrator** (0.5.1, RevueCode m3),
+    is played in parallel on **one pool per orchestrator** (0.6.0, RevueCode m3),
     created on demand and released by :meth:`close`.
     """
 
@@ -124,7 +124,7 @@ class BatchRunner:
     def _stop(self, state: RunState, outcomes: list[Execution], fatal: list[Execution]) -> None:
         """Fatal failure in a batch: trace everything, then raise :class:`RunError`.
 
-        0.5.1 (RevueCode M6): every execution of the batch really ran: the successes are
+        0.6.0 (RevueCode M6): every execution of the batch really ran: the successes are
         committed (traced, hooks run) and each fatal failure is traced BEFORE the run
         stops. No checkpoint is written: resume replays the step (at least once).
         """

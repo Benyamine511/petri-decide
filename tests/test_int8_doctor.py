@@ -109,7 +109,7 @@ def test_router_logs_a_warning_on_int8(tmp_path, caplog):
         GlinerOnnxRouter(export, model_file="model_int8.onnx")
     assert any("INT8" in r.getMessage() for r in caplog.records)
     caplog.clear()
-    # Pinned export (third round of 0.5.1, Tests T3-2): no supply-chain warning either,
+    # Pinned export (third round of 0.6.0, Tests T3-2): no supply-chain warning either,
     # so a fp32 model must log nothing at all.
     pinned = {"gliner_onnx.py": gliner.file_sha256(export / "gliner_onnx.py")}
     with caplog.at_level(logging.DEBUG, logger="petri_decide"):

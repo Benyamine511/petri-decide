@@ -92,7 +92,7 @@ see reaches the model, and is **not** treated as a vulnerability:
   `[dot]`, `point`, letters or digits spaced or joined by any
   separator, HTML entities, URL, `\uXXXX`, `\xXX` and quoted-printable escapes, base64
   chunks (nested twice), French and English numbers written in words (with `cent`,
-  `mille`, `hundred`, `thousand`), and since the third round of 0.5.1: HTML tags and
+  `mille`, `hundred`, `thousand`), and since the third round of 0.6.0: HTML tags and
   comments and address comments such as `(perso)` removed, CSS escapes (`\40`)
   decoded, punctuation lookalikes (Greek question mark, ideographic full stop, middle
   dots) read as dots, digit groups separated by single letters. Digit groups
@@ -117,9 +117,9 @@ see reaches the model, and is **not** treated as a vulnerability:
   `noreply@...` or `deploy@vendor.com` is an e-mail for the detector (except the
   SSH/SCP remotes `user@host:path`, recognized by their structure) and blocks the call; exempt the executor or route such
   texts elsewhere if they are legitimate.
-- **Measured** (second round of 0.5.1, `detect_pii`, no model, commit `f93f25a` and
+- **Measured** (second round of 0.6.0, `detect_pii`, no model, commit `f93f25a` and
   later):
-  - the 40 new variants of the 0.5.1 security counter-audit: **30 flagged, 10 not**
+  - the 40 new variants of the security counter-audit of the first round of 0.6.0: **30 flagged, 10 not**
     (`address_no_number`, `base32_email`, `birth_other_wording`, `hex_email`,
     `ip_address`, `license_plate`, `name_only`, `passport_number`, `reversed_phone`,
     `rot13_phone_words`); the 22 of them that use a format this page declared covered
@@ -140,7 +140,7 @@ see reaches the model, and is **not** treated as a vulnerability:
 - **`gliner-entities`** (GLiNER2 named entities, PyTorch) adds names and free-form
   addresses; combined with the `pii` rules it reached 86.0 % recall for 2.3 % false
   alarms in the GLiNER study (French, 300 texts with personal data and 300 without,
-  measured before 0.5.1 and not re-measured), so it still misses some. It is a
+  measured before 0.6.0 and not re-measured), so it still misses some. It is a
   statistical model: its result can change with the wording, the language or the model
   revision (pin it with `revision:`).
 - **Recommendation**: for data that must never leave, combine `pii` with

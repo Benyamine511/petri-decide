@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (Tests T3-1): kill the significant mutmut survivors of 6aea400.
+"""Third round of 0.6.0 (Tests T3-1): kill the significant mutmut survivors of 6aea400.
 
 - ``gate.score``: the router must receive the exact text (``raw_probabilities(None)``
   survived, the test routers ignore the text);

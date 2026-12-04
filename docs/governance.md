@@ -18,7 +18,7 @@ audit key).
 
 With an audit key (see below), these content fingerprints are HMAC-SHA256 (prefix
 `hmac-sha256:`): a short request ("Bonjour", a file number) can no longer be recovered by
-trying a dictionary of texts. **Without a key (0.5.1), no content fingerprint is
+trying a dictionary of texts. **Without a key (0.6.0), no content fingerprint is
 written**: `input_hash` is `"unkeyed"` and `content_hash`, `output_hash`, `error_hash` are
 absent. Up to 0.5.0 they were plain SHA-256, and a French mobile number (2·10⁸
 candidates) was found back by enumeration in minutes. `Orchestrator` logs a warning and
@@ -68,7 +68,7 @@ Verification reports the **deletion**, **modification**, **duplication** or
 than `run_finished`; `--allow-incomplete` / `allow_incomplete=True` for a run in progress
 or interrupted). Runs can be interleaved in the file (`run_many`). For an SQL audit, pass
 the `payload` values sorted by `run_id, seq`:
-`verify_audit((json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq")), ordered=False)` (the export is sorted by run, not in emission order: since the second round of 0.5.1 the order of the runs is checked otherwise).
+`verify_audit((json.loads(p) for (p,) in conn.execute("SELECT payload FROM petri_decide_audit ORDER BY run_id, seq")), ordered=False)` (the export is sorted by run, not in emission order: since the second round of 0.6.0 the order of the runs is checked otherwise).
 
 **Resumption.** After a crash, `run_resumed` attaches (`prev_hash`) to the last event
 covered by the checkpoint. The events of the interrupted step (emitted after that
@@ -78,7 +78,7 @@ a warning.
 ### Audit key (recommended in production)
 
 Set the environment variable `PETRI_AUDIT_KEY` (at least 16 random characters, for
-example `python -c "import secrets; print(secrets.token_urlsafe(32))"`; since 0.5.1 a key
+example `python -c "import secrets; print(secrets.token_urlsafe(32))"`; since 0.6.0 a key
 whose estimated entropy is below 64 bits, such as `"k" * 32`, is refused and `doctor`
 warns below 128 bits), in the process
 that runs **and** in the one that verifies. Nothing else to change: `Orchestrator`,
@@ -93,7 +93,7 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   explicit message (the chain would become unverifiable).
 - With a key, an unsigned event (`sha256:`) is an error: the file cannot be
   "downgraded" by recomputing it without a key.
-- **Key rotation (0.5.1).** Each signed event carries `key_id`, a non-secret identifier
+- **Key rotation (0.6.0).** Each signed event carries `key_id`, a non-secret identifier
   of the key (an HMAC of a constant, from which the key cannot be recovered). To verify
   a file that spans a rotation, give the former keys too: `verify_audit(path,
   keys=[old_key], key=new_key)` or `audit-verify FILE --previous-key-env
@@ -107,7 +107,7 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   able to rewrite the whole file: they can recompute the whole chain. `audit-verify`
   reminds it with a warning. Use a key (kept out of reach of those who can write the
   audit) for a proof of integrity.
-- Chaining is per run, and since 0.5.1 also **across runs**: each `run_started` carries
+- Chaining is per run, and since 0.6.0 also **across runs**: each `run_started` carries
   the orchestrator instance (`extra.instance`, random) and its run counter
   (`extra.instance_seq`, 1, 2, 3…). Deleting a whole run leaves a gap, and a run copied
   into another file arrives with a counter that does not belong there: `audit-verify`
@@ -116,7 +116,7 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   detectable: the **last** runs of an instance cut off from the end of the file (tail
   truncation), and a run whose `run_started` could not be written leaves a gap that is
   reported. Export the head of the chain to a write-once storage if that matters, and
-  compare `report.runs` to your source of truth. Audits written before 0.5.1 have no
+  compare `report.runs` to your source of truth. Audits written before 0.6.0 have no
   counter: deleting a whole run stays undetectable there.
 - The end of a step interrupted by a crash (events emitted after the last checkpoint)
   cannot be verified: these events are not part of the path finally followed.
@@ -151,9 +151,9 @@ have happened. An executor not called for lack of budget has no `execution_start
 (`os.fsync`, and the folder when the file is created). For a large volume where losing the
 last lines in a power cut is acceptable, `JsonlAuditSink("audit.jsonl", fsync=False)`
 only does a `flush` (the line survives a process stop, not a system failure).
-`fsync="per_run"` (0.5.1) syncs only at `run_finished` and at `close()`.
+`fsync="per_run"` (0.6.0) syncs only at `run_finished` and at `close()`.
 
-Parallel batch (0.5.1): when an execution of a batch fails without `on_failure`, the
+Parallel batch (0.6.0): when an execution of a batch fails without `on_failure`, the
 other executions of the batch, which really ran, are traced (`fired`) and the failure
 is traced (`execution_failed`, `extra.fatal = true`) **before** the run stops with
 `RunError`. A human policy that raises (for example `Interactive` on a closed input) is

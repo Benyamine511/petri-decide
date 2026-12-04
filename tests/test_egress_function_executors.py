@@ -1,9 +1,9 @@
-"""Second round (SecOps counter-review of 0.5.1, N1 and N5): every executor is guarded.
+"""Second round (SecOps counter-review of 0.6.0, N1 and N5): every executor is guarded.
 
-Red on 0.5.1 (995a08f): the egress guard only covered ``openai``, ``pydantic-ai`` and
+Red on the first round of 0.6.0 (995a08f): the egress guard only covered ``openai``, ``pydantic-ai`` and
 executors with ``sends_to_llm = True``. A plain Python function, the integration shown
 first in the README (``executors={"llm": analyze}``), received personal data again
-through every path that 0.5.1 had closed for the built-in executors (second label,
+through every path that the first round of 0.6.0 had closed for the built-in executors (second label,
 fallback, error route, flag without constraint, error feedback, hook rewrite, ``data``,
 tampered checkpoint), and ``verify`` said nothing. A workflow without routing point had no
 protective detector at all (N5).

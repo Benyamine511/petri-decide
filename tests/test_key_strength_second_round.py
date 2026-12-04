@@ -1,6 +1,6 @@
-"""Second round of 0.5.1 (SecOps I8): trivial audit keys are refused.
+"""Second round of 0.6.0 (SecOps I8): trivial audit keys are refused.
 
-The 0.5.1 estimate (length x Shannon entropy per character) refused ``kkkk...`` and
+The estimate of the first round of 0.6.0 (length x Shannon entropy per character) refused ``kkkk...`` and
 ``abab...`` but accepted the alphabet, keyboard rows, ``0123...`` and ``password...``.
 """
 

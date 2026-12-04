@@ -71,10 +71,10 @@ It spots, with regular expressions **and checksums** (to limit false positives):
 | IBAN | upper or lower case, grouped or not, **mod 97 key checked** (country length checked) |
 | NIR (French social security number) | 15 digits grouped or not, Corsica `2A`/`2B`, **key checked** |
 | bank card | 13 to 19 digits, grouped by any separator, **Luhn checked** (a grouped SIRET `3-3-3-5` is ignored) |
-| street address (0.5.1) | a number, a street type and a name: `12 rue de la Paix`, `12 r. de la Paix`, `3 bis avenue Foch`, `5 place Bellecour`, `10 Downing Street` |
-| date of birth (0.5.1) | a date introduced by `né le`, `née le`, `date de naissance`, `DOB`, `date of birth` or `born on`, numeric or with the month in letters (`née le 3 avril 1985`) |
+| street address (0.6.0) | a number, a street type and a name: `12 rue de la Paix`, `12 r. de la Paix`, `3 bis avenue Foch`, `5 place Bellecour`, `10 Downing Street` |
+| date of birth (0.6.0) | a date introduced by `né le`, `née le`, `date de naissance`, `DOB`, `date of birth` or `born on`, numeric or with the month in letters (`née le 3 avril 1985`) |
 
-**Normalization (0.5.1, second round).** The rules run on the raw text **and** on
+**Normalization (0.6.0, second round).** The rules run on the raw text **and** on
 normalized variants, so that a copy-paste or a disguise does not hide a format the
 detector covers: Unicode NFKC (full-width characters), every invisible format character
 removed (category Cf: zero-width spaces, soft hyphens, bidi marks, tag characters; and
@@ -87,7 +87,7 @@ comments removed, CSS escapes (`\40`) decoded, punctuation lookalikes (`;` Greek
 question mark, ideographic full stop...) read as dots, and base64 chunks (decoded up to
 twice). The rules stay linear (time proportional to the length): on 40,000-character
 adversarial inputs, 0.24 s at worst measured on an idle machine (Python 3.13, third
-round of 0.5.1), more under load (0.31 s measured by the code review).
+round of 0.6.0), more under load (0.31 s measured by the code review).
 
 **False alarms (second round).** A date with a time (`12/03/2025 14:30`), a list of
 numbers (`articles 3, 7, 12 et 15`), a version, an amount or a reference no longer
@@ -104,8 +104,8 @@ value encoded in hexadecimal, base32 or ROT13, reversed, or reworded in a way th
 understanding the sentence. It is a safety net, not a guarantee (see
 [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
 
-Measured with the second round of 0.5.1: the 33 variants of the 0.5.0 security audit
-are all spotted; of the 40 variants of the 0.5.1 counter-audit, 30 are spotted (the 22
+Measured with the second round of 0.6.0: the 33 variants of the 0.5.0 security audit
+are all spotted; of the 40 variants of the counter-audit of the first round of 0.6.0, 30 are spotted (the 22
 in a declared format all are) and 10 are not (the limits above); 0/265 false alarms on
 the counter-audit's benign corpus (41/265 before) and 0 on the author's 891 texts
 without personal data; 185/360 texts with personal data of the labeled corpus (183/360
@@ -176,7 +176,7 @@ the `person_label` type needs at least `min_person_words` words.
 | Option | Default | Meaning |
 |---|---|---|
 | `model` | `fastino/GLiNER2.5-multi-Decide` | GLiNER2 model (Hugging Face repository or local path) |
-| `revision` | none | Hugging Face revision; a 40-character commit pins the weights (0.5.1, see [Supply chain](#supply-chain-pinning-models-and-exports)) |
+| `revision` | none | Hugging Face revision; a 40-character commit pins the weights (0.6.0, see [Supply chain](#supply-chain-pinning-models-and-exports)) |
 | `threshold` | `0.1` | minimum entity confidence, in ]0, 1] |
 | `min_person_words` | `2` | words required for a person (single first names, artists and wake words were the main false alarms) |
 | `entities` | 8 French types | `{type: description}` sent to GLiNER2: personne, email, telephone, adresse, iban, numero_securite_sociale, carte_bancaire, numero_identite |
@@ -232,7 +232,7 @@ the router, as long as production resembles the calibration data.
   (`conformal_undercalibrated`), even if it is reduced to that label.
 - every label of the set (before the constraints) is forbidden and **redirected** by the
   constraints to one single allowed label → automatic route to that label
-  (`conformal_redirected`, 0.5.1, empty `prediction_set`).
+  (`conformal_redirected`, 0.6.0, empty `prediction_set`).
 
 **Why a redirected decision is routed automatically.** `conformal_redirected` carries no
 conformal guarantee on the label it routes to, and says so (0.5.0 wrongly reported it as
@@ -249,8 +249,9 @@ then leave the set empty and the request goes to the fallback (`conformal_empty`
 `conformal_redirected` separately in dashboards: it measures how often the rule, not the
 classifier, chose the route.
 
-An explicit option (for instance `conformal_redirect: fallback` on the decision point,
-default unchanged) is a possible addition; it is not in 0.5.1 and awaits a decision.
+There is deliberately no option to change this rule in 0.6.0 (decision of 2026-12-04):
+the behavior is the one documented here, and the constraint without `redirect` above is
+the way to send these requests to the fallback.
 
 Labels forbidden by an active constraint are removed from the predicted set
 (`prediction_set` in the decision and the audit is the set **after** this removal). The
@@ -375,7 +376,7 @@ Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MyScoring(
 ### Supply chain: pinning models and exports
 
 A GLiNER model is downloaded from Hugging Face and an ONNX export ships a `gliner_onnx.py`
-that is **executed** when it loads. Since 0.5.1 both can be pinned, and
+that is **executed** when it loads. Since 0.6.0 both can be pinned, and
 `petri-decide doctor` warns when they are not:
 
 ```yaml
@@ -416,7 +417,7 @@ routing:
 - The `[gliner]` extra requires `transformers >= 5.10` (every 4.x has published
   vulnerabilities, including code execution when loading a model) and `gliner2 >= 2.2`.
   On four control texts, `gliner2 2.2.0` gave the same probabilities and entities with
-  `transformers 4.57.6` and `5.24.1` (0.5.1 measurement, pinned revision).
+  `transformers 4.57.6` and `5.24.1` (0.6.0 measurement, pinned revision).
 
 ## Tuning a GLiNER router: what you need to know
 

@@ -1,4 +1,4 @@
-"""Third round of 0.5.1 (RevueCode RC2-3): pinning ``sha256:`` keeps the routing context.
+"""Third round of 0.6.0 (RevueCode RC2-3): pinning ``sha256:`` keeps the routing context.
 
 The context already covers the content of the export (model, runtime and tokenizer
 fingerprints). Adding pins after a calibration, or writing them in another case, must not

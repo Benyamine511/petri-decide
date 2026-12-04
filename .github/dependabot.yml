@@ -1,5 +1,5 @@
 # Updates of the pinned actions (commit + tag comment) and of the Python dependencies,
-# including the hashed tool requirements of .github/ (0.5.1, SecOps M6).
+# including the hashed tool requirements of .github/ (0.6.0, SecOps M6).
 version: 2
 updates:
   - package-ecosystem: github-actions

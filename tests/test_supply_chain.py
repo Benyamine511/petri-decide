@@ -1,4 +1,4 @@
-"""0.5.1, SecOps E3: model supply chain (transformers bound, pinned revisions, ONNX hashes).
+"""0.6.0, SecOps E3: model supply chain (transformers bound, pinned revisions, ONNX hashes).
 
 Red on 0.5.0: ``transformers<5`` excluded every fixed version, GLiNER had no ``revision``
 option, the export's ``gliner_onnx.py`` was executed without any integrity check, and

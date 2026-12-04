@@ -46,7 +46,7 @@ On the command line: `petri-decide run ... --checkpoints FOLDER`, then
   `Orchestrator(..., checkpoint_models=[MyClass])`. Otherwise, `resume` raises
   `CheckpointError` with this advice, instead of importing the module named by the file.
   0.3.0 checkpoints remain readable (same rules for their models).
-- **Signed checkpoints (0.5.1, format `checkpoint@2`).** Each checkpoint carries a `mac`
+- **Signed checkpoints (0.6.0, format `checkpoint@2`).** Each checkpoint carries a `mac`
   over all its fields and a `text_hash` of the text. With an audit key, the `mac` is an
   HMAC with a sub-key derived from it: a checkpoint modified without the key (marking
   moved past a review, text swapped...) is refused at resumption (`CheckpointError`,
@@ -114,7 +114,7 @@ purge that fails (disk, permissions) never makes the run fail: it emits a
 `RuntimeWarning`. `retention` without a storage able to purge (`SupportsPurge`) raises
 `ConfigError` at construction.
 
-Since 0.5.1 the raw data of a finished run are **not kept by default**
+Since 0.6.0 the raw data of a finished run are **not kept by default**
 (`keep_finished_data=False`, SecOps F5); to keep them (replay, debugging), opt in
 explicitly (CLI: `--keep-finished-data`):
 

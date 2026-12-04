@@ -25,7 +25,7 @@ __all__ = ["CHECKPOINT_FORMAT", "CHECKPOINT_FORMAT_V1", "CheckpointManager", "le
 
 CHECKPOINT_FORMAT = "petri-decide/checkpoint@2"
 # 0.5.0 format, without signature: resumable only without audit key, with
-# accept_unsigned=True (second round of 0.5.1, SecOps N3).
+# accept_unsigned=True (second round of 0.6.0, SecOps N3).
 CHECKPOINT_FORMAT_V1 = "petri-decide/checkpoint@1"
 
 # Runs in progress in this process, per checkpoint store (None: without store).
@@ -142,7 +142,7 @@ class CheckpointManager:
         return self._restore(saved)
 
     def _check_integrity(self, saved: Mapping[str, Any], accept_unsigned: bool) -> None:
-        """Refuse an altered checkpoint (0.5.1, SecOps M3 then N3).
+        """Refuse an altered checkpoint (0.6.0, SecOps M3 then N3).
 
         The text must match its fingerprint, and the whole checkpoint its ``mac``: HMAC
         with the audit key (an attacker without the key cannot forge it), plain SHA-256
@@ -275,7 +275,7 @@ class CheckpointManager:
         """Start the purge of old finished checkpoints in the background (``retention``).
 
         At most once a minute and one purge at a time; the request thread does not wait
-        for it (0.5.1, RevueCode m5).
+        for it (0.6.0, RevueCode m5).
         """
         if self._retention is None or not isinstance(self.store, SupportsPurge):
             return
@@ -336,7 +336,7 @@ def _warn_integrity(saved: Mapping[str, Any], what: str) -> None:
     """Warn (and log) that a resumed checkpoint is not protected against tampering.
 
     The message names the run, says that an alteration would go unnoticed, and how to
-    refuse such resumes (third round of 0.5.1, SecOps R2-3).
+    refuse such resumes (third round of 0.6.0, SecOps R2-3).
     """
     message = (
         f"run {saved.get('run_id')!r}: {what}: checkpoint integrity is not guaranteed "

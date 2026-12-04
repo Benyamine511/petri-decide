@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "petri-decide"
-dynamic = ["version"]  # single source: src/petri_decide/_version.py (0.5.1, RevueCode m7)
+dynamic = ["version"]  # single source: src/petri_decide/_version.py (0.6.0, RevueCode m7)
 description = "Verifiable agent orchestration: Petri-net control flow proven before execution, routing by a local non-generative classifier."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -38,7 +38,7 @@ pydantic = ["pydantic>=2"]
 # gliner2 alone only installs the remote client: local inference needs [local]
 # (PyTorch, transformers, peft, safetensors). transformers >= 5.10: every 4.x has
 # published vulnerabilities (PYSEC-2026-2288, -2289, -2290, -3929); gliner2 >= 2.2 is the
-# first to accept transformers 5 (0.5.1, SecOps E3).
+# first to accept transformers 5 (0.6.0, SecOps E3).
 gliner = ["gliner2[local]>=2.2,<3", "transformers>=5.10,<6"]
 onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
 pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
@@ -84,7 +84,7 @@ markers = [
 ]
 filterwarnings = [
     "error::pytest.PytestUnraisableExceptionWarning",
-    # 0.5.1 (Tests T-RW): an unclosed file, socket or sqlite connection fails the test.
+    # 0.6.0 (Tests T-RW): an unclosed file, socket or sqlite connection fails the test.
     "error::ResourceWarning",
     # Internal warning of pydantic-graph (a pydantic-ai dependency), outside our code.
     "ignore:There is no current event loop:DeprecationWarning",

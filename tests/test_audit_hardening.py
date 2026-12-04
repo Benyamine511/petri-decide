@@ -1,4 +1,4 @@
-"""0.5.1: audit and runtime hardening (SecOps M5, I8, F1, F4, F5, F7; RevueCode m6, m11).
+"""0.6.0: audit and runtime hardening (SecOps M5, I8, F1, F4, F5, F7; RevueCode m6, m11).
 
 Red on 0.5.0: without key the audit held plain SHA-256 of the request (reversible by
 dictionary for a phone number), nothing warned about it, a weak key such as ``"k" * 32``
@@ -104,7 +104,7 @@ def test_trivial_audit_key_is_refused(weak):
 
 def test_doctor_warns_on_a_low_entropy_key(monkeypatch):
     # accepted (about 73 estimated bits), but weak; "abcdefgh-abcdefgh-abcd" is refused
-    # since the second round of 0.5.1 (sequences).
+    # since the second round of 0.6.0 (sequences).
     monkeypatch.setenv("PETRI_AUDIT_KEY", "Kq3-Vz8-Lm2-Wx5-Rt9")
     checks = [(c.status, c.message) for c in diagnose().checks if c.name == "audit key"]
     assert any(s == "warn" and "entropy" in m for s, m in checks), checks

@@ -1,7 +1,8 @@
-"""Entropy estimate of an audit key, aware of trivial patterns (internal, 0.5.1).
+"""Entropy estimate of an audit key, aware of trivial patterns (internal, 0.6.0).
 
-The first estimate of 0.5.1 (length x Shannon entropy per character) refused ``kkkk...``
-and ``abab...`` but not the alphabet, keyboard rows, ``0123...`` or ``password...``
+The estimate of the first round of 0.6.0 (length x Shannon entropy per character)
+refused ``kkkk...`` and ``abab...`` but not the alphabet, keyboard rows, ``0123...`` or
+``password...``
 (SecOps I8). The key is now cut, from left to right, into the longest trivial pattern
 at each position (sequence of consecutive characters, keyboard row, run of one
 character, common word) and the remaining characters; a pattern costs only the few bits

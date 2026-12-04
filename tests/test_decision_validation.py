@@ -1,4 +1,4 @@
-"""0.5.1: validation in the Python API (RevueCode M4, m1), conformal set computed before
+"""0.6.0: validation in the Python API (RevueCode M4, m1), conformal set computed before
 redirection (M1) and calibration bound to its routing context (M2)."""
 
 from __future__ import annotations

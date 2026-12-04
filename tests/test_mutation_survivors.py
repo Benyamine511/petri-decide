@@ -1,4 +1,4 @@
-"""Tests review T-MUT (0.5.1): kill the significant mutmut survivors of gate and conformal.
+"""Tests review T-MUT (0.6.0): kill the significant mutmut survivors of gate and conformal.
 
 Each test pins a behavior that a surviving mutant of the 0.5.0 run changed without any
 test noticing (review §6): boundaries (alpha = 1, n = 1, n = minimum, non-round alpha,

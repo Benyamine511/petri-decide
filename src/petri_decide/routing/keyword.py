@@ -49,7 +49,7 @@ class KeywordRouter:
     """
 
     thread_safe: ClassVar[bool] = True
-    """0.5.1 (RevueCode M3): pure function of the text, called concurrently by the gates."""
+    """0.6.0 (RevueCode M3): pure function of the text, called concurrently by the gates."""
 
     def __init__(
         self,

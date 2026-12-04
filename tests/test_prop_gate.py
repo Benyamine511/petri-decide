@@ -117,7 +117,7 @@ def test_decision_invariants(p, constraints, flags, tau, cal_index):
         if CALS[cal_index] is None:
             assert d.reason == CONFIDENT and d.probabilities[d.label] >= tau
         else:
-            # 0.5.1: conformal_redirected = deterministic redirection, empty set
+            # 0.6.0: conformal_redirected = deterministic redirection, empty set
             assert (d.reason, d.prediction_set) in {
                 (CONFORMAL_SINGLETON, (d.label,)),
                 ("conformal_redirected", ()),

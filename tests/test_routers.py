@@ -94,7 +94,7 @@ def test_gliner_adapter_uses_the_real_api_shape(monkeypatch):
     assert seen["labels"] == {"simple": "résumé", "complexe": "comparaison", "humain": None}
     assert seen["instruction"] == "Quel traitement ?"
     assert seen["examples"] == (("Traduis", "simple"),)
-    # 0.5.1: everything that changes the probabilities, compared in full (Tests T2-6).
+    # 0.6.0: everything that changes the probabilities, compared in full (Tests T2-6).
     assert router.describe() == {
         "type": "gliner",
         "model": "fastino/GLiNER2.5-multi-Decide",

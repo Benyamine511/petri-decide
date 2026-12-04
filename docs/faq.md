@@ -96,12 +96,12 @@ if the change has no effect on this run.
 The checkpoint contains a Pydantic model that no executor declares (neither
 `output_type` nor a return annotation): add the class to `checkpoint_models`.
 
-**`audit key too short (PETRI_AUDIT_KEY)`** or **`audit key too weak`** (0.5.1)
+**`audit key too short (PETRI_AUDIT_KEY)`** or **`audit key too weak`** (0.6.0)
 At least 16 random characters, and an estimated entropy of at least 64 bits (a repeated
 character or a short pattern is refused):
 `python -c "import secrets; print(secrets.token_urlsafe(32))"`.
 
-**`base_url ...: plain http to a remote host`** (0.5.1)
+**`base_url ...: plain http to a remote host`** (0.6.0)
 The API key and the prompts would travel in clear. Use `https`; for a trusted local
 network, set `allow_insecure_http: true` on the executor.
 

@@ -67,7 +67,7 @@ _ROUTER_LOCKS_GUARD = threading.Lock()
 
 
 def router_lock(router: object) -> AbstractContextManager[Any]:
-    """Lock serializing the calls to ``router`` (0.5.1, RevueCode M3).
+    """Lock serializing the calls to ``router`` (0.6.0, RevueCode M3).
 
     ``nullcontext`` for a router declaring ``thread_safe = True``; otherwise **one lock
     per router instance**, shared by every gate using it (in 0.5.0 each gate had its own
@@ -84,7 +84,7 @@ def router_lock(router: object) -> AbstractContextManager[Any]:
 
 
 # Execution knobs and locations, which do not change the probabilities. export_dir and
-# device are left out since the second round of 0.5.1 (RevueCode RC-N1): an export copied
+# device are left out since the second round of 0.6.0 (RevueCode RC-N1): an export copied
 # elsewhere, or a model moved from cpu to cuda, keeps its calibration; the export content
 # is bound by its fingerprints (runtime, tokenizer and model SHA-256).
 # Out of the routing context: execution knobs that do not change the probabilities, and
@@ -103,13 +103,13 @@ def _content_fingerprint(router: object) -> str | None:
     value = method() if callable(method) else None
     if value is None or isinstance(value, str):
         return value
-    raise ConfigError(  # third round of 0.5.1 (Tests T3-1): never accepted as is
+    raise ConfigError(  # third round of 0.6.0 (Tests T3-1): never accepted as is
         f"router content_fingerprint() must return a str or None, not {type(value).__name__}"
     )
 
 
 class Reason(StrEnum):
-    """Reason of a decision, traced in the audit (0.5.1, RevueCode S1).
+    """Reason of a decision, traced in the audit (0.6.0, RevueCode S1).
 
     A ``str`` enum: ``Reason.CONFIDENT == "confident"``, so the serialized values (audit,
     checkpoints, ``decision.reason``) are those of 0.5.0. A redirected decision joins two
@@ -122,7 +122,7 @@ class Reason(StrEnum):
       set of one, several or no label;
     * ``CONFORMAL_UNDERCALIBRATED``: the predicted set contains a label without guarantee
       (too few examples, zero threshold) → fallback;
-    * ``CONFORMAL_REDIRECTED`` (0.5.1): every label of the predicted set (router
+    * ``CONFORMAL_REDIRECTED`` (0.6.0): every label of the predicted set (router
       probabilities, BEFORE the constraints) is forbidden and the constraints redirect
       them to a single allowed label: a deterministic rule **without** conformal guarantee
       (0.5.0 wrongly said ``conformal_singleton``);
@@ -166,7 +166,7 @@ FORBIDDEN_LABEL = Reason.FORBIDDEN_LABEL
 ROUTER_ERROR = Reason.ROUTER_ERROR
 
 _SUM_TOLERANCE = 1e-6
-# C0 and C1 controls (except tab and new lines) and bidi overrides/isolates (0.5.1: the
+# C0 and C1 controls (except tab and new lines) and bidi overrides/isolates (0.6.0: the
 # C1 controls and bidi characters can disguise a text shown to a human reviewer).
 _CONTROL_CHARS = re.compile("[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]")
 _RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
@@ -176,7 +176,7 @@ _RUN_OF_SPACES = re.compile(r"[ \t]{3,}")
 class Decision:
     """Result of a decision, without the text (only its fingerprint).
 
-    Keyword-only since 0.5.1 (RevueCode S2): ``Decision(point=..., transition=..., ...)``,
+    Keyword-only since 0.6.0 (RevueCode S2): ``Decision(point=..., transition=..., ...)``,
     or the factories :meth:`fallback` and :meth:`route`.
     """
 
@@ -246,7 +246,7 @@ class Decision:
 
     @property
     def reasons(self) -> tuple[Reason, ...]:
-        """The reason(s) as :class:`Reason` members, in order (0.5.1)."""
+        """The reason(s) as :class:`Reason` members, in order (0.6.0)."""
         return tuple(Reason(part) for part in self.reason.split("+"))
 
     def redirected(self, transition: str, reason: str) -> Decision:
@@ -317,11 +317,11 @@ class DecisionGate:
 
         The router (its ``describe()`` and its configuration), the labels with their
         descriptions and settings, the instruction, the temperature and the bias. A
-        conformal calibration records it (``conformal@2``, 0.5.1) and is refused if it
+        conformal calibration records it (``conformal@2``, 0.6.0) and is refused if it
         changed: the coverage guarantee would no longer hold.
         """
         point = self.point
-        # Execution knobs that do not change the probabilities stay out (0.5.1).
+        # Execution knobs that do not change the probabilities stay out (0.6.0).
         return stable_hash(
             {
                 "router": _without_runtime_knobs(describe_component(self.router)),
@@ -415,7 +415,7 @@ class DecisionGate:
         point = self.point
         if point.temperature == 1.0 and not point.bias:
             return checked
-        # The adjusted output must still honor the router contract (0.5.1).
+        # The adjusted output must still honor the router contract (0.6.0).
         return self._checked(
             adjust_probabilities(checked, temperature=point.temperature, bias=point.bias)
         )
@@ -423,7 +423,7 @@ class DecisionGate:
     def flags(self, *texts: str) -> tuple[str, ...]:
         """Flags raised by the detectors of the point on any of ``texts``.
 
-        A detector must return a ``bool`` (0.5.1): any other value (``None`` on an internal
+        A detector must return a ``bool`` (0.6.0): any other value (``None`` on an internal
         error, for instance) is a :class:`ContractViolation`, hence a fallback, never a
         silent "no flag".
         """
@@ -502,12 +502,12 @@ class DecisionGate:
 
         Args:
             text: routed value.
-            also_check: other texts the detectors must inspect (0.5.1): with ``field``,
+            also_check: other texts the detectors must inspect (0.6.0): with ``field``,
                 the request text that the executors will receive. Their flags apply to
                 the decision like those of ``text``.
-            content_hash: fingerprint of ``text`` computed by the caller (0.5.1: the
+            content_hash: fingerprint of ``text`` computed by the caller (0.6.0: the
                 orchestrator passes its HMAC, or ``""`` without audit key); ``None``:
-                ``""`` since the second round of 0.5.1 (RevueCode RC-N5; it was the plain
+                ``""`` since the second round of 0.6.0 (RevueCode RC-N5; it was the plain
                 SHA-256 of the text, which a dictionary of short texts reverses).
         """
         point = self.point
@@ -519,7 +519,7 @@ class DecisionGate:
         if problem is not None:
             if point.error is None:
                 raise MalformedInput(f"point {point.name!r}: {problem}")
-            # 0.5.1: the detectors run on a malformed text too (fail-closed), so that the
+            # 0.6.0: the detectors run on a malformed text too (fail-closed), so that the
             # flags are traced and the egress guard knows the request carries personal data.
             texts = [t for t in (text, *also_check) if isinstance(t, str)]
             malformed_flags = tuple(
@@ -607,7 +607,7 @@ class DecisionGate:
 
         if point.conformal is not None:
             # On the probabilities the calibration measured (router alone, before the
-            # constraints): the redirected mass must not create a singleton (0.5.1).
+            # constraints): the redirected mass must not create a singleton (0.6.0).
             raw_set = point.conformal.prediction_set(raw)
             undercalibrated = point.conformal.undercalibrated
             # A forbidden label cannot be a route: it leaves the predicted set.
@@ -701,7 +701,7 @@ def _enforce_forbidden(decision: Decision, forbidden: frozenset[str], fallback: 
 
 
 def _check_point(point: DecisionPoint) -> None:
-    """Invariants of a point built in Python (0.5.1; the YAML loader already checks them).
+    """Invariants of a point built in Python (0.6.0; the YAML loader already checks them).
 
     Constraints name known labels (``forbid``, ``redirect``) and a conformal calibration
     covers exactly the labels of the point. A ``redirect`` to a label forbidden by another

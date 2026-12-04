@@ -1,4 +1,4 @@
-"""0.5.1: no personal data reaches an LLM executor through a path the gate did not check.
+"""0.6.0: no personal data reaches an LLM executor through a path the gate did not check.
 
 Each test is a 0.5.0 security-audit proof of concept (SecOps E1, E2, M1, M2, M3, F2, F3)
 turned into a regression test: the real ``OpenAICompatible`` executor is used with a fake

@@ -1,4 +1,4 @@
-"""Normalized variants of a text for the ``pii`` detector (0.5.1, three rounds).
+"""Normalized variants of a text for the ``pii`` detector (0.6.0, three rounds).
 
 The rules run on the raw text **and** on these variants, so that a copy-paste or a
 disguise does not hide a format the detector covers. See :func:`detection_variants`.

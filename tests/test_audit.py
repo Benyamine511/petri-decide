@@ -27,14 +27,14 @@ def test_event_sequence_without_raw_data():
     assert kinds[0] == "run_started" and kinds[-1] == "run_finished"
     assert kinds.count("decision") == 1 and "human_review" in kinds
     assert [e.seq for e in sink.events] == list(range(1, len(kinds) + 1))
-    # 0.5.1 (SecOps M5): no reversible fingerprint without audit key.
+    # 0.6.0 (SecOps M5): no reversible fingerprint without audit key.
     assert {e.input_hash for e in sink.events} == {"unkeyed"}
     assert sha256_text(SECRET) not in json.dumps([e.to_dict() for e in sink.events])
     assert "CONFIDENTIEL" not in json.dumps([e.to_dict() for e in sink.events])
     decision = next(e for e in sink.events if e.kind == "decision")
     assert (decision.label, decision.reason, decision.point) == ("complexe", "confident", "tri")
     fired = [e for e in sink.events if e.kind == "fired" and e.transition == "run_llm"]
-    assert fired and fired[0].output_hash is None  # no fingerprint without key (0.5.1)
+    assert fired and fired[0].output_hash is None  # no fingerprint without key (0.6.0)
     review = next(e for e in sink.events if e.kind == "human_review")
     assert review.reason == "approved" and review.extra == {"reviewer": "default"}
 
@@ -53,7 +53,7 @@ def test_failures_are_traced_without_their_message():
 
 def test_second_point_hashes_what_it_routed():
     sink = MemoryAuditSink()
-    key = "test-audit-key-0123456789abcdef"  # content fingerprints need a key (0.5.1)
+    key = "test-audit-key-0123456789abcdef"  # content fingerprints need a key (0.6.0)
     Orchestrator(CLAIMS, audit=sink, audit_key=key).run("Dégât des eaux.", data={"montant": 100})
     decisions = {e.point: e for e in sink.events if e.kind == "decision"}
     assert decisions["tri"].content_hash == decisions["tri"].input_hash

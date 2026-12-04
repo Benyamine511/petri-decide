@@ -164,7 +164,7 @@ class Orchestrator:
         audit_key_env: variable read for the audit key (``PETRI_AUDIT_KEY``; ``None``:
             none).
         checkpoints: checkpoint store for resumption after a crash.
-        keep_finished_data: if ``False`` (default since 0.5.1), the checkpoint of a
+        keep_finished_data: if ``False`` (default since 0.6.0), the checkpoint of a
             **finished** run keeps neither the text, nor ``data``, nor the outputs, nor the
             error messages (only the path, the decisions without content and the final
             state); ``resume`` of such a run returns a result without these fields.
@@ -172,7 +172,7 @@ class Orchestrator:
         retention: automatic retention of the checkpoints of **finished** runs:
             ``"30d"``, ``"12h"``, a number of seconds or a ``timedelta``. After each run
             (at most once per minute), older finished checkpoints are deleted **in a
-            background thread** (0.5.1: the request no longer waits for it); a run in
+            background thread** (0.6.0: the request no longer waits for it); a run in
             progress or interrupted is never touched. Default ``None``: no purge.
             :meth:`purge` runs it synchronously, for an application that schedules it.
         checkpoint_models: additional Pydantic classes that resumption can restore from a
@@ -180,15 +180,15 @@ class Orchestrator:
             are allowed automatically; a checkpoint never imports code.
         require_verified: refuse to start if the formal proof fails (default).
         max_workers: maximal parallelism of a batch of independent executors; the
-            threads come from **one pool per orchestrator** (0.5.1), created on demand and
+            threads come from **one pool per orchestrator** (0.6.0), created on demand and
             released by :meth:`close`.
         clock: clock (seconds since the Unix epoch) that dates the audit events
             (``ts``); to replace in tests.
 
-    Lifecycle (0.5.1): ``with Orchestrator(...) as orch:`` or :meth:`close` releases the
+    Lifecycle (0.6.0): ``with Orchestrator(...) as orch:`` or :meth:`close` releases the
     thread pool, waits for a background purge and closes the audit sinks.
 
-    Observability (0.5.1): router, execution and hook failures, egress blocks and fatal
+    Observability (0.6.0): router, execution and hook failures, egress blocks and fatal
     failures are logged on the ``petri_decide`` logger (point or transition, error type,
     ``run_id``; never the content) and counted in :attr:`stats`.
     """
@@ -239,7 +239,7 @@ class Orchestrator:
             reserved=checkpoints is not None,
         )
         self._closed = False
-        # Cross-run chain (0.5.1): run_started carries the instance and its run counter.
+        # Cross-run chain (0.6.0): run_started carries the instance and its run counter.
         self._instance = secrets.token_hex(8)
         self._instance_runs = itertools.count(1)
         self._instance_lock = threading.Lock()
@@ -323,11 +323,11 @@ class Orchestrator:
             )
         return seconds
 
-    # -- observability and lifecycle (0.5.1) --------------------------------------
+    # -- observability and lifecycle (0.6.0) --------------------------------------
 
     @property
     def stats(self) -> Mapping[str, int]:
-        """Counters since construction (read-only snapshot, 0.5.1, RevueCode M5).
+        """Counters since construction (read-only snapshot, 0.6.0, RevueCode M5).
 
         ``runs`` (started), ``router_errors``, ``execution_failures`` (including egress
         blocks and failing reviewers), ``hook_failures``, ``egress_blocked`` and
@@ -337,7 +337,7 @@ class Orchestrator:
 
     @property
     def implicit_reviewers(self) -> frozenset[str]:
-        """Reviewers approved automatically for lack of a configured policy (0.5.1, m9)."""
+        """Reviewers approved automatically for lack of a configured policy (0.6.0, m9)."""
         return self._implicit_reviewers
 
     def close(self) -> None:
@@ -455,7 +455,7 @@ class Orchestrator:
     def purge(self) -> list[str]:
         """Purge now the finished checkpoints older than ``retention``; their ``run_id``.
 
-        Synchronous (0.5.1), for an application that schedules the retention itself.
+        Synchronous (0.6.0), for an application that schedules the retention itself.
         Without ``retention``, nothing is purged.
         """
         return self._checkpointing.purge()
@@ -502,7 +502,7 @@ class Orchestrator:
 
         Each input is a text or ``{"text": ..., "data": {...}, "run_id": ...}``. With
         ``return_exceptions=True``, an error is returned in its place instead of raised.
-        ``items`` is consumed lazily (0.5.1): at most ``2 × concurrency`` inputs are in
+        ``items`` is consumed lazily (0.6.0): at most ``2 × concurrency`` inputs are in
         flight, so a large generator is not materialized.
         """
 
@@ -620,11 +620,11 @@ class Orchestrator:
         value = state.task.text if point.field is None else state.task.data.get(point.field)
         routed = value if isinstance(value, str) else repr(value)
         failure: Exception | None = None
-        # HMAC fingerprint with a key (no dictionary attack); none without (0.5.1, M5),
+        # HMAC fingerprint with a key (no dictionary attack); none without (0.6.0, M5),
         # computed once and handed to the gate (S7: no throw-away SHA-256).
         content_hash = self._hasher.fingerprint_text(routed) or ""
         try:
-            # With ``field``, the request text is checked by the detectors too (0.5.1, E2).
+            # With ``field``, the request text is checked by the detectors too (0.6.0, E2).
             also = () if point.field is None else (state.task.text,)
             decision = gate.decide(value, also_check=also, content_hash=content_hash)
         except MalformedInput:

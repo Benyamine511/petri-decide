@@ -28,7 +28,7 @@ _IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class _Closing:
-    """``with sink: ...`` closes the sink on exit (0.5.1, every provided sink)."""
+    """``with sink: ...`` closes the sink on exit (0.6.0, every provided sink)."""
 
     def close(self) -> None:
         """Release the resources of the sink (nothing to release by default)."""
@@ -61,7 +61,7 @@ class MemoryAuditSink(_Closing):
 _FSYNC_POLICIES = ("per_event", "per_run", "never")
 _RUN_END_KINDS = frozenset({"run_finished"})
 HEAD_FORMAT = "petri-decide/audit-head@1"
-"""Format of the head kept next to a JSON Lines audit file (second round of 0.5.1)."""
+"""Format of the head kept next to a JSON Lines audit file (second round of 0.6.0)."""
 HEAD_SUFFIX = ".head"
 
 
@@ -71,17 +71,17 @@ class JsonlAuditSink(_Closing):
     With ``fsync=True`` (default, same as ``"per_event"``), ``emit`` returns only once the
     line is written **to disk** (``flush`` then ``os.fsync``; the directory is also
     synchronized when the file is created): an emitted event survives an abrupt stop of
-    the process as well as a power cut. ``fsync="per_run"`` (0.5.1) only waits for the
+    the process as well as a power cut. ``fsync="per_run"`` (0.6.0) only waits for the
     disk on ``run_finished`` (and on :meth:`close`): much faster, a power cut can lose
     the last events of the runs in progress. ``fsync=False`` (same as ``"never"``) only
     does ``flush`` (the line is handed to the system, which will write it later):
     survives a process stop but **not** a power cut or a system crash.
 
-    The file stays open between events (0.5.1) and is closed by :meth:`close` (or
+    The file stays open between events (0.6.0) and is closed by :meth:`close` (or
     ``with sink:``, or ``Orchestrator.close()``). If the file is moved or deleted (log
     rotation), the next event recreates it at ``path``.
 
-    **Head** (second round of 0.5.1, SecOps F1): ``FILE.head`` (:attr:`head_path`) holds,
+    **Head** (second round of 0.6.0, SecOps F1): ``FILE.head`` (:attr:`head_path`) holds,
     for each orchestrator instance, its last run number (``instance_seq``), that run's
     identifier and the hash of its ``run_started``; it is rewritten atomically at each
     ``run_started``. :func:`~petri_decide.verify_audit` reads it next to the file and

@@ -98,7 +98,7 @@ class GlinerEntitiesDetector:
 
     Args:
         model: Hugging Face repository or local path of the GLiNER2 model.
-        revision: Hugging Face revision (0.5.1); a full commit (40 hexadecimal characters)
+        revision: Hugging Face revision (0.6.0); a full commit (40 hexadecimal characters)
             pins the weights, otherwise ``doctor`` warns.
         threshold: minimum entity confidence, in ]0, 1] (0.1 measured; gliner2's default
             0.5 gave 9.3 % recall).
@@ -115,7 +115,7 @@ class GlinerEntitiesDetector:
     """
 
     thread_safe: ClassVar[bool] = True
-    """0.5.1: the shared PyTorch model is serialized internally."""
+    """0.6.0: the shared PyTorch model is serialized internally."""
 
     def __init__(
         self,
@@ -150,7 +150,7 @@ class GlinerEntitiesDetector:
         self.supply_chain_warning = warn_supply_chain(
             unpinned_model_warning(self.model, self.revision, where or "gliner-entities")
         )
-        """Unpinned model warning (second round of 0.5.1), listed by ``verify()``."""
+        """Unpinned model warning (second round of 0.6.0), listed by ``verify()``."""
         self.threshold: float = settings["threshold"]
         self.min_person_words: int = settings["min_person_words"]
         self.entities: dict[str, str] = settings["entities"]
@@ -178,7 +178,7 @@ class GlinerEntitiesDetector:
         )
 
     def describe(self) -> dict[str, Any]:
-        """Description for the provenance (0.5.1)."""
+        """Description for the provenance (0.6.0)."""
         return {
             "type": DETECTOR_TYPE,
             "model": self.model,
@@ -194,7 +194,7 @@ class GlinerEntitiesDetector:
         """True if ``text`` contains personal data (rules first, then GLiNER2)."""
         if detect_pii(text):
             return True  # structured identifier: no model pass needed
-        # The model reads the normalized text (0.5.1): full-width characters, invisible
+        # The model reads the normalized text (0.6.0): full-width characters, invisible
         # characters and URL/HTML encodings disturb it as much as the rules.
         return bool(self.entities_found(normalize_for_detection(text)))
 

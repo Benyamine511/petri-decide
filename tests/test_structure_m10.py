@@ -1,4 +1,4 @@
-"""RevueCode m10 (0.5.1): the "god modules" are split into focused components.
+"""RevueCode m10 (0.6.0): the "god modules" are split into focused components.
 
 ``orchestrator.py`` delegates the audit emission (``AuditEmitter``), the checkpoints
 (``CheckpointManager``: save, restore, claim, retention) and the execution steps

@@ -7,7 +7,7 @@ structurally consistent (the dynamic proof is done by ``verify``).
 
 Unknown keys are refused: a typo (``on_failur``) never passes silently.
 
-The parsing is split by section (0.5.1, RevueCode m10): :mod:`.reading` (files),
+The parsing is split by section (0.6.0, RevueCode m10): :mod:`.reading` (files),
 :mod:`.primitives` (elementary validators), :mod:`.net`, :mod:`.points` and
 :mod:`.actors`; this module assembles them.
 """

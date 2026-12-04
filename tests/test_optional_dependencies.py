@@ -26,7 +26,7 @@ EXTRAS = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["p
 def test_gliner_extra_installs_local_inference():
     assert any(dep.startswith("gliner2[local]") for dep in EXTRAS["gliner"])
     transformers = [d for d in EXTRAS["gliner"] if d.startswith("transformers")]
-    # 0.5.1: transformers 4.x is vulnerable; gliner2 >= 2.2 accepts transformers 5.
+    # 0.6.0: transformers 4.x is vulnerable; gliner2 >= 2.2 accepts transformers 5.
     assert transformers and ">=5.10" in transformers[0]
 
 
@@ -64,7 +64,7 @@ def test_missing_onnx_dependency_says_what_to_install(tmp_path):
     (tmp_path / "gliner_onnx.py").write_text(
         "import petri_module_absent_pour_le_test\n", encoding="utf-8"
     )
-    # 0.5.1: the export's files are checked before its code runs.
+    # 0.6.0: the export's files are checked before its code runs.
     (tmp_path / "model.onnx").write_bytes(b"")
     (tmp_path / "tokenizer.json").write_text("{}", encoding="utf-8")
     with pytest.raises(

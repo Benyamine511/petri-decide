@@ -1,4 +1,4 @@
-"""Second round of 0.5.1 (SecOps N3/M3): ``force`` no longer disables the signature check.
+"""Second round of 0.6.0 (SecOps N3/M3): ``force`` no longer disables the signature check.
 
 ``force_config`` accepts a modified configuration only; ``accept_unsigned`` accepts an
 unsigned 0.5.0 checkpoint (``checkpoint@1``), and only without audit key: with a key,

@@ -2,7 +2,7 @@
 # dependency audit, package. No secret is used: the real LLM test
 # (tests/test_real_llm.py) stays skipped.
 #
-# Supply chain (0.5.1, SecOps M6): every action is pinned by commit (tag in comment,
+# Supply chain (0.6.0, SecOps M6): every action is pinned by commit (tag in comment,
 # updated by Dependabot), checkout does not keep the token, and the build and audit
 # tools are installed with --require-hashes from .github/requirements-*.txt.
 name: CI

@@ -1,7 +1,7 @@
 """Property-based tests (hypothesis) for routing/conformal.py, proposed by the 0.5.0 review.
 
 The tests of the "bugs / missing validations" section reproduce the bugs found in 0.5.0
-(they were strict xfails in the review); they pass since 0.5.1.
+(they were strict xfails in the review); they pass since 0.6.0.
 """
 
 from __future__ import annotations
