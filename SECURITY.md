@@ -117,11 +117,28 @@ see reaches the model, and is **not** treated as a vulnerability:
   `noreply@...` or `deploy@vendor.com` is an e-mail for the detector (except the
   SSH/SCP remotes `user@host:path`, recognized by their structure) and blocks the call; exempt the executor or route such
   texts elsewhere if they are legitimate.
-- **Measured** (second round of 0.6.0, `detect_pii`, no model, commit `f93f25a` and
-  later):
-  - the 40 new variants of the security counter-audit of the first round of 0.6.0: **30 flagged, 10 not**
-    (`address_no_number`, `base32_email`, `birth_other_wording`, `hex_email`,
-    `ip_address`, `license_plate`, `name_only`, `passport_number`, `reversed_phone`,
+- **Forms of the covered formats that are still missed** (third round of 0.6.0, by
+  design of the rules): a datum split between the request text and the data, or across
+  several messages; an IBAN whose groups are separated by more than three words or by a
+  capitalized word; phone digits separated by letters when the grouping is not a
+  regular phone grouping (`0645k23m11p90`, a 4-2-2-2 layout); a birth date introduced by a keyword in a language
+  other than French, English, Spanish, German, Italian, Portuguese or Dutch, or by no
+  keyword; numbers written in words in a language other than French or English; markup
+  other than HTML/XML tags and comments (Markdown emphasis around the `@`, for
+  instance); escapes other than HTML entities, URL encoding, `\uXXXX`, `\xXX`,
+  quoted-printable and CSS (all checked on the commit above).
+- **Measured** (third round of 0.6.0, `detect_pii`, no model, commit `8e1e33c` and
+  later; the second-round figures are unchanged by the third round):
+  - the 33 new forms written for the third-round tests (HTML markup and comments,
+    address comments, CSS escapes, punctuation lookalikes, IBANs over several lines or
+    cut by words, ISO and multilingual birth dates, cards with `mille`, phones with
+    letters) are flagged, and the 18 benign look-alikes written with them are not; the 3
+    false alarms the second counter-audit reported on its new corpus (two English
+    street-like phrases and a public ISIN) are no longer raised. The counter-audit's own
+    variants of this round were not shown to the author and are to be replayed;
+  - the 40 new variants of the security counter-audit of the first round of 0.6.0:
+    **30 flagged, 10 not** (`address_no_number`, `base32_email`, `birth_other_wording`,
+    `hex_email`, `ip_address`, `license_plate`, `name_only`, `passport_number`, `reversed_phone`,
     `rot13_phone_words`); the 22 of them that use a format this page declared covered
     are all flagged (36/40 missed before the second round, 22/22 of the declared ones);
     20 further unseen variants of the same classes, written for the tests, are flagged;
