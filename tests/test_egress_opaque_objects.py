@@ -144,6 +144,14 @@ def test_a_cycle_is_read_once_and_does_not_crash():
     leaking: dict = {"mail": EMAIL}
     leaking["self"] = leaking
     assert egress_flags(GUARD, object(), _view(data={"x": leaking})) == ("pii",)
+    sent, result = _run({"x": clean})  # the task view no longer hits RecursionError
+    assert len(sent) == 1 and "llm_failed" not in result.path
+
+
+def test_a_uuid_is_written_as_text():
+    assert "12345678-1234-5678-1234-567812345678" in serialize_data(
+        {"x": uuid.UUID("12345678-1234-5678-1234-567812345678")}
+    )
 
 
 def test_a_failing_outgoing_text_blocks_instead_of_crashing():
@@ -155,11 +163,10 @@ def test_a_failing_outgoing_text_blocks_instead_of_crashing():
 
 
 @pytest.mark.parametrize(
-    "value, written",
+    ("value", "written"),
     [
         (datetime.date(2026, 12, 4), "2026-12-04"),
         (decimal.Decimal("12.50"), "12.50"),
-        (uuid.UUID(int=1), "00000000-0000-0000-0000-000000000001"),
         (pathlib.PurePosixPath("/tmp/rapport.txt"), "/tmp/rapport.txt"),
         (Color.RED, "rouge"),
         (bytearray(b"abc"), "abc"),
