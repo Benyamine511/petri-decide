@@ -13,7 +13,8 @@ Found by ``detect_pii``:
 * French phone numbers (``06 12 34 56 78``, ``06.12.34.56.78``, ``+33 (0)6...``,
   ``0033 6...``) and international ones in the ``+code`` or ``00code`` format (8 to 15
   digits);
-* IBAN, upper or lower case, grouped or not, **validated by the mod 97 check digits**;
+* IBAN, upper or lower case, grouped or not, cut by line breaks or by up to three
+  linking words (third round of 0.6.0), **validated by the mod 97 check digits**;
 * French social security number (NIR, 15 digits, Corsica 2A/2B), **validated by its
   key**;
 * bank cards (13 to 19 digits, **validated by Luhn**; a grouped SIRET
@@ -21,9 +22,11 @@ Found by ``detect_pii``:
 
 * street addresses (``12 rue de la Paix``, ``12 r. de la Paix``, ``3 bis avenue Foch``,
   ``221 Baker Street``; types that are everyday words, such as ``place`` or ``cours``,
-  need a capitalized name) and dates of birth introduced by ``né le``, ``née le``,
-  ``date de naissance``, ``date of birth``, ``DOB`` or ``born on``, in digits or with the
-  month in words (0.6.0).
+  need a capitalized name) and dates of birth introduced by a keyword (``né le``,
+  ``date de naissance``, ``DDN``, ``date of birth``, ``DOB``, ``born on``, and since the
+  third round of 0.6.0 Spanish, German, Italian, Portuguese and Dutch keywords such as
+  ``fecha de nacimiento`` or ``geboren am``), in digits, ISO (``1985-04-03``) or with
+  the month in words (0.6.0).
 
 **Normalization (0.6.0).** The rules are applied to the raw text **and** to normalized
 variants, so that a copy-paste or a disguise does not hide a format the module covers:
@@ -33,7 +36,12 @@ digits of any script or drawn in a circle made ASCII, letters drawn as an ``@``
 (``ⓐ``), ideographic full stops, HTML entities, URL encoding, ``\u0040``-style and
 quoted-printable escapes decoded, base64 chunks decoded (two levels), runs of spaces
 collapsed, words written one character at a time joined, the letter O typed for a zero,
-French and English numbers written in words.
+French and English numbers written in words (with ``cent``/``mille``,
+``hundred``/``thousand``). Third round: HTML/XML tags and comments and address
+comments such as ``(perso)`` removed, CSS escapes (a backslash and a hexadecimal code)
+decoded, punctuation lookalikes (Greek question mark, middle dots...) read as dots,
+single letters between digit groups read as separators. The normalization lives in
+:mod:`._pii_text`, the grouped numbers in :mod:`._pii_numbers`.
 
 **Grouped numbers.** A phone or card number cut into groups by **any** separator
 (``06|12|34|56|78``, ``(06)(12)(34)(56)(78)``, ``061 234 567 8``, ``06 12 34 suivi de 56
