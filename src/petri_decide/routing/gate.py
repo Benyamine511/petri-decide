@@ -101,7 +101,11 @@ def _content_fingerprint(router: object) -> str | None:
     """``router.content_fingerprint()`` (model files, RC-N1) if the router provides it."""
     method = getattr(router, "content_fingerprint", None)
     value = method() if callable(method) else None
-    return value if isinstance(value, str) else None
+    if value is None or isinstance(value, str):
+        return value
+    raise ConfigError(  # third round of 0.5.1 (Tests T3-1): never accepted as is
+        f"router content_fingerprint() must return a str or None, not {type(value).__name__}"
+    )
 
 
 class Reason(StrEnum):
@@ -509,6 +513,8 @@ class DecisionGate:
         point = self.point
         if content_hash is None:
             content_hash = ""
+        elif not isinstance(content_hash, str):
+            raise TypeError(f"content_hash: str expected, not {type(content_hash).__name__}")
         problem = self.problem(text)
         if problem is not None:
             if point.error is None:
