@@ -165,7 +165,7 @@ class CheckpointManager:
                     "be checked; resume it with accept_unsigned=True (CLI --accept-unsigned) "
                     "if you trust its storage"
                 )
-            _warn_integrity("unsigned 0.5.0 checkpoint accepted (accept_unsigned=True)")
+            _warn_integrity(saved, "unsigned 0.5.0 checkpoint accepted (accept_unsigned=True)")
             return
         if not saved.get("redacted"):
             expected = saved.get("text_hash")
@@ -186,7 +186,7 @@ class CheckpointManager:
                 "another audit key; resumption refused"
             )
         if not self._hasher.keyed:
-            _warn_integrity("checkpoint resumed without audit key")
+            _warn_integrity(saved, "checkpoint resumed without audit key")
 
     def _check_audit_key(self, saved: Mapping[str, Any]) -> None:
         """Refuse to extend an audit chain with another key (unverifiable afterwards)."""
@@ -332,11 +332,18 @@ def _decision(d: Mapping[str, Any]) -> Decision:
     )
 
 
-def _warn_integrity(what: str) -> None:
-    """Warn (and log) that a resumed checkpoint is not protected against tampering."""
+def _warn_integrity(saved: Mapping[str, Any], what: str) -> None:
+    """Warn (and log) that a resumed checkpoint is not protected against tampering.
+
+    The message names the run, says that an alteration would go unnoticed, and how to
+    refuse such resumes (third round of 0.5.1, SecOps R2-3).
+    """
     message = (
-        f"{what}: checkpoint integrity is not guaranteed (plain SHA-256, recomputable by "
-        f"anyone who can write the store); set {DEFAULT_AUDIT_KEY_ENV} to sign checkpoints"
+        f"run {saved.get('run_id')!r}: {what}: checkpoint integrity is not guaranteed "
+        "(plain SHA-256, recomputable by anyone who can write the store): an alteration "
+        f"of this checkpoint would not be detected; set {DEFAULT_AUDIT_KEY_ENV} to sign "
+        "checkpoints, and require_audit_key=True (CLI --require-audit-key) to refuse "
+        "keyless resumes"
     )
     _LOG.warning(message)
     warnings.warn(message, CheckpointIntegrityWarning, stacklevel=4)
