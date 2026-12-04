@@ -14,8 +14,8 @@ replayed by SecOps). Each block names the general mechanism it checks:
 * numbers in words without the leading ``zéro``, and the Belgian and Swiss tens
   (``septante``, ``huitante``, ``octante``, ``nonante``).
 
-False alarms (SecOps R3-D and my own): a card needs a plausible first digit (2 to 6, and
-4 for 13 digits: an EAN-13 passing Luhn is not a card); hexadecimal identifiers (UUID,
+False alarms (SecOps R3-D and my own): a 13-digit number passing the EAN-13 barcode
+check is not a card, even when it passes Luhn; hexadecimal identifiers (UUID,
 hashes) are not "digits separated by letters"; an international number whose national
 part starts with 00 is a reference, not a phone.
 """
@@ -98,15 +98,22 @@ def test_a_phone_stored_as_a_number_in_the_data_is_flagged(value):
     assert detect_pii(serialize_data({"client": {"mobile": value}})) is True
 
 
+def _luhn(code: str) -> bool:
+    total = 0
+    for index, char in enumerate(reversed(code)):
+        value = int(char) * (2 if index % 2 else 1)
+        total += value - 9 if value > 9 else value
+    return total % 10 == 0
+
+
+def _ean13(body: str) -> str:
+    total = sum(int(c) * (3 if i % 2 else 1) for i, c in enumerate(body))
+    return body + str((10 - total % 10) % 10)
+
+
+# A valid EAN-13 barcode (French prefix 376) that also passes Luhn.
 EAN_PASSING_LUHN = next(
-    code
-    for code in (f"376{n:010d}" for n in range(1000, 100000, 7))
-    if sum(
-        (d * 2 - 9 if d * 2 > 9 else d * 2) if i % 2 else d
-        for i, d in enumerate(int(c) for c in reversed(code))
-    )
-    % 10
-    == 0
+    code for code in (_ean13(f"376{n:09d}") for n in range(1000, 100000, 7)) if _luhn(code)
 )
 
 BENIGN = [
