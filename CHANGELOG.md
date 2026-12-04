@@ -50,13 +50,17 @@ merged into 0.6.0.
   (they are not in `__all__`; named access still works with a `DeprecationWarning`):
   documented in the migration guide (RevueCode R3-N5).
 - Tests: strict equality restored in `test_fail_closed_and_egress_text`; subprocess tests
-  run the installed package (no `src` injection); every measure of this round is taken
-  on the built wheel installed in fresh virtual environments, without `PYTHONPATH`:
-  1977 passed / 1 skipped with `[onnx]`, 1957 passed / 21 skipped without, on Python
-  3.11, 3.12 and 3.13; coverage 98.33 / 98.37 / 98.37 % with `[onnx]` and 97.48 / 97.53
-  / 97.53 % without (3.11 / 3.12 / 3.13), `gate.py`, `conformal.py` and `egress.py` at
-  100 %. Mutation score of `gate` and `conformal`: 91.14 % (885/971), unchanged (same
-  method; neither module changed in round 3b). Mutation cannot run on the installed
+  run the installed package (no `src` injection); boundary tests for the egress guard
+  (Pydantic-like and NumPy-like objects, string `__slots__`, `isoformat`, joined scalars)
+  and the `pii` detector (Corsican NIR 2A/2B, international phone length bounds, IBAN
+  15/34, e-mail after an SSH remote); a deterministic test of the redirected conformal
+  decision. Every measure of this round is taken on the built wheel installed in fresh
+  virtual environments, without `PYTHONPATH`: 2017 passed / 1 skipped with `[onnx]`,
+  1996 passed / 22 skipped without, on Python 3.11, 3.12 and 3.13; coverage 98.38 /
+  98.40 / 98.41 % with `[onnx]` and 97.53 / 97.55 / 97.56 % without (3.11 / 3.12 /
+  3.13), `gate.py`, `conformal.py`, `egress.py` and `detectors.py` at 100 %. Mutation
+  score of `gate` and `conformal`: 91.25 % (886/971); targeted mutation of `egress` and
+  `detectors`: 86.65 % (558/644). Mutation cannot run on the installed
   wheel: mutmut swaps in the mutated source through its own `mutants/` copy placed first
   on `sys.path`, so it runs on a source archive of the commit (the test checking that a
   subprocess imports the same package as the test process is deselected for that
