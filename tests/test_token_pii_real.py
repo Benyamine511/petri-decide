@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import platform
 import statistics
 import time
 import tomllib
@@ -78,6 +79,8 @@ def test_study_numbers_on_the_real_model(backend):
     recall, fp_total = flagged["recall"], sum(flagged[c] for c in CLEAN)
     report = {
         "backend": backend,
+        "python": platform.python_version(),
+        "env": os.environ.get("PETRI_MATRIX_VENV", ""),
         "recall": recall,
         "n_recall": 360,
         "fp": {c: flagged[c] for c in CLEAN},
