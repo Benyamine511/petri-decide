@@ -37,6 +37,17 @@ def test_the_model_marker_is_registered():
     assert any(marker.startswith("model:") for marker in markers)
 
 
+def _use_environment_cache(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Point huggingface_hub at the cache and offline mode of the environment: its
+    constants are read once, at import, possibly by an earlier test with another value."""
+    constants = pytest.importorskip("huggingface_hub.constants")
+    home = os.environ.get("HF_HOME", str(Path("~/.cache/huggingface").expanduser()))
+    cache = os.environ.get("HF_HUB_CACHE", str(Path(home) / "hub"))
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", cache)
+    offline = os.environ.get("HF_HUB_OFFLINE", "").lower() in {"1", "true", "yes", "on"}
+    monkeypatch.setattr(constants, "HF_HUB_OFFLINE", offline)
+
+
 def _cached(backend: str) -> bool:
     hub = pytest.importorskip("huggingface_hub")
     files = token_pii.DEFAULT_SHA256[backend]
@@ -53,7 +64,7 @@ def _cached(backend: str) -> bool:
 
 @pytest.mark.model
 @pytest.mark.parametrize("backend", ["onnx", "transformers"])
-def test_study_numbers_on_the_real_model(backend):
+def test_study_numbers_on_the_real_model(backend, monkeypatch):
     if not CORPUS or not Path(CORPUS).is_file():
         pytest.skip("PETRI_TOKEN_PII_CORPUS (1556-text corpus) not set")
     modules = (
@@ -61,6 +72,7 @@ def test_study_numbers_on_the_real_model(backend):
     )
     for module in modules:
         pytest.importorskip(module)
+    _use_environment_cache(monkeypatch)
     if not _cached(backend):
         pytest.skip(f"{token_pii.DEFAULT_MODEL} ({backend}) not in the Hugging Face cache")
     rows = [json.loads(line) for line in Path(CORPUS).read_text(encoding="utf-8").splitlines()]
@@ -104,12 +116,12 @@ def test_the_cache_comes_from_the_environment_even_if_frozen_earlier(tmp_path, m
     """TP-12: an earlier test (test_doctor) may import huggingface_hub with another
     HF_HUB_CACHE; its constants are then frozen for the worker, and the real test was
     skipped as "not in the cache" (3.12 [token-pii] run of the matrix)."""
-    hub = pytest.importorskip("huggingface_hub")
-    monkeypatch.setattr(hub.constants, "HF_HUB_CACHE", str(tmp_path / "empty"))
+    constants = pytest.importorskip("huggingface_hub.constants")
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path / "empty"))
     monkeypatch.delenv("HF_HUB_CACHE", raising=False)
     monkeypatch.setenv("HF_HOME", str(tmp_path / "home"))
     _use_environment_cache(monkeypatch)
-    assert hub.constants.HF_HUB_CACHE == str(tmp_path / "home" / "hub")
+    assert str(tmp_path / "home" / "hub") == constants.HF_HUB_CACHE
     monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "direct"))
     _use_environment_cache(monkeypatch)
-    assert hub.constants.HF_HUB_CACHE == str(tmp_path / "direct")
+    assert str(tmp_path / "direct") == constants.HF_HUB_CACHE
