@@ -192,7 +192,7 @@ def test_transformers_sha256_names_the_transformers_files():
     check_options("t", {"backend": "transformers", "sha256": {"model.safetensors": "0" * 64}})
 
 
-def test_resolved_defaults_and_built_name():
+def test_resolved_defaults_and_built_name(seen):
     assert resolved_options("x", {})["person_label"] == "personne"
     with pytest.warns(Warning, match=r"^detectors\.pii_tok: model org/pii without revision"):
         build_token_pii_detector("pii_tok", {"model": "org/pii", "labels": LABELS, "sha256": {}})
@@ -235,7 +235,9 @@ def test_unknown_label_lists_the_model_types_without_o(seen):
     detector = TokenPiiDetector(
         name="pii_tok", model=seen["local"], labels={"NOPE": "personne"}, sha256={}
     )
-    with pytest.raises(ConfigError) as error:
+    with pytest.raises(
+        ConfigError, match=r"^detectors\.pii_tok\.options\.labels: \['NOPE'\] not produced"
+    ) as error:
         detector.load()
     assert "'GIVEN_NAME'" in str(error.value) and "'O'" not in str(error.value)
 
@@ -244,7 +246,7 @@ def test_gliner_v1_hint(tmp_path, seen):
     v1 = tmp_path / "v1"
     v1.mkdir()
     (v1 / "gliner_config.json").write_text("{}", encoding="utf-8")
-    with pytest.raises(ConfigError) as error:
+    with pytest.raises(ConfigError, match=r"^detectors\.pii_tok: ") as error:
         TokenPiiDetector(name="pii_tok", model=str(v1), labels=LABELS, sha256={}).load()
     assert "GLiNER (v1) model (gliner_config.json), not a token-classification model" in str(
         error.value
