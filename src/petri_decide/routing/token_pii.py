@@ -532,7 +532,28 @@ def _onnx_engine(
 def _transformers_engine(
     modules: Mapping[str, Any], directory: Path, threads: int | None
 ) -> Callable[[str], tuple[list[tuple[int, int]], list[int], list[list[float]]]]:
-    raise NotImplementedError  # TP-4
+    transformers, torch = modules["transformers"], modules["torch"]
+    if threads is not None:
+        torch.set_num_threads(threads)
+    # Loaded from the directory fetched at the pinned revision: nothing else is downloaded
+    # (gliner2 2.2.0 let its tokenizer follow the main branch), weights from safetensors
+    # only (no pickle), no code from the repository.
+    tokenizer = transformers.AutoTokenizer.from_pretrained(str(directory), local_files_only=True)
+    model = transformers.AutoModelForTokenClassification.from_pretrained(
+        str(directory), local_files_only=True, use_safetensors=True, trust_remote_code=False
+    ).eval()
+
+    def engine(text: str) -> tuple[list[tuple[int, int]], list[int], list[list[float]]]:
+        encoding = tokenizer(text, return_offsets_mapping=True, return_special_tokens_mask=True)
+        with torch.inference_mode():
+            output = model(
+                input_ids=torch.tensor([encoding["input_ids"]]),
+                attention_mask=torch.tensor([encoding["attention_mask"]]),
+            )
+        offsets = [(int(start), int(end)) for start, end in encoding["offset_mapping"]]
+        return offsets, list(encoding["special_tokens_mask"]), output.logits[0].tolist()
+
+    return engine
 
 
 def _validated(where: str, **options: Any) -> dict[str, Any]:
