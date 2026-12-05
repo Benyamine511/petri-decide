@@ -40,14 +40,20 @@ def test_a_local_gliner_v1_directory_is_named(monkeypatch, tmp_path):
     (tmp_path / "gliner_config.json").write_text("{}", encoding="utf-8")
     install(monkeypatch, FileNotFoundError(str(tmp_path / "config.json")))
     detector = GlinerEntitiesDetector(model=str(tmp_path), name="pii_ner")
-    with pytest.raises(ConfigError, match=r"detectors\.pii_ner: .* is a GLiNER \(v1\) model .*gliner_config\.json.*token-pii"):
+    with pytest.raises(
+        ConfigError,
+        match=r"detectors\.pii_ner: .* is a GLiNER \(v1\) model .*gliner_config\.json.*token-pii",
+    ):
         detector.load()
 
 
 def test_a_hub_model_without_the_gliner2_files_is_explained(monkeypatch):
     install(monkeypatch, RemoteEntryNotFoundError("404 Client Error: config.json"))
     detector = GlinerEntitiesDetector(model="nvidia/gliner-PII", revision="a" * 40)
-    with pytest.raises(ConfigError, match=r"cannot load nvidia/gliner-PII as a GLiNER2 model \(RemoteEntryNotFoundError: 404.*GLiNER v1"):
+    with pytest.raises(
+        ConfigError,
+        match=r"cannot load nvidia/gliner-PII as a GLiNER2 model \(RemoteEntryNotFoundError: 404.*GLiNER v1",
+    ):
         detector("Jean Dupont habite ici")
 
 

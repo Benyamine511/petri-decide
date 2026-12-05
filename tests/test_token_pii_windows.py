@@ -27,7 +27,9 @@ def detector(monkeypatch, tmp_path):
     seen: dict = {"hub": tmp_path / "hub"}
     fakes.install(monkeypatch, seen)
     fakes.write_model(tmp_path / "local")
-    return TokenPiiDetector(model=str(tmp_path / "local"), labels={"GIVEN_NAME": "personne", "SURNAME": "personne"}), seen
+    return TokenPiiDetector(
+        model=str(tmp_path / "local"), labels={"GIVEN_NAME": "personne", "SURNAME": "personne"}
+    ), seen
 
 
 def test_window_sizes():
@@ -56,7 +58,7 @@ def test_a_long_text_is_read_in_overlapping_windows(detector):
 
 def test_a_name_on_a_window_boundary_is_found_once_and_whole(detector):
     tok, _ = detector
-    for shift in range(0, 12):
+    for shift in range(12):
         text = "x" * (WINDOW_CHARS - 6 - shift) + " Marie Hugo et la suite " + "mot " * 300
         found = tok.entities(text)
         assert [e.text for e in found] == ["Marie", "Hugo"], shift
