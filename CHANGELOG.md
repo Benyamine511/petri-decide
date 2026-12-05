@@ -40,6 +40,19 @@ an empty output no longer ends on a success: read
   remaining window and the transactional outbox. No exactly-once promise: it needs the
   external API's cooperation.
 
+- **Output guard** (`output_guard` root key; `output_policy` and `output_schema` per
+  transition): the output of every executor, local or remote, is inspected recursively
+  (texts, mappings, lists, objects) before it is kept or passed on, with policies
+  `block` (a failure without content), `redact` (`[redacted]` per flagged value,
+  structure kept), `review` (a declared business outcome, proven) and `allow`; what
+  cannot be inspected is blocked; error messages holding personal data or secrets are
+  withheld from the result and the checkpoints; `output_schema` validates outputs without
+  copying values into the error. In 0.6.1 an e-mail returned by an executor reached the
+  result, the data of the next steps and the checkpoint. Not declared: outputs are kept
+  as before, and `verify` warns. Counters `output_redacted` and `output_review`.
+- **Built-in `secret` detector**: credentials in a documented format (PEM private keys,
+  AWS, Google, GitHub, GitLab, Slack, Stripe keys, `sk-` API keys, JWT, `password=`...).
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places
@@ -51,6 +64,8 @@ an empty output no longer ends on a success: read
   through the manager's automatic approval), and an over-limit claim approved by the
   manager is paid by an executor (`pay_approved`) before `paid` (0.6.1 reached `paid`
   without any payment). The manager reviews with a rule instead of `approve_all`.
+- The reference workflow, its `init` variants and the claims example declare
+  `output_guard: {policy: block}`.
 
 ## 0.6.1 — 2026-12-05
 

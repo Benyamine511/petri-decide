@@ -13,6 +13,7 @@ from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAIL
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
 from ..execution.egress import EgressGuard, egress_flags
+from ..execution.output_guard import OutputGuard
 from ..execution.task import Outcome, Task
 from ..human.policies import HumanPolicy
 from ..net.engine import consume, produce
@@ -47,6 +48,7 @@ class BatchRunner:
         emitter: AuditEmitter,
         counters: Counters,
         max_workers: int,
+        output_guard: OutputGuard | None = None,
     ) -> None:
         self._net = net
         self._executors = executors
@@ -59,6 +61,7 @@ class BatchRunner:
         self._hasher = emitter.hasher
         self._counters = counters
         self._max_workers = max(1, max_workers)
+        self._output_guard = output_guard
         self._pool: ThreadPoolExecutor | None = None
         self._pool_lock = threading.Lock()
 
@@ -226,6 +229,10 @@ class BatchRunner:
                 chosen = transition.name
                 if transition.require_output and _empty(output):
                     raise ExecutionError("empty output (require_output: true)")
+            if self._output_guard is not None:
+                chosen, output, action = self._output_guard.apply(transition, chosen, output)
+                if action != "kept":
+                    self._counters.count(f"output_{action}")
             return Execution(
                 transition,
                 chosen,
@@ -267,7 +274,10 @@ class BatchRunner:
         """Record a failed execution: task error, ``execution_failed`` event, log, counter."""
         name = outcome.representative.name
         state.last_failure = name
-        state.task.errors.append(f"{name}: {outcome.error_type}: {outcome.error_message}")
+        message = outcome.error_message or ""
+        if self._output_guard is not None:  # no personal data or secret kept (0.7.0)
+            message = self._output_guard.message(message)
+        state.task.errors.append(f"{name}: {outcome.error_type}: {message}")
         self._counters.count("execution_failures")
         _LOG.warning(
             "run %s: %s failed (%s)%s",

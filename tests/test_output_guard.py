@@ -48,6 +48,7 @@ SIMPLE = "Résume ce paragraphe."
 
 def reference(**guard):
     config = load_yaml(TEMPLATE)
+    config.pop("output_guard")  # the reference workflow declares one since 0.7.0
     if guard:
         config["output_guard"] = guard
     return config
@@ -77,12 +78,13 @@ def test_a_blocked_output_is_a_failure_and_leaks_nowhere(tmp_path, caplog):
     caplog.set_level(logging.DEBUG)
     config = reference(policy="block")
     audit = tmp_path / "audit.jsonl"
-    result = run(
-        config,
-        {"client": {"contact": EMAIL}},
-        audit=JsonlAuditSink(audit),
-        checkpoints=FileCheckpointStore(tmp_path / "ck"),
-    )
+    with JsonlAuditSink(audit) as sink:
+        result = run(
+            config,
+            {"client": {"contact": EMAIL}},
+            audit=sink,
+            checkpoints=FileCheckpointStore(tmp_path / "ck"),
+        )
     assert result.final_state == "failed" and result.output is None
     assert "run_simple" not in result.outputs and EMAIL not in json.dumps(result.to_dict())
     assert "output guard" in result.errors[-1] and "pii" in result.errors[-1]

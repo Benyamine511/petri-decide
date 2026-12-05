@@ -11,6 +11,7 @@ automatically checks those that can be checked without a network.
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
 | External effects | payments, e-mails, messages wrapped in `Idempotent` with a durable `ReceiptStore`, the idempotency key sent to the provider ([Idempotent external effects](idempotency.md)) |
 | Success states | `net.success` declared, failures routed to failure states, `require_output` where an output is the result |
+| Outputs | `output_guard: {policy: block}` (or `redact`/`review`), `output_schema` on business results ([Executors](executors.md#output-guard)) |
 | Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.6.0) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
 | Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` |
@@ -173,7 +174,8 @@ Since 0.6.0 the orchestrator logs, at `WARNING`, every router failure (routed to
 fallback), execution failure, hook failure and egress block, and at `ERROR` a failure
 without `on_failure` that stops a run, with the `run_id`, the point or transition and
 the error **type**. `orch.stats` counts them (`runs`, `router_errors`,
-`execution_failures`, `hook_failures`, `egress_blocked`, `fatal_failures`): alert when
+`execution_failures`, `hook_failures`, `egress_blocked`, `fatal_failures`, and since 0.7.0
+`output_redacted`, `output_review`): alert when
 `router_errors` grows, which means the traffic goes to the fallback (model not loaded,
 corrupted file...).
 

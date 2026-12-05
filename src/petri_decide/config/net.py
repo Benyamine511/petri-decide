@@ -12,6 +12,7 @@ from ..errors import ConfigError
 from ..human.policies import DEFAULT_REVIEWER
 from ..net.model import BudgetPair, Kind, Transition
 from ..routing.point import DecisionPoint
+from .guard import transition_output_keys
 from .primitives import _bool, _hook, _int, _keys, _mapping, _name, _sequence, _weights
 
 __all__ = [
@@ -50,6 +51,8 @@ _TRANSITION_KEYS = {
     "max_calls",
     "store",
     "require_output",
+    "output_policy",
+    "output_schema",
 }
 
 
@@ -143,7 +146,15 @@ def _alternative_owners(
     alternative_owner: dict[str, str] = {}
     for raw in raws:
         if "executor" not in raw.spec:
-            for key in ("on_failure", "outcomes", "max_calls", "store", "require_output"):
+            for key in (
+                "on_failure",
+                "outcomes",
+                "max_calls",
+                "store",
+                "require_output",
+                "output_policy",
+                "output_schema",
+            ):
                 if key in raw.spec:
                     raise ConfigError(
                         f"{where}.{raw.name}.{key}: reserved for transitions with executor"
@@ -202,6 +213,7 @@ def _build_transition(
             max_calls=_int(spec.get("max_calls", 1), f"{at}.max_calls", 0),
             store=_name(spec["store"], f"{at}.store") if "store" in spec else None,
             require_output=_bool(spec.get("require_output", False), f"{at}.require_output"),
+            **transition_output_keys(spec, at),
             **common,
         )
     human = spec.get("human")

@@ -70,6 +70,7 @@ from collections.abc import Callable
 from ._pii_numbers import card_number_ok, has_grouped_number
 from ._pii_text import detection_variants, normalize_for_detection, without_hex_ids
 from ._pii_text import words_to_digits as _words_to_digits  # noqa: F401 (tests, 0.6.0)
+from ._secrets import detect_secret
 
 __all__ = [
     "BUILTIN_DETECTORS",
@@ -442,4 +443,4 @@ def detect_pii(text: str) -> bool:
     return any(_detect_raw(variant) for variant in dict.fromkeys(detection_variants(text)))
 
 
-BUILTIN_DETECTORS: dict[str, Detector] = {"pii": detect_pii}
+BUILTIN_DETECTORS: dict[str, Detector] = {"pii": detect_pii, "secret": detect_secret}

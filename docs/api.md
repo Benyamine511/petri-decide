@@ -784,7 +784,7 @@ Lower bound of the Wilson score interval (95 % by default) of a proportion (0.6.
 *class* — `petri_decide.WorkflowConfig`
 
 ```text
-WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>)
+WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>, output_guard: Mapping[str, Any] | None = None)
 ```
 
 Validated configuration, ready to be instantiated by the `Orchestrator`.
@@ -1128,7 +1128,7 @@ Step to play: either a decision (`site`) or a batch of transitions.
 *class* — `petri_decide.net.Transition`
 
 ```text
-Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False)
+Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False, output_policy: str | None = None, output_schema: str | None = None)
 ```
 
 A transition of the net.
@@ -1221,7 +1221,7 @@ Instantiate the router described by `point.router` (`type` + parameters).
 
 *constant* — `petri_decide.routing.BUILTIN_DETECTORS`
 
-Keys: `pii`
+Keys: `pii`, `secret`
 
 ### `clear_shared_models`
 

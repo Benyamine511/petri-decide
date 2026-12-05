@@ -21,6 +21,8 @@ STAT_NAMES = (
     "hook_failures",
     "egress_blocked",
     "fatal_failures",
+    "output_redacted",
+    "output_review",
 )
 
 
