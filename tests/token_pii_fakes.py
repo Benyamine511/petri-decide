@@ -98,6 +98,16 @@ class Encoding:
 VOCAB: dict[str, int] = {}
 
 
+class Tensor:
+    """Like a numpy array of logits: only ``tolist()`` gives the rows."""
+
+    def __init__(self, rows: list[list[float]]) -> None:
+        self._rows = rows
+
+    def tolist(self) -> list[list[float]]:
+        return self._rows
+
+
 def word_of(token_id: int) -> str:
     return next(w for w, i in VOCAB.items() if i == token_id)
 
@@ -132,8 +142,10 @@ def install(monkeypatch, seen: dict) -> None:
 
         def run(self, names, feeds):
             seen.setdefault("feeds", []).append(sorted(feeds))
+            seen.setdefault("feed_values", []).append(dict(feeds))
+            seen.setdefault("outputs", []).append(names)
             (ids,) = feeds["input_ids"]
-            return [[[logits_for(word_of(i)) for i in ids]]]
+            return [[Tensor([logits_for(word_of(i)) for i in ids])]]
 
     def hf_hub_download(repo_id, filename, revision=None):
         seen.setdefault("downloads", []).append((repo_id, filename, revision))
@@ -148,10 +160,13 @@ def install(monkeypatch, seen: dict) -> None:
         "onnxruntime",
         types.SimpleNamespace(InferenceSession=InferenceSession, SessionOptions=SessionOptions),
     )
+
     # pytest.approx inspects sys.modules["numpy"]: the tests using these fakes compare rounded floats.
-    monkeypatch.setitem(
-        sys.modules, "numpy", types.SimpleNamespace(array=lambda x, dtype=None: x, int64="int64")
-    )
+    def array(values, dtype=None):
+        seen.setdefault("dtypes", []).append(dtype)
+        return values
+
+    monkeypatch.setitem(sys.modules, "numpy", types.SimpleNamespace(array=array, int64="int64"))
     monkeypatch.setitem(
         sys.modules, "huggingface_hub", types.SimpleNamespace(hf_hub_download=hf_hub_download)
     )

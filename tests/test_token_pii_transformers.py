@@ -77,6 +77,7 @@ def seen(monkeypatch, tmp_path):
             return self
 
         def __call__(self, input_ids, attention_mask):
+            seen.setdefault("masks", []).append(attention_mask)
             (ids,) = input_ids
             return types.SimpleNamespace(
                 logits=[Rows(fakes.logits_for(fakes.word_of(i)) for i in ids)]
@@ -127,6 +128,7 @@ def test_transformers_backend_loads_safetensors_from_the_pinned_files(seen, tmp_
         (directory, {"local_files_only": True, "use_safetensors": True, "trust_remote_code": False})
     ]
     assert seen["eval"] and seen["threads"] == 3
+    assert seen["masks"][0] == [[1, 1, 1, 1, 1, 1]]  # <s> je suis Jean Dupont </s>
     assert seen["calls"][0] == {"return_offsets_mapping": True, "return_special_tokens_mask": True}
     assert [(c, t) for c, t, _ in detector.entities_found("je suis Jean Dupont")] == [
         ("personne", "Jean"),
