@@ -25,6 +25,68 @@ an empty output no longer ends on a success: read
   configuration declares it a trial: `{type: approve_all, trial_only: true}`. 0.8.0 will
   refuse it.
 
+- **Idempotent external effects**: every executor receives `task.idempotency_key`
+  (`run_id:transition:n`, `n` = executions of the transition already completed in the
+  run): the same on a retry after a failure and on a resumption, another one in a loop,
+  never an attempt number. `Idempotent(executor, store)` keeps a receipt of each
+  execution (`FileReceiptStore`: atomic synced writes, `0700`/`0600`; `ReceiptStore`
+  protocol for a database; `MemoryReceiptStore`): a completed call is returned instead of
+  repeated, a call left in flight by a crash or an ambiguous error raises `OutcomeUnknown`
+  (`on_failure`) instead of being repeated, unless `on_unknown="retry"` for an API that
+  deduplicates on the key; `NotExecuted` releases a call that did not happen. Tested with
+  real processes killed before, inside and after the call, after the receipt and during
+  the resumption: a payment is never executed twice. Examples `idempotency/payment.py`
+  and `idempotency/send_email.py`; [docs/idempotency.md](docs/idempotency.md) states the
+  remaining window and the transactional outbox. No exactly-once promise: it needs the
+  external API's cooperation.
+
+- **Output guard** (`output_guard` root key; `output_policy` and `output_schema` per
+  transition): the output of every executor, local or remote, is inspected recursively
+  (texts, mappings, lists, objects) before it is kept or passed on, with policies
+  `block` (a failure without content), `redact` (`[redacted]` per flagged value,
+  structure kept), `review` (a declared business outcome, proven) and `allow`; what
+  cannot be inspected is blocked; error messages holding personal data or secrets are
+  withheld from the result and the checkpoints; `output_schema` validates outputs without
+  copying values into the error. In 0.6.1 an e-mail returned by an executor reached the
+  result, the data of the next steps and the checkpoint. Not declared: outputs are kept
+  as before, and `verify` warns. Counters `output_redacted` and `output_review`.
+- **Built-in `secret` detector**: credentials in a documented format (PEM private keys,
+  AWS, Google, GitHub, GitLab, Slack, Stripe keys, `sk-` API keys, JWT, `password=`...).
+
+- **Routing evaluation** (`petri-decide evaluate CONFIG EVAL [--router ...]`,
+  `petri_decide.routing.evaluate_routing`): the full gate on a labeled set with case
+  families; coverage, fallback rate, wrong automatic routes, accuracy of the automatic
+  routes with its 95 % lower bound, precision and recall per label, per-family results,
+  confusion matrix; acceptable label lists for multi-cause requests; routers compared on
+  the same set. French claims set `examples/claims/routing_eval.jsonl` (negations,
+  paraphrases, typos, ambiguities, multi-label, out of scope). Measured with the keyword
+  router: 3 wrong automatic routes out of 45, all on negations (docs/routing.md).
+
+- **Private audit and checkpoint files**: `JsonlAuditSink(..., mode=0o600)` creates the
+  audit file and its head owner-only and tightens an existing file on first write
+  (`mode=None`: 0.6 behavior); `FileCheckpointStore(..., private=True)` makes the folder
+  `0700` (an existing one is tightened) and lock files `0600`; POSIX only.
+- **Hardening documented and tested**: attack matrix on a signed audit (modification,
+  deletion, truncation, rollback of the file alone, wrong key: detected; rollback of the
+  file **and** its head together: not detected without an exported head, pinned by a
+  test); write-once storage of the head; calls of a step interrupted by a crash counted
+  nowhere (tested with a real crashing process, visible in the audit); limits of the
+  local lock on distributed storage; prompt-injection section in SECURITY.md.
+
+- **Observability**: `MetricsSink` (audit sink: latency per transition, failures by
+  error type, fallbacks per point and reason, flags, retries, resumes, final states,
+  Prometheus text); `orch.stats` reports the saturation of the shared batch pool
+  (`batch_pool_workers`, `_tasks`, `_waits`, `_wait_ms`, `_peak`); load test
+  `benchmarks/load.py` (slow executors, unavailable dependency, concurrency 1 to 32),
+  results in docs/production.md.
+
+### Performance
+
+- The built-in `pii` detector caches its result per BLAKE2b fingerprint of the text
+  (4096 entries, the text is not kept; `clear_detection_cache()`): measured, it took two
+  thirds of the CPU of a run because the same request text was checked for every
+  executor. Claims example: 4.8 ms → 1.2 ms of CPU per run, 209 → 772 runs/s.
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places
@@ -36,6 +98,8 @@ an empty output no longer ends on a success: read
   through the manager's automatic approval), and an over-limit claim approved by the
   manager is paid by an executor (`pay_approved`) before `paid` (0.6.1 reached `paid`
   without any payment). The manager reviews with a rule instead of `approve_all`.
+- The reference workflow, its `init` variants and the claims example declare
+  `output_guard: {policy: block}`.
 
 ## 0.6.1 — 2026-12-05
 

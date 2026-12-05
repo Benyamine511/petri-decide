@@ -264,7 +264,7 @@ Contract of an executor.
 *class* — `petri_decide.FileCheckpointStore`
 
 ```text
-FileCheckpointStore(directory: str | Path)
+FileCheckpointStore(directory: str | Path, *, private: bool = True)
 ```
 
 One JSON file per run, written atomically (temporary file then rename).
@@ -278,6 +278,16 @@ FileMode(*args, **kwds)
 ```
 
 Fingerprints found in an audit file (0.6.0; values kept since 0.4).
+
+### `FileReceiptStore`
+
+*class* — `petri_decide.FileReceiptStore`
+
+```text
+FileReceiptStore(directory: str | Path)
+```
+
+One JSON file per key, written atomically and synced, readable by the owner only.
 
 ### `fit_conformal`
 
@@ -345,6 +355,16 @@ GLiNER2 through the `gliner2.classification` API (single-label task, softmax).
 
 Contract of a human policy.
 
+### `Idempotent`
+
+*class* — `petri_decide.Idempotent`
+
+```text
+Idempotent(executor: Callable[[TaskView], Any], store: ReceiptStore, *, key: Callable[[TaskView], str] | None = None, on_unknown: Literal['fail', 'retry'] = 'fail')
+```
+
+Executor wrapper that stores a receipt and never repeats an external effect.
+
 ### `Interactive`
 
 *class* — `petri_decide.Interactive`
@@ -360,7 +380,7 @@ Ask for approval in the terminal (`y`, `yes`, `o`, `oui`: approve).
 *class* — `petri_decide.JsonlAuditSink`
 
 ```text
-JsonlAuditSink(path: str | Path, *, fsync: bool | str = True)
+JsonlAuditSink(path: str | Path, *, fsync: bool | str = True, mode: int | None = 384)
 ```
 
 Append one event per line to a JSON Lines file (thread-safe).
@@ -457,6 +477,26 @@ MemoryCheckpointStore(*, clock: Callable[[], float] = <built-in function time>)
 
 In-memory checkpoints (tests).
 
+### `MemoryReceiptStore`
+
+*class* — `petri_decide.MemoryReceiptStore`
+
+```text
+MemoryReceiptStore()
+```
+
+Receipts in memory (tests, single process: lost with the process).
+
+### `MetricsSink`
+
+*class* — `petri_decide.MetricsSink`
+
+```text
+MetricsSink(*, max_in_flight: int = 10000)
+```
+
+Audit sink that aggregates the events into metrics (see the module docstring).
+
 ### `normalize_whitespace`
 
 *function* — `petri_decide.normalize_whitespace`
@@ -466,6 +506,18 @@ normalize_whitespace(task: Task) -> None
 ```
 
 Provided hook: replaces any run of spaces in the text with a single space.
+
+### `NotExecuted`
+
+*exception* — `petri_decide.NotExecuted`
+
+Raised by an executor to state that its external effect certainly did not happen.
+
+### `NotExecutedError`
+
+*exception* — `petri_decide.NotExecutedError`
+
+Alias of `NotExecuted` (the same class).
 
 ### `OpenAICompatible`
 
@@ -507,6 +559,18 @@ Outcome(name: str, output: Any = None)
 
 Typed business outcome returned by an executor.
 
+### `OutcomeUnknown`
+
+*exception* — `petri_decide.OutcomeUnknown`
+
+An external call started and has no receipt: it may or may not have happened.
+
+### `OutcomeUnknownError`
+
+*exception* — `petri_decide.OutcomeUnknownError`
+
+Alias of `OutcomeUnknown` (the same class).
+
 ### `PetriDecideError`
 
 *exception* — `petri_decide.PetriDecideError`
@@ -542,6 +606,28 @@ Reason(*args, **kwds)
 ```
 
 Reason of a decision, traced in the audit (0.6.0, RevueCode S1).
+
+### `Receipt`
+
+*class* — `petri_decide.Receipt`
+
+```text
+Receipt(key: str, status: str, value: Any = None, started: float = 0.0, finished: float | None = None)
+```
+
+State of an execution's key in a receipt store.
+
+### `ReceiptError`
+
+*exception* — `petri_decide.ReceiptError`
+
+A receipt store cannot be read or written (0.7.0).
+
+### `ReceiptStore`
+
+*protocol* — `petri_decide.ReceiptStore`
+
+Where receipts live. Every write must be atomic and durable before returning.
 
 ### `recommend_tau`
 
@@ -652,7 +738,7 @@ Mutable state of a run (held by the engine; received by the hooks).
 *class* — `petri_decide.TaskView`
 
 ```text
-TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter)
+TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter, idempotency_key: str = '')
 ```
 
 Read-only view of a run, given to an executor or a human policy.
@@ -708,7 +794,7 @@ Lower bound of the Wilson score interval (95 % by default) of a proportion (0.6.
 *class* — `petri_decide.WorkflowConfig`
 
 ```text
-WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>)
+WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>, output_guard: Mapping[str, Any] | None = None)
 ```
 
 Validated configuration, ready to be instantiated by the `Orchestrator`.
@@ -1052,7 +1138,7 @@ Step to play: either a decision (`site`) or a batch of transitions.
 *class* — `petri_decide.net.Transition`
 
 ```text
-Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False)
+Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False, output_policy: str | None = None, output_schema: str | None = None)
 ```
 
 A transition of the net.
@@ -1145,7 +1231,7 @@ Instantiate the router described by `point.router` (`type` + parameters).
 
 *constant* — `petri_decide.routing.BUILTIN_DETECTORS`
 
-Keys: `pii`
+Keys: `pii`, `secret`
 
 ### `clear_shared_models`
 
@@ -1195,6 +1281,26 @@ True if `text` seems to contain personal data (see the module).
 Detector(*args, **kwargs)
 ```
 
+### `EvalCase`
+
+*class* — `petri_decide.routing.EvalCase`
+
+```text
+EvalCase(text: str, labels: tuple[str, ...], tags: tuple[str, ...] = ())
+```
+
+A case of the evaluation set: the text, the acceptable labels, its families.
+
+### `evaluate_routing`
+
+*function* — `petri_decide.routing.evaluate_routing`
+
+```text
+evaluate_routing(gate: DecisionGate, cases: Iterable[EvalCase]) -> RoutingEvaluation
+```
+
+Run the full gate on each case and count (see the module docstring).
+
 ### `Example`
 
 *class* — `petri_decide.routing.Example`
@@ -1221,6 +1327,16 @@ LabeledSample(text: str, label: str)
 
 A labeled example.
 
+### `load_evaluation`
+
+*function* — `petri_decide.routing.load_evaluation`
+
+```text
+load_evaluation(path: str | Path) -> list[EvalCase]
+```
+
+Read a JSON Lines evaluation set (see the module docstring).
+
 ### `load_texts`
 
 *function* — `petri_decide.routing.load_texts`
@@ -1236,6 +1352,16 @@ Read the `text` of each line of a JSON Lines file (any `label` is ignored).
 *constant* — `petri_decide.routing.MIN_RELIABLE_ROUTED`
 
 Value: `30`
+
+### `RoutingEvaluation`
+
+*class* — `petri_decide.routing.RoutingEvaluation`
+
+```text
+RoutingEvaluation(point: str, total: int, correct: int, wrong: int, fallback: int, confusion: Mapping[str, Mapping[str, int]], per_label: Mapping[str, LabelScore], per_tag: Mapping[str, TagScore] = <factory>)
+```
+
+Report of `evaluate_routing`. Counts only: no request text.
 
 ### `TauRow`
 

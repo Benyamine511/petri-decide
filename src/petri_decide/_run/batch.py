@@ -13,6 +13,7 @@ from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAIL
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
 from ..execution.egress import EgressGuard, egress_flags
+from ..execution.output_guard import OutputGuard
 from ..execution.task import Outcome, Task
 from ..human.policies import HumanPolicy
 from ..net.engine import consume, produce
@@ -47,6 +48,7 @@ class BatchRunner:
         emitter: AuditEmitter,
         counters: Counters,
         max_workers: int,
+        output_guard: OutputGuard | None = None,
     ) -> None:
         self._net = net
         self._executors = executors
@@ -59,8 +61,11 @@ class BatchRunner:
         self._hasher = emitter.hasher
         self._counters = counters
         self._max_workers = max(1, max_workers)
+        self._output_guard = output_guard
         self._pool: ThreadPoolExecutor | None = None
         self._pool_lock = threading.Lock()
+        self._busy = 0
+        counters.add("batch_pool_workers", self._max_workers)
 
     # -- lifecycle -------------------------------------------------------------------
 
@@ -96,8 +101,10 @@ class BatchRunner:
             outcomes = [self._play(state, batch[0], budgets[0])]
         else:  # only independent executors: parallel execution, on the shared pool (m3)
             pool = self._batch_pool()
+            submitted = time.perf_counter()
             futures = [
-                pool.submit(self._play, state, t, b) for t, b in zip(batch, budgets, strict=True)
+                pool.submit(self._pooled, submitted, state, t, b)
+                for t, b in zip(batch, budgets, strict=True)
             ]
             outcomes = [future.result() for future in futures]
         fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
@@ -105,6 +112,26 @@ class BatchRunner:
             self._stop(state, outcomes, fatal)
         for outcome in outcomes:
             self.commit(state, outcome)
+
+    def _pooled(
+        self, submitted: float, state: RunState, transition: Transition, budget: int
+    ) -> Execution:
+        """``_play`` on the shared pool, measuring its saturation (0.7.0, ``stats``)."""
+        waited_ms = (time.perf_counter() - submitted) * 1000
+        counters = self._counters
+        counters.count("batch_pool_tasks")
+        if waited_ms >= 1:  # no free worker: the execution waited for one
+            counters.count("batch_pool_waits")
+            counters.add("batch_pool_wait_ms", round(waited_ms))
+        with self._pool_lock:
+            self._busy += 1
+            busy = self._busy
+        counters.peak("batch_pool_peak", busy)
+        try:
+            return self._play(state, transition, budget)
+        finally:
+            with self._pool_lock:
+                self._busy -= 1
 
     def _trace_start(self, state: RunState, transition: Transition, budget: int) -> None:
         self._emit(
@@ -206,7 +233,11 @@ class BatchRunner:
         self, state: RunState, transition: Transition, name: str, budget: int
     ) -> Execution:
         executor = self._executors[name]
-        view, counter = state.task.view(transition.name, budget)
+        # Completed executions of this transition (success or business outcome; a failure
+        # takes on_failure and does not count): stable across retries and resumptions.
+        completed = {transition.name, *transition.outcomes.values()}
+        occurrence = sum(fired in completed for fired in state.path)
+        view, counter = state.task.view(transition.name, budget, occurrence)
         if name in self._guarded:
             flags = egress_flags(self._egress_guard, executor, view)
             if flags:
@@ -222,6 +253,10 @@ class BatchRunner:
                 chosen = transition.name
                 if transition.require_output and _empty(output):
                     raise ExecutionError("empty output (require_output: true)")
+            if self._output_guard is not None:
+                chosen, output, action = self._output_guard.apply(transition, chosen, output)
+                if action != "kept":
+                    self._counters.count(f"output_{action}")
             return Execution(
                 transition,
                 chosen,
@@ -263,7 +298,10 @@ class BatchRunner:
         """Record a failed execution: task error, ``execution_failed`` event, log, counter."""
         name = outcome.representative.name
         state.last_failure = name
-        state.task.errors.append(f"{name}: {outcome.error_type}: {outcome.error_message}")
+        message = outcome.error_message or ""
+        if self._output_guard is not None:  # no personal data or secret kept (0.7.0)
+            message = self._output_guard.message(message)
+        state.task.errors.append(f"{name}: {outcome.error_type}: {message}")
         self._counters.count("execution_failures")
         _LOG.warning(
             "run %s: %s failed (%s)%s",

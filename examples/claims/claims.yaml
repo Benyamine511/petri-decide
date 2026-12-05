@@ -95,6 +95,9 @@ executors:
   payment:     {type: python, callable: "claims_executors:payment"}
   payment_over_limit: {type: python, callable: "claims_executors:payment_over_limit"}
 
+# The outputs (scores, summary, payment receipts) are inspected before they are kept.
+output_guard: {policy: block}
+
 # Rule-based reviews for this runnable example (no approve_all): in production, a real
 # review queue through Orchestrator(human=...).
 humans:

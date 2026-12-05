@@ -44,7 +44,7 @@
       "type": "python"
      }
     },
-    "fingerprint": "sha256:c62088cf03909bad5903c52e2942c7cab3c11ca944d0b1a2ee50c295f96d5d52",
+    "fingerprint": "sha256:a89300c885184115c737c1772ccd296cdbe6bd19ceec2d57fd5e10ddcf284e73",
     "humans": {
      "expert": {
       "pattern": "(?i)incendie criminel",
@@ -234,6 +234,8 @@
       "on_failure": "fraud_error",
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "fraud_done": 1
       },
@@ -255,6 +257,8 @@
       "on_failure": null,
       "order": 23,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "payment_failed": 1
       },
@@ -276,6 +280,8 @@
       "on_failure": "coverage_error",
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "coverage_done": 1
       },
@@ -297,6 +303,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "coverage_failed": 1
       },
@@ -318,6 +326,8 @@
       "on_failure": null,
       "order": 12,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -340,6 +350,8 @@
       "on_failure": null,
       "order": 11,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -362,6 +374,8 @@
       "on_failure": null,
       "order": 10,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -384,6 +398,8 @@
       "on_failure": null,
       "order": 19,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "closed": 1
       },
@@ -405,6 +421,8 @@
       "on_failure": null,
       "order": 18,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pay": 1
       },
@@ -426,6 +444,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "fraud_failed": 1
       },
@@ -447,6 +467,8 @@
       "on_failure": null,
       "order": 21,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "closed": 1
       },
@@ -468,6 +490,8 @@
       "on_failure": null,
       "order": 20,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pay_over_limit": 1
       },
@@ -489,6 +513,8 @@
       "on_failure": null,
       "order": 16,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "manager_review": 1
       },
@@ -510,6 +536,8 @@
       "on_failure": "approved_payment_error",
       "order": 22,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "paid": 1
       },
@@ -533,6 +561,8 @@
       "outcomes": {
        "plafond": "over_limit"
       },
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "paid": 1
       },
@@ -554,6 +584,8 @@
       "on_failure": null,
       "order": 17,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "payment_failed": 1
       },
@@ -575,6 +607,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -596,6 +630,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "coverage_in": 1,
        "fraud_in": 1
@@ -618,6 +654,8 @@
       "on_failure": null,
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "closed": 1
       },
@@ -639,6 +677,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pay": 1
       },
@@ -660,6 +700,8 @@
       "on_failure": null,
       "order": 14,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -681,6 +723,8 @@
       "on_failure": null,
       "order": 13,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pay": 1
       },
@@ -702,6 +746,8 @@
       "on_failure": null,
       "order": 9,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "expert_review": 1
       },
@@ -724,6 +770,8 @@
       "on_failure": "synthesis_error",
       "order": 8,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "decision": 1
       },
@@ -779,7 +827,7 @@
       "type": "openai"
      }
     },
-    "fingerprint": "sha256:8d7c1aa682c4ab3571307063ec554d5bb6239a082d474304989838dc035d9284",
+    "fingerprint": "sha256:6b52ac02e4fde9fad5e929020e487a953d74bcc82d847d780829c328dc5e159d",
     "humans": {
      "default": {
       "trial_only": true,
@@ -929,6 +977,8 @@
       "on_failure": null,
       "order": 10,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "deployed": 1
       },
@@ -950,6 +1000,8 @@
       "on_failure": null,
       "order": 9,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -971,6 +1023,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "retry": 1
       },
@@ -992,6 +1046,8 @@
       "on_failure": null,
       "order": 11,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1013,6 +1069,8 @@
       "on_failure": null,
       "order": 8,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1036,6 +1094,8 @@
       "on_failure": null,
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1057,6 +1117,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pending_review": 1
       },
@@ -1078,6 +1140,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1101,6 +1165,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "simple": 1
       },
@@ -1122,6 +1188,8 @@
       "on_failure": "llm_failed",
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -1143,6 +1211,8 @@
       "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -1164,6 +1234,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -1213,7 +1285,7 @@
       "type": "echo"
      }
     },
-    "fingerprint": "sha256:75835587cecf14291f00dbfa972fd53f0f6701be8abc5fc8ee8e594e51e542ce",
+    "fingerprint": "sha256:c01d2fa0c9072b7dcc618ebf4923029ce76e8c208000fc2f620472899d87e37d",
     "humans": {
      "default": {
       "trial_only": true,
@@ -1363,6 +1435,8 @@
       "on_failure": null,
       "order": 10,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "deployed": 1
       },
@@ -1384,6 +1458,8 @@
       "on_failure": null,
       "order": 9,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -1405,6 +1481,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "retry": 1
       },
@@ -1426,6 +1504,8 @@
       "on_failure": null,
       "order": 11,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1447,6 +1527,8 @@
       "on_failure": null,
       "order": 8,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1470,6 +1552,8 @@
       "on_failure": null,
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1491,6 +1575,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pending_review": 1
       },
@@ -1512,6 +1598,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1535,6 +1623,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "simple": 1
       },
@@ -1556,6 +1646,8 @@
       "on_failure": "llm_failed",
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -1577,6 +1669,8 @@
       "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -1598,6 +1692,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -1647,7 +1743,7 @@
       "type": "echo"
      }
     },
-    "fingerprint": "sha256:75835587cecf14291f00dbfa972fd53f0f6701be8abc5fc8ee8e594e51e542ce",
+    "fingerprint": "sha256:c01d2fa0c9072b7dcc618ebf4923029ce76e8c208000fc2f620472899d87e37d",
     "humans": {
      "default": {
       "trial_only": true,
@@ -1797,6 +1893,8 @@
       "on_failure": null,
       "order": 10,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "deployed": 1
       },
@@ -1818,6 +1916,8 @@
       "on_failure": null,
       "order": 9,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -1839,6 +1939,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "retry": 1
       },
@@ -1860,6 +1962,8 @@
       "on_failure": null,
       "order": 11,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1881,6 +1985,8 @@
       "on_failure": null,
       "order": 8,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1904,6 +2010,8 @@
       "on_failure": null,
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -1925,6 +2033,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "pending_review": 1
       },
@@ -1946,6 +2056,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "llm": 1,
        "used_llm": 1
@@ -1969,6 +2081,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "simple": 1
       },
@@ -1990,6 +2104,8 @@
       "on_failure": "llm_failed",
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2011,6 +2127,8 @@
       "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2032,6 +2150,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "failed": 1
       },
@@ -2462,6 +2582,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -2483,6 +2605,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -2504,6 +2628,8 @@
       "on_failure": "execute_failed",
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -2525,6 +2651,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2546,6 +2674,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -2567,6 +2697,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -2588,6 +2720,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2735,6 +2869,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -2756,6 +2892,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -2779,6 +2917,8 @@
       "outcomes": {
        "partial": "execute_partial"
       },
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -2800,6 +2940,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2821,6 +2963,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -2842,6 +2986,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -2863,6 +3009,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -2884,6 +3032,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3013,6 +3163,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3034,6 +3186,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3055,6 +3209,8 @@
       "on_failure": "execute_failed",
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3076,6 +3232,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3097,6 +3255,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -3118,6 +3278,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3139,6 +3301,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3267,6 +3431,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3288,6 +3454,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3309,6 +3477,8 @@
       "on_failure": "execute_failed",
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3330,6 +3500,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3351,6 +3523,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -3372,6 +3546,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3393,6 +3569,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3468,6 +3646,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3489,6 +3669,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3510,6 +3692,8 @@
       "on_failure": "execute_failed",
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3531,6 +3715,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3552,6 +3738,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -3573,6 +3761,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3594,6 +3784,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3787,6 +3979,8 @@
       "on_failure": null,
       "order": 5,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3808,6 +4002,8 @@
       "on_failure": null,
       "order": 2,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3829,6 +4025,8 @@
       "on_failure": "execute_failed",
       "order": 3,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3850,6 +4048,8 @@
       "on_failure": null,
       "order": 4,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },
@@ -3871,6 +4071,8 @@
       "on_failure": null,
       "order": 0,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "work": 1
       },
@@ -3892,6 +4094,8 @@
       "on_failure": null,
       "order": 7,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "done": 1
       },
@@ -3913,6 +4117,8 @@
       "on_failure": null,
       "order": 8,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3934,6 +4140,8 @@
       "on_failure": null,
       "order": 6,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "rejected": 1
       },
@@ -3955,6 +4163,8 @@
       "on_failure": null,
       "order": 1,
       "outcomes": {},
+      "output_policy": null,
+      "output_schema": null,
       "post": {
        "review": 1
       },

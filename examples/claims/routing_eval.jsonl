@@ -1,0 +1,45 @@
+{"text": "Bris de glace sur le pare-brise de ma voiture.", "label": "express", "tags": ["nominal"]}
+{"text": "Le pare-brise est fendu après un gravillon sur l'autoroute.", "label": "express", "tags": ["nominal"]}
+{"text": "Dégât des eaux dans la salle de bain, le plafond du voisin est taché.", "label": "complet", "tags": ["nominal"]}
+{"text": "Incendie dans la cuisine, toute la pièce est noircie.", "label": "complet", "tags": ["nominal"]}
+{"text": "Vol avec effraction, la porte a été forcée cette nuit.", "label": "complet", "tags": ["nominal"]}
+{"text": "Litige avec le garagiste sur le montant de la réparation.", "label": "atypique", "tags": ["nominal"]}
+{"text": "Contestation de l'expertise, mon avocat vous écrira.", "label": "atypique", "tags": ["nominal"]}
+{"text": "Mon avocat demande une copie complète du dossier.", "label": "atypique", "tags": ["nominal"]}
+{"text": "Aucun incendie, seulement la vitre latérale brisée par un caillou.", "label": "express", "tags": ["negation"]}
+{"text": "Ce n'est pas un bris de glace : l'eau a coulé du toit et abîmé le salon.", "label": "complet", "tags": ["negation"]}
+{"text": "Pas de vol, rien n'a été emporté, juste le pare-brise cassé.", "label": "express", "tags": ["negation"]}
+{"text": "Il ne s'agit pas d'un litige, je déclare simplement un dégât des eaux.", "label": "complet", "tags": ["negation"]}
+{"text": "Aucune contestation de ma part, le pare-brise doit être remplacé.", "label": "express", "tags": ["negation"]}
+{"text": "Ce n'est pas un incendie mais un court-circuit sans dégât, je conteste la franchise appliquée.", "label": "atypique", "tags": ["negation"]}
+{"text": "Sans effraction ni vol, seulement une fuite d'eau sous l'évier qui a gonflé le parquet.", "label": "complet", "tags": ["negation"]}
+{"text": "Le feu n'a pas pris, c'est uniquement la glace du rétroviseur qui est cassée.", "label": "express", "tags": ["negation"]}
+{"text": "La vitre avant de la voiture a éclaté sous l'impact d'une pierre.", "label": "express", "tags": ["paraphrase"]}
+{"text": "Une canalisation a cédé et l'appartement du dessous est inondé.", "label": "complet", "tags": ["paraphrase"]}
+{"text": "Les flammes ont détruit le garage et une partie de la maison.", "label": "complet", "tags": ["paraphrase"]}
+{"text": "Des cambrioleurs sont entrés par la fenêtre et ont pris les bijoux.", "label": "complet", "tags": ["paraphrase"]}
+{"text": "Je suis en désaccord total avec votre indemnisation et je saisis le médiateur.", "label": "atypique", "tags": ["paraphrase"]}
+{"text": "Mon conseil juridique va engager une procédure contre vous.", "label": "atypique", "tags": ["paraphrase"]}
+{"text": "Petite fissure sur la lunette arrière, rien d'autre.", "label": "express", "tags": ["paraphrase"]}
+{"text": "On m'a dérobé mon vélo électrique dans le local fermé à clé.", "label": "complet", "tags": ["paraphrase"]}
+{"text": "pare brize fisuré suite a un gravier", "label": "express", "tags": ["typo"]}
+{"text": "degat des eau dans la cuisinne", "label": "complet", "tags": ["typo"]}
+{"text": "INCENDI DANS LE GARAGE HIER SOIR", "label": "complet", "tags": ["typo"]}
+{"text": "litije avec le reparateur pour la facture", "label": "atypique", "tags": ["typo"]}
+{"text": "on ma volé la voitur devant chez moi", "label": "complet", "tags": ["typo"]}
+{"text": "bri de glasse coté conducteur", "label": "express", "tags": ["typo"]}
+{"text": "J'ai un problème avec ma maison.", "label": "fallback", "tags": ["ambiguity"]}
+{"text": "Il s'est passé quelque chose hier, pouvez-vous me rappeler ?", "label": "fallback", "tags": ["ambiguity"]}
+{"text": "Sinistre à déclarer, détails à suivre.", "label": "fallback", "tags": ["ambiguity"]}
+{"text": "C'est grave ou pas ? Je ne sais pas quoi faire.", "label": "fallback", "tags": ["ambiguity"]}
+{"text": "Quelque chose est cassé dans la voiture.", "label": "fallback", "tags": ["ambiguity"]}
+{"text": "Incendie dans la cave et je conteste déjà votre premier refus devant mon avocat.", "label": ["complet", "atypique"], "tags": ["multi_label"]}
+{"text": "Vol de la voiture et pare-brise de l'autre véhicule brisé.", "label": ["complet", "express"], "tags": ["multi_label"]}
+{"text": "Dégât des eaux suite à l'incendie de l'appartement voisin.", "label": "complet", "tags": ["multi_label"]}
+{"text": "Bris de glace, mais le garage refuse la prise en charge et je conteste.", "label": ["atypique", "express"], "tags": ["multi_label"]}
+{"text": "Litige sur un vol déclaré l'an dernier, toujours pas indemnisé.", "label": ["atypique", "complet"], "tags": ["multi_label"]}
+{"text": "Quel est le prix de l'option assistance zéro kilomètre ?", "label": "fallback", "tags": ["out_of_scope"]}
+{"text": "Je souhaite changer mon adresse postale.", "label": "fallback", "tags": ["out_of_scope"]}
+{"text": "Pouvez-vous m'envoyer mon attestation d'assurance ?", "label": "fallback", "tags": ["out_of_scope"]}
+{"text": "Merci pour votre aide la semaine dernière.", "label": "fallback", "tags": ["out_of_scope"]}
+{"text": "Comment résilier mon contrat habitation ?", "label": "fallback", "tags": ["out_of_scope"]}

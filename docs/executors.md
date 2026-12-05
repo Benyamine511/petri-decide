@@ -58,6 +58,61 @@ custom code without declaring it escapes the bound.
   `task.record(n)` records `n` calls already made (even beyond the limit) then raises
   `BudgetExceeded` if it is exceeded. Set `max_calls: 0` for pure code.
 
+## Output guard
+
+The egress guard checks what an executor is about to **send** to a model; the output
+guard (0.7.0) checks what it **returns**, before the output becomes `task.output`,
+`task.outputs`, a `store` key read by the next steps, the result of the run and the
+checkpoint:
+
+```yaml
+output_guard: {policy: block, detectors: [pii, secret]}
+```
+
+- **Every executor is inspected, local or remote.** A database lookup or a CRM call can
+  return personal data as easily as a model; `sends_to_llm = False` exempts an executor
+  from the egress guard, never from the output guard. To keep an output on purpose, set
+  `output_policy: allow` on its transition.
+- **What is read**: the output in full, recursively, as the egress guard reads data
+  (texts, mappings, lists, sets, dataclasses, Pydantic models, NumPy arrays, attributes
+  of any object, numbers that are phone numbers without their 0). What cannot be read in
+  full (an iterator, an object without readable state, nesting deeper than 32 levels) is
+  flagged `uninspectable` and blocked, even under `redact`.
+- **Policies**: `block` turns the execution into a failure (`on_failure`, the message
+  names the flags only, the output is kept nowhere); `redact` replaces each flagged
+  value, a mapping key included, by `[redacted]` and keeps the structure (objects become
+  mappings), and blocks when the redacted output is still flagged; `review` fires the
+  business outcome `review_outcome` (default `review`), which each guarded execution must
+  declare in its `outcomes`, so that `verify` proves the branch, and keeps the output for
+  the reviewer; `allow` inspects nothing.
+- **Business outcomes** (`Outcome(...)`) are inspected like successes.
+- **Validation**: `output_schema: module:Name` on a transition validates the output with a
+  Pydantic model (`model_validate`) or a callable (returns `False` or raises to refuse);
+  a refusal is a failure naming the invalid fields, never their values.
+- **Errors**: with a guard active, an executor's error message that holds personal data or
+  a secret is replaced by `[message withheld by the output guard: ...]` in `task.errors`,
+  the result and the checkpoint (the audit holds only its fingerprint, the logs only its
+  type).
+- **The `secret` detector** recognizes credentials in a documented format: PEM private
+  keys, AWS and Google keys, GitHub, GitLab, Slack and Stripe tokens, `sk-` API keys,
+  JSON Web Tokens, and `password=` / `api_key:` / `token=` followed by a long mixed value.
+  Other secrets need your own detector.
+- **Counters**: `orch.stats["output_redacted"]`, `["output_review"]`; blocked outputs are
+  counted in `execution_failures`.
+
+Limits: detection is the one of the detectors (formats, not meaning: a name alone is
+not seen by `pii`, add `gliner-entities`); the request text stays in the checkpoint as
+before (protect the folder).
+
+## External effects: idempotency key and receipts
+
+Every executor receives `task.idempotency_key` (`run_id:transition:n`), stable across
+retries and resumptions (0.7.0). For a payment, an e-mail or any effect outside the
+process, wrap the executor in `Idempotent(executor, FileReceiptStore("receipts/"))`: a
+completed call is never repeated, an interrupted one is reported (`OutcomeUnknown`)
+instead of being repeated. Details, the remaining window and the transactional outbox:
+[Idempotent external effects](idempotency.md).
+
 ## No hidden retry
 
 Retries go through the net (see the budgets in [Concepts](concepts.md)). Previous

@@ -27,6 +27,7 @@ from ..net.engine import certain_store_conflicts
 from ..net.model import Net
 from ..routing.point import DecisionPoint
 from .actors import _parse_actors
+from .guard import check_output_policies, parse_output_guard
 from .net import (
     _NET_KEYS,
     _TRANSITION_KEYS,
@@ -60,6 +61,7 @@ _TOP_KEYS = {
     "humans",
     "human",
     "detectors",
+    "output_guard",
 }
 
 
@@ -76,6 +78,8 @@ class WorkflowConfig:
     raw: Mapping[str, Any]
     detectors: Mapping[str, Mapping[str, Any]] = field(default_factory=lambda: MappingProxyType({}))
     """Declared custom detectors (root key ``detectors``), imported by the orchestrator."""
+    output_guard: Mapping[str, Any] | None = None
+    """Root key ``output_guard`` (0.7.0): ``{policy, detectors, review_outcome}``."""
 
     @property
     def executor_names(self) -> frozenset[str]:
@@ -144,6 +148,8 @@ def load_config(
         parallel=_bool(net_spec.get("parallel", True), "net.parallel"),
         success=_parse_success(net_spec, terminal, transitions),
     )
+    output_guard = parse_output_guard(raw.get("output_guard"))
+    check_output_policies(transitions, output_guard)
     conflicts = certain_store_conflicts(net)
     if conflicts:
         raise ConfigError("store_conflict: " + "; ".join(conflicts))
@@ -156,6 +162,7 @@ def load_config(
         fingerprint=_fingerprint(raw, points),
         raw=MappingProxyType(dict(raw)),
         detectors=MappingProxyType(detectors),
+        output_guard=output_guard,
     )
 
 

@@ -25,6 +25,7 @@ from .conformal import (
 )
 from .detectors import BUILTIN_DETECTORS, Detector, detect_pii
 from .entities import GlinerEntitiesDetector
+from .evaluation import EvalCase, RoutingEvaluation, evaluate_routing, load_evaluation
 from .factory import build_router
 from .gate import Decision, DecisionGate, Reason
 from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
@@ -43,6 +44,7 @@ __all__ = [
     "DecisionGate",
     "DecisionPoint",
     "Detector",
+    "EvalCase",
     "Example",
     "GlinerEntitiesDetector",
     "GlinerOnnxRouter",
@@ -53,6 +55,7 @@ __all__ = [
     "LabeledSample",
     "Reason",
     "Router",
+    "RoutingEvaluation",
     "TauRow",
     "TemperatureFit",
     "adjust_probabilities",
@@ -63,9 +66,11 @@ __all__ = [
     "detect_pii",
     "evaluate_conformal",
     "evaluate_gate",
+    "evaluate_routing",
     "fit_conformal",
     "fit_label_bias",
     "fit_temperature",
+    "load_evaluation",
     "load_labeled",
     "load_texts",
     "recommend_tau",
