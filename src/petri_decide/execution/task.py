@@ -184,6 +184,12 @@ class TaskView:
     errors: tuple[str, ...]
     max_calls: int
     _counter: CallCounter = field(repr=False, compare=False)
+    idempotency_key: str = ""
+    """Stable key of this execution (0.7.0): ``run_id:transition:n``, ``n`` being the
+    number of executions of the transition already completed in the run. The same on a
+    retry after a failure and on a resumption, another one at the next iteration of a
+    loop; never an attempt number. Give it to an external API as its idempotency key
+    (see :class:`~petri_decide.execution.idempotency.Idempotent`)."""
 
     def charge(self, n: int = 1) -> None:
         """Call before each model call: enforces ``max_calls``.
@@ -218,8 +224,17 @@ class Task:
     outputs: dict[str, Any] = field(default_factory=dict)
     errors: list[str] = field(default_factory=list)
 
-    def view(self, transition: str, max_calls: int) -> tuple[TaskView, CallCounter]:
-        """Immutable view for an executor, with its call counter."""
+    def view(
+        self, transition: str, max_calls: int, occurrence: int = 0
+    ) -> tuple[TaskView, CallCounter]:
+        """Immutable view for an executor, with its call counter.
+
+        Args:
+            transition: transition being executed.
+            max_calls: model calls allowed.
+            occurrence: executions of ``transition`` already completed in the run (its
+                :attr:`TaskView.idempotency_key`).
+        """
         counter = CallCounter(max_calls)
         snapshot = TaskView(
             run_id=self.run_id,
@@ -231,5 +246,6 @@ class Task:
             errors=tuple(self.errors),
             max_calls=max_calls,
             _counter=counter,
+            idempotency_key=f"{self.run_id}:{transition}:{occurrence}",
         )
         return snapshot, counter

@@ -279,6 +279,16 @@ FileMode(*args, **kwds)
 
 Fingerprints found in an audit file (0.6.0; values kept since 0.4).
 
+### `FileReceiptStore`
+
+*class* — `petri_decide.FileReceiptStore`
+
+```text
+FileReceiptStore(directory: str | Path)
+```
+
+One JSON file per key, written atomically and synced, readable by the owner only.
+
 ### `fit_conformal`
 
 *function* — `petri_decide.fit_conformal`
@@ -344,6 +354,16 @@ GLiNER2 through the `gliner2.classification` API (single-label task, softmax).
 *protocol* — `petri_decide.HumanPolicy`
 
 Contract of a human policy.
+
+### `Idempotent`
+
+*class* — `petri_decide.Idempotent`
+
+```text
+Idempotent(executor: Callable[[TaskView], Any], store: ReceiptStore, *, key: Callable[[TaskView], str] | None = None, on_unknown: Literal['fail', 'retry'] = 'fail')
+```
+
+Executor wrapper that stores a receipt and never repeats an external effect.
 
 ### `Interactive`
 
@@ -457,6 +477,16 @@ MemoryCheckpointStore(*, clock: Callable[[], float] = <built-in function time>)
 
 In-memory checkpoints (tests).
 
+### `MemoryReceiptStore`
+
+*class* — `petri_decide.MemoryReceiptStore`
+
+```text
+MemoryReceiptStore()
+```
+
+Receipts in memory (tests, single process: lost with the process).
+
 ### `normalize_whitespace`
 
 *function* — `petri_decide.normalize_whitespace`
@@ -466,6 +496,18 @@ normalize_whitespace(task: Task) -> None
 ```
 
 Provided hook: replaces any run of spaces in the text with a single space.
+
+### `NotExecuted`
+
+*exception* — `petri_decide.NotExecuted`
+
+Raised by an executor to state that its external effect certainly did not happen.
+
+### `NotExecutedError`
+
+*exception* — `petri_decide.NotExecutedError`
+
+Alias of `NotExecuted` (the same class).
 
 ### `OpenAICompatible`
 
@@ -507,6 +549,18 @@ Outcome(name: str, output: Any = None)
 
 Typed business outcome returned by an executor.
 
+### `OutcomeUnknown`
+
+*exception* — `petri_decide.OutcomeUnknown`
+
+An external call started and has no receipt: it may or may not have happened.
+
+### `OutcomeUnknownError`
+
+*exception* — `petri_decide.OutcomeUnknownError`
+
+Alias of `OutcomeUnknown` (the same class).
+
 ### `PetriDecideError`
 
 *exception* — `petri_decide.PetriDecideError`
@@ -542,6 +596,28 @@ Reason(*args, **kwds)
 ```
 
 Reason of a decision, traced in the audit (0.6.0, RevueCode S1).
+
+### `Receipt`
+
+*class* — `petri_decide.Receipt`
+
+```text
+Receipt(key: str, status: str, value: Any = None, started: float = 0.0, finished: float | None = None)
+```
+
+State of an execution's key in a receipt store.
+
+### `ReceiptError`
+
+*exception* — `petri_decide.ReceiptError`
+
+A receipt store cannot be read or written (0.7.0).
+
+### `ReceiptStore`
+
+*protocol* — `petri_decide.ReceiptStore`
+
+Where receipts live. Every write must be atomic and durable before returning.
 
 ### `recommend_tau`
 
@@ -652,7 +728,7 @@ Mutable state of a run (held by the engine; received by the hooks).
 *class* — `petri_decide.TaskView`
 
 ```text
-TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter)
+TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter, idempotency_key: str = '')
 ```
 
 Read-only view of a run, given to an executor or a human policy.

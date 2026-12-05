@@ -58,6 +58,15 @@ custom code without declaring it escapes the bound.
   `task.record(n)` records `n` calls already made (even beyond the limit) then raises
   `BudgetExceeded` if it is exceeded. Set `max_calls: 0` for pure code.
 
+## External effects: idempotency key and receipts
+
+Every executor receives `task.idempotency_key` (`run_id:transition:n`), stable across
+retries and resumptions (0.7.0). For a payment, an e-mail or any effect outside the
+process, wrap the executor in `Idempotent(executor, FileReceiptStore("receipts/"))`: a
+completed call is never repeated, an interrupted one is reported (`OutcomeUnknown`)
+instead of being repeated. Details, the remaining window and the transactional outbox:
+[Idempotent external effects](idempotency.md).
+
 ## No hidden retry
 
 Retries go through the net (see the budgets in [Concepts](concepts.md)). Previous

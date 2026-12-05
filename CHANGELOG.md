@@ -25,6 +25,21 @@ an empty output no longer ends on a success: read
   configuration declares it a trial: `{type: approve_all, trial_only: true}`. 0.8.0 will
   refuse it.
 
+- **Idempotent external effects**: every executor receives `task.idempotency_key`
+  (`run_id:transition:n`, `n` = executions of the transition already completed in the
+  run): the same on a retry after a failure and on a resumption, another one in a loop,
+  never an attempt number. `Idempotent(executor, store)` keeps a receipt of each
+  execution (`FileReceiptStore`: atomic synced writes, `0700`/`0600`; `ReceiptStore`
+  protocol for a database; `MemoryReceiptStore`): a completed call is returned instead of
+  repeated, a call left in flight by a crash or an ambiguous error raises `OutcomeUnknown`
+  (`on_failure`) instead of being repeated, unless `on_unknown="retry"` for an API that
+  deduplicates on the key; `NotExecuted` releases a call that did not happen. Tested with
+  real processes killed before, inside and after the call, after the receipt and during
+  the resumption: a payment is never executed twice. Examples `idempotency/payment.py`
+  and `idempotency/send_email.py`; [docs/idempotency.md](docs/idempotency.md) states the
+  remaining window and the transactional outbox. No exactly-once promise: it needs the
+  external API's cooperation.
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places

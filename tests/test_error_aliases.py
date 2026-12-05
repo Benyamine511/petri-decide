@@ -14,6 +14,8 @@ from petri_decide import errors
         ("ContractViolationError", "ContractViolation"),
         ("MalformedInputError", "MalformedInput"),
         ("BudgetExceededError", "BudgetExceeded"),
+        ("NotExecutedError", "NotExecuted"),
+        ("OutcomeUnknownError", "OutcomeUnknown"),
     ],
 )
 def test_alias_is_the_same_class(alias, name):

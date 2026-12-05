@@ -23,7 +23,12 @@ __all__ = [
     "ExecutionError",
     "MalformedInput",
     "MalformedInputError",
+    "NotExecuted",
+    "NotExecutedError",
+    "OutcomeUnknown",
+    "OutcomeUnknownError",
     "PetriDecideError",
+    "ReceiptError",
     "RunError",
     "RunLockedError",
     "SupplyChainWarning",
@@ -68,6 +73,27 @@ class EgressBlocked(ExecutionError):
     A protective detector raised a flag on the exact content about to be sent; nothing
     was sent. The message names the flags, never the content.
     """
+
+
+class NotExecuted(ExecutionError):
+    """Raised by an executor to state that its external effect certainly did not happen.
+
+    Behind :class:`~petri_decide.execution.idempotency.Idempotent`, the call is released:
+    the next attempt calls again (0.7.0). Any other exception leaves the outcome unknown.
+    """
+
+
+class OutcomeUnknown(ExecutionError):
+    """An external call started and has no receipt: it may or may not have happened.
+
+    Raised by :class:`~petri_decide.execution.idempotency.Idempotent` instead of calling
+    again (0.7.0); the net takes ``on_failure``. Reconcile with the provider using the
+    idempotency key given in the message.
+    """
+
+
+class ReceiptError(PetriDecideError):
+    """A receipt store cannot be read or written (0.7.0)."""
 
 
 class RunError(PetriDecideError):
@@ -135,3 +161,5 @@ ContractViolationError = ContractViolation
 MalformedInputError = MalformedInput
 BudgetExceededError = BudgetExceeded
 EgressBlockedError = EgressBlocked
+NotExecutedError = NotExecuted
+OutcomeUnknownError = OutcomeUnknown
