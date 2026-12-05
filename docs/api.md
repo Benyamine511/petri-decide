@@ -132,7 +132,7 @@ Conformal thresholds of a decision point (JSON-serializable).
 *class* — `petri_decide.ConformalReport`
 
 ```text
-ConformalReport(n: int, coverage: float, singleton_rate: float, singleton_accuracy: float, mean_set_size: float)
+ConformalReport(n: int, coverage: float, singleton_rate: float, singleton_accuracy: float, mean_set_size: float, out_of_scope: int = 0, out_of_scope_rate: float = nan)
 ```
 
 Measurements of a calibration on a separate evaluation set.
@@ -216,7 +216,7 @@ Alias of `EgressBlocked` (the same class).
 *function* — `petri_decide.evaluate_conformal`
 
 ```text
-evaluate_conformal(calibration: ConformalCalibration, samples: Iterable[tuple[Mapping[str, float], str]]) -> ConformalReport
+evaluate_conformal(calibration: ConformalCalibration, samples: Iterable[tuple[Mapping[str, float], str]], *, out_of_scope: Iterable[Mapping[str, float]] = ()) -> ConformalReport
 ```
 
 Evaluate a calibration; to do on examples **not** used to calibrate it.
@@ -542,7 +542,7 @@ Reason of a decision, traced in the audit (0.6.0, RevueCode S1).
 *function* — `petri_decide.recommend_tau`
 
 ```text
-recommend_tau(rows: Sequence[TauRow], target_accuracy: float, *, conservative: bool = True) -> TauRow | None
+recommend_tau(rows: Sequence[TauRow], target_accuracy: float, *, conservative: bool = True, max_out_of_scope_rate: float | None = None) -> TauRow | None
 ```
 
 Threshold that routes the most requests automatically **while holding** the accuracy.
@@ -1236,7 +1236,7 @@ Value: `30`
 *class* — `petri_decide.routing.TauRow`
 
 ```text
-TauRow(tau: float, coverage: float, accuracy: float, fallback_rate: float, routed: int = 0)
+TauRow(tau: float, coverage: float, accuracy: float, fallback_rate: float, routed: int = 0, out_of_scope: int = 0, out_of_scope_routed: int = 0)
 ```
 
 Measurements for a given threshold.

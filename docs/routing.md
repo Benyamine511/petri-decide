@@ -66,7 +66,7 @@ It spots, with regular expressions **and checksums** (to limit false positives):
 
 | Data | Recognized forms |
 |---|---|
-| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr`, `jean.dupont chez exemple point bzh` (any domain; a bare `chez` needs an address-like name, with `.`, `_` or a digit: `jean chez exemple point bzh` is not flagged), `jean at-sign exemple.fr`, `jean ⓐ exemple.fr`, `jean @ exemple . fr` (round 3b); an SSH/SCP remote `user@host:path` (any user) is not an e-mail when it has a technical cue: a repository path ending in `.git`, or one of the commands `ssh`, `scp`, `sftp`, `rsync`, `git`, `hg`, `svn` earlier on the same line; a login right after `ssh`/`sftp` (`ssh -p 2200 user@host`) is not one either; without a cue, `jean.dupont@exemple.fr:/contact` is an e-mail |
+| e-mail | `jean@exemple.fr`, masked: `jean (at) exemple.fr`, `jean[at]exemple[dot]fr`, `jean arobase exemple point fr`, `jean at-sign exemple.fr`; with the bare words `at` and `chez` (0.6.1), only with evidence that an address is meant: an address-like local part with `.`, `_` or a digit (`jean.dupont chez exemple point bzh`, `jdupont75 at gmail.com`), a domain whose dots are written out with a common top-level domain (`jean at exemple dot com`, `jean chez exemple point fr`; not `point bzh`), or an e-mail word (`mail`, `e-mail`, `courriel`) in the 40 characters before (`mail : jean at exemple.fr`); `the price at amazon.fr`, `les prix chez darty.com` and `at a point of sale` are not addresses, `jean ⓐ exemple.fr`, `jean @ exemple . fr` (round 3b); an SSH/SCP remote `user@host:path` (any user) is not an e-mail when it has a technical cue: a repository path ending in `.git`, or one of the commands `ssh`, `scp`, `sftp`, `rsync`, `git`, `hg`, `svn` earlier on the same line; a login right after `ssh`/`sftp` (`ssh -p 2200 user@host`) is not one either; without a cue, `jean.dupont@exemple.fr:/contact` is an e-mail |
 | phone | `06 12 34 56 78` with one consistent separator (space, `.`, `-`), `0612345678`, `+33 (0)6…`, `0033 6…`, international `+44 20 7946 0958`, `0044 …`; digit groups separated by anything (`06|12|34|56|78`, `06 12 34 suivi de 56 78`), written in words (`zéro six douze…`, `zero six one two…`) or mixed, as long as the groups are regular and start with 0 or +33; without the 0 (round 3b): a mobile `6 47 20 93 18` (1-2-2-2-2, one separator, not an arithmetic progression) or nine digits right after a phone word (`tél. 612345678`, a `tel` key of the data, also an integer or a float) |
 | IBAN | upper or lower case, grouped or not, **mod 97 key checked** (country length checked) |
 | NIR (French social security number) | 15 digits grouped or not, Corsica `2A`/`2B`, key introduced by `clé`/`key` or not, **key checked** |
@@ -96,6 +96,18 @@ looks like a phone number: recombined groups must form a phone number with a reg
 grouping or a card passing Luhn. A street needs a number, a street type and a name
 (`5 place` alone is not an address). Technical e-mail addresses (`support@…`,
 `noreply@…`) **are** flagged: they are e-mail addresses.
+
+**Text written by agents (0.6.1).** A calendar date (`2024-05-16`, `16/05/2024`,
+`16.05.2024`), with or without its time (`22:55:09`, fraction, `Z` or offset), that no
+other digit group touches is a timestamp: it is set aside before the rules and the
+decodings, so a log line `[2024-05-16 22:55:09] INFO …` no longer holds a phone number
+(`05 16 22 55 09`). A date after a birth keyword stays a date of birth, and a date next to
+other digit groups (`2024-06-12 34:56:78`, `06 12 34 56 78 2024-05-16`) is still read by
+the rules. Measured on generated corpora (Faker, 1,000 texts each): false alarms on web
+requests naming a site (`… at amazon.fr`, `chez darty.com`) 71.8 % → 0 %, on tool log
+lines 41.3 % → 0 %, on French business texts with numbers 7.0 % → 0.3 %; recall
+unchanged on 3,600 French personal data (e-mail, phone, IBAN, NIR, card, address, date of
+birth).
 
 **Limits**: it sees neither names, nor cities alone, nor an address without a number,
 nor a date of birth without one of the keywords above, nor IP addresses, licence
@@ -291,6 +303,14 @@ calibration file give fewer than `⌈(1 - α) / α⌉` examples for it (a label 
 `counts` counts as 0); if `counts` is missing from the file, only the zero threshold
 counts. The file format (`petri-decide/conformal@1`) is unchanged. The "auto routing"
 shown by `calibrate --eval` applies the same rule.
+
+**Out-of-scope requests.** In conformal mode, the **empty** set is what sends a request
+no label covers to the fallback. A smaller `alpha` widens the sets: some out-of-scope
+requests then become singletons and are routed. Measured on CLINC150 (10 domains, local
+TF-IDF classifier): 18 % of the out-of-scope requests routed at `alpha = 0.1`, 46 % at
+`alpha = 0.05`. Put out-of-scope examples (`"label": "fallback"`) in the `--eval` set to
+measure this rate (`out of scope routed`, 0.6.1); they are not used to fit the
+thresholds (see [Calibration](calibration.md#2-build-the-labeled-sets)).
 
 To do: evaluate on a **separate** set (`--eval`), recalibrate at each change of model,
 label descriptions, quantization (INT8) or type of requests. The fingerprint of the
