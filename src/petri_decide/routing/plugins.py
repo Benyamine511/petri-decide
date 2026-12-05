@@ -49,7 +49,7 @@ __all__ = [
 ]
 
 DETECTOR_KEYS = frozenset({"class", "callable", "options", "type"})
-DETECTOR_TYPES = ("gliner-entities",)
+DETECTOR_TYPES = ("gliner-entities", "token-pii")
 """Built-in detector types declared with ``type`` (0.5.0)."""
 ROUTER_KEYS = frozenset({"type", "class", "options"})
 
@@ -89,8 +89,8 @@ def parse_detector_spec(spec: Any, where: str) -> Mapping[str, Any]:
 
 
 def _parse_typed_detector(spec: Mapping[str, Any], where: str) -> Mapping[str, Any]:
-    """``{type: gliner-entities, options: {...}}``: options checked now, model loaded later."""
-    from .entities import check_options
+    """``{type: gliner-entities|token-pii, options: {...}}``: options checked now, model later."""
+    from . import entities, token_pii
 
     kind = spec["type"]
     if kind not in DETECTOR_TYPES:
@@ -101,7 +101,8 @@ def _parse_typed_detector(spec: Mapping[str, Any], where: str) -> Mapping[str, A
     if extra:
         raise ConfigError(f"{where}: {extra} cannot be combined with type")
     options = _options(spec, where)
-    check_options(where.removeprefix("detectors."), options)
+    checker = token_pii.check_options if kind == "token-pii" else entities.check_options
+    checker(where.removeprefix("detectors."), options)
     return MappingProxyType({"type": kind, "options": options})
 
 
@@ -120,6 +121,10 @@ def build_detector(name: str, spec: Mapping[str, Any], base_dir: Path) -> Detect
         from .entities import build_entities_detector
 
         return build_entities_detector(name, spec.get("options", {}))
+    if spec.get("type") == "token-pii":
+        from .token_pii import build_token_pii_detector
+
+        return build_token_pii_detector(name, spec.get("options", {}))
     if "callable" in spec:
         return import_callable(str(spec["callable"]), base_dir)
     detector = _instantiate(str(spec["class"]), spec.get("options", {}), base_dir, where)

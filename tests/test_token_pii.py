@@ -90,7 +90,7 @@ def test_rules_first_then_the_model_downloaded_at_the_pinned_revision(seen):
     assert detector("rendez-vous à Paris") is False  # CITY is not mapped
     found = detector.entities_found(NAME)
     assert [(c, t) for c, t, _ in found] == [("personne", "Jean"), ("personne", "Dupont")]
-    assert found[0][2] == pytest.approx(0.99)
+    assert round(found[0][2], 6) == 0.99
 
 
 def test_the_model_reads_the_normalized_text(seen):
@@ -111,10 +111,10 @@ def test_flag_selects_the_categories_and_entities_lists_everything(seen):
     invoice = "facture FA-2025-846493 à Paris"
     assert TokenPiiDetector()(invoice) is False  # ACCOUNT_NUMBER → iban, not flagged by default
     assert TokenPiiDetector(flag=["personne", "iban"])(invoice) is True
-    entities = TokenPiiDetector().entities(invoice)
+    entities = [e._replace(score=round(e.score, 6)) for e in TokenPiiDetector().entities(invoice)]
     assert entities == [
-        TokenEntity("ACCOUNT_NUMBER", "iban", "FA-2025-846493", 8, 22, pytest.approx(0.99)),
-        TokenEntity("CITY", None, "Paris", 25, 30, pytest.approx(0.99)),
+        TokenEntity("ACCOUNT_NUMBER", "iban", "FA-2025-846493", 8, 22, 0.99),
+        TokenEntity("CITY", None, "Paris", 25, 30, 0.99),
     ]
 
 

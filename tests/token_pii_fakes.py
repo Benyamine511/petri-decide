@@ -110,6 +110,7 @@ def install(monkeypatch, seen: dict) -> None:
         "onnxruntime",
         types.SimpleNamespace(InferenceSession=InferenceSession, SessionOptions=SessionOptions),
     )
+    # pytest.approx inspects sys.modules["numpy"]: the tests using these fakes compare rounded floats.
     monkeypatch.setitem(sys.modules, "numpy", types.SimpleNamespace(array=lambda x, dtype=None: x, int64="int64"))
     monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(hf_hub_download=hf_hub_download))
 
