@@ -220,6 +220,8 @@ class BatchRunner:
                 chosen, output = transition.outcomes[output.name], output.output
             else:
                 chosen = transition.name
+                if transition.require_output and _empty(output):
+                    raise ExecutionError("empty output (require_output: true)")
             return Execution(
                 transition,
                 chosen,
@@ -367,6 +369,17 @@ class BatchRunner:
                 error_hash=self._hasher.fingerprint_text(str(exc)),
                 extra={"hook": hook},
             )
+
+
+def _empty(output: Any) -> bool:
+    """``None``, blank text or an empty container: no output (``require_output``, 0.7.0)."""
+    if output is None:
+        return True
+    if isinstance(output, str):
+        return not output.strip()
+    if isinstance(output, (Mapping, list, tuple, set, frozenset)):
+        return len(output) == 0
+    return False
 
 
 def _failure(

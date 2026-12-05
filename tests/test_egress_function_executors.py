@@ -38,6 +38,17 @@ def reference() -> dict:
     return copy.deepcopy(REFERENCE)
 
 
+def human_reviews_the_fallback(reference: dict) -> dict:
+    """0.6.1 topology: the human fallback leads to a review (a run that stops there).
+
+    Since 0.7.0 the reference workflow hands such a request over (pending_review); these
+    tests need a run interrupted at a review, whatever the topology.
+    """
+    reference["net"]["transitions"]["route_human"]["post"] = {"review": 1}
+    reference["net"].pop("success")
+    return reference
+
+
 def function_llm(sent: list[str]):
     """README pattern: a function that would call an LLM SDK with the text and data."""
 
@@ -177,6 +188,7 @@ def test_error_feedback_to_a_function_executor_does_not_leak():
 
 
 def test_tampered_checkpoint_without_key_does_not_leak_to_a_function(reference, tmp_path):
+    human_reviews_the_fallback(reference)
     store = FileCheckpointStore(tmp_path)
 
     def crash(task):

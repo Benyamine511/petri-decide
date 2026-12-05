@@ -37,3 +37,8 @@ def payment(task: TaskView) -> object:
     if amount > LIMIT:
         return Outcome("plafond", {"montant": amount})
     return {"virement": amount}
+
+
+def payment_over_limit(task: TaskView) -> object:
+    """Pay an amount over the limit, once the manager approved it."""
+    return {"virement": float(task.data.get("montant", 0)), "approuve_par": "manager"}

@@ -17,6 +17,11 @@ models and the humans:
 * **budget conservation**: ``pool + used`` constant;
 * **bounds**: maximal number of firings (≤ ``max_fires``) and of executor calls
   (≤ the net's ``max_calls`` if declared), computed as longest paths.
+* **confirmed success** (0.7.0, ``net.success``): a success place is reached only after
+  one of its confirming transitions fired, with no executor failure (``on_failure``)
+  since. A human approval, a route or a plain transition does not confirm: a review
+  cannot turn a failure into a success. The exploration then also tracks, per state,
+  which success places are confirmed (the state count grows accordingly).
 
 Outside the proof (reported as a warning): an executor **without** ``on_failure`` whose
 failure stops the run with a ``RunError``.
@@ -39,6 +44,7 @@ from .report import (
     NON_TERMINATION,
     STATE_LIMIT,
     STORE_CONFLICT,
+    SUCCESS_UNCONFIRMED,
     VerificationReport,
     Violation,
 )
@@ -68,7 +74,7 @@ def verify_net(net: Net, *, state_limit: int = DEFAULT_STATE_LIMIT) -> Verificat
         >>> from petri_decide import example_config, load_config, verify_net
         >>> report = verify_net(load_config(example_config()).net)
         >>> report.ok, report.states, sorted(report.final_states)
-        (True, 15, ['deployed', 'rejected'])
+        (True, 19, ['deployed', 'failed', 'pending_review', 'rejected'])
     """
     return _Explorer(net, state_limit).run()
 
@@ -84,7 +90,11 @@ class _Explorer:
         self.net = net
         self.state_limit = state_limit
         self.places = net.places
-        self.start = self.key(net.initial_marking())
+        # Confirmed success (0.7.0): one bit per success place, appended to the state key.
+        self.success = sorted(net.success.items())
+        self.failures = frozenset(t.on_failure for t in net.transitions.values() if t.on_failure)
+        self.unconfirmed: set[str] = set()
+        self.start = self.key(net.initial_marking(), 0)
         self.parent: dict[Key, tuple[Key | None, tuple[str, ...]]] = {self.start: (None, ())}
         self.edges: dict[Key, list[Edge]] = {}
         self.queue: deque[Key] = deque([self.start])
@@ -96,11 +106,21 @@ class _Explorer:
         self.broken_budgets: set[str] = set()
         self.store_conflicts: set[str] = set()
 
-    def key(self, marking: Mapping[str, int]) -> Key:
-        return tuple(marking.get(p, 0) for p in self.places)
+    def key(self, marking: Mapping[str, int], confirmed: int = 0) -> Key:
+        tokens = tuple(marking.get(p, 0) for p in self.places)
+        return (*tokens, confirmed) if self.success else tokens
 
     def marking_of(self, state: Key) -> dict[str, int]:
-        return dict(zip(self.places, state, strict=True))
+        return dict(zip(self.places, state[: len(self.places)], strict=True))
+
+    def confirmed_after(self, confirmed: int, fired: tuple[str, ...]) -> int:
+        """Success places confirmed after ``fired``: a failure clears them all."""
+        if any(name in self.failures for name in fired):
+            return 0
+        for bit, (_, confirmers) in enumerate(self.success):
+            if any(name in confirmers for name in fired):
+                confirmed |= 1 << bit
+        return confirmed
 
     def witness(self, state: Key) -> tuple[str, ...]:
         path: list[tuple[str, ...]] = []
@@ -128,6 +148,7 @@ class _Explorer:
             final_states=tuple(p for p in self.places if p in self.finals),
             max_fires_bound=fires_bound,
             max_calls_bound=calls_bound,
+            success_states=tuple(place for place, _ in self.success),
         )
 
     def _visit(self, state: Key) -> None:
@@ -160,11 +181,28 @@ class _Explorer:
         final = self.net.final_state(marking)
         if self.net.is_final(marking) and final is not None:
             self.finals.add(final)
+            self._check_success(state, final)
         elif self.deadlocks < _MAX_DEADLOCK_REPORTS:
             self.deadlocks += 1
             left = {p: n for p, n in marking.items() if n and p not in self.net.resources}
             self.violations.append(
                 Violation(DEADLOCK, f"run stuck, tokens left: {left}", self.witness(state))
+            )
+
+    def _check_success(self, state: Key, final: str) -> None:
+        """A success place reached without a confirming execution since the last failure."""
+        for bit, (place, confirmers) in enumerate(self.success):
+            if place != final or state[-1] >> bit & 1 or place in self.unconfirmed:
+                continue
+            self.unconfirmed.add(place)
+            self.violations.append(
+                Violation(
+                    SUCCESS_UNCONFIRMED,
+                    f"success state {place!r} reached without a successful confirming "
+                    f"execution after the last failure (confirming: {sorted(confirmers)}); a "
+                    "human approval does not confirm a success",
+                    self.witness(state),
+                )
             )
 
     def _check_batch_stores(self, state: Key, step: Step) -> None:
@@ -189,7 +227,12 @@ class _Explorer:
         # Lazy enumeration: a batch of k executors with on_failure has 2^k outcomes;
         # state_limit is checked at each successor, before enumerating the rest.
         successors: list[Edge] = []
-        for edge in _successors(self.net, step, marking, self.key):
+        confirmed = state[-1] if self.success else 0
+
+        def key(after: Mapping[str, int], fired: tuple[str, ...]) -> Key:
+            return self.key(after, self.confirmed_after(confirmed, fired))
+
+        for edge in _successors(self.net, step, marking, key):
             successors.append(edge)
             successor, names, _, _ = edge
             self.fired.update(names)
@@ -283,13 +326,16 @@ class _Frame:
 
 
 def _successors(
-    net: Net, step: Step, marking: Mapping[str, int], key: Callable[[Mapping[str, int]], Key]
+    net: Net,
+    step: Step,
+    marking: Mapping[str, int],
+    key: Callable[[Mapping[str, int], tuple[str, ...]], Key],
 ) -> Iterator[Edge]:
     """Successors of a step, produced one by one (never the full list in advance)."""
     if step.site is not None:
         for transition in route_options(net, step.site, marking):
             after = produce(consume(marking, transition.pre), transition.post)
-            yield (key(after), (transition.name,), 1, 0)
+            yield (key(after, (transition.name,)), (transition.name,), 1, 0)
         return
     consumed = dict(marking)
     for representative in step.batch:
@@ -299,7 +345,7 @@ def _successors(
         after = consumed
         for name in combination:
             after = produce(after, net.transitions[name].post)
-        yield (key(after), combination, len(step.batch), calls)
+        yield (key(after, combination), combination, len(step.batch), calls)
 
 
 def _find_cycle(start: Key, edges: Mapping[Key, list[Edge]]) -> tuple[Key, tuple[str, ...]] | None:

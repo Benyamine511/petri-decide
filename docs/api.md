@@ -34,10 +34,10 @@ Entry point: everything a user usually imports (`from petri_decide import ...`).
 *class* — `petri_decide.ApproveAll`
 
 ```text
-ApproveAll()
+ApproveAll(*, trial_only: bool = False)
 ```
 
-Approve everything (default value, handy for trials).
+Approve everything: for trials only (0.7.0: warns, see `AutoApprovalWarning`).
 
 ### `AuditEvent`
 
@@ -64,6 +64,12 @@ AuditVerification(ok: bool, keyed: bool, events: int, runs: Mapping[str, str], e
 ```
 
 Result of `verify_audit`.
+
+### `AutoApprovalWarning`
+
+*exception* — `petri_decide.AutoApprovalWarning`
+
+A reviewer approves every review automatically (0.7.0).
 
 ### `BudgetExceeded`
 
@@ -662,7 +668,7 @@ The formal proof failed while `require_verified` is on.
 *class* — `petri_decide.VerificationReport`
 
 ```text
-VerificationReport(states: int, violations: tuple[Violation, ...], warnings: tuple[str, ...], final_states: tuple[str, ...], max_fires_bound: int | None, max_calls_bound: int | None, smoke: tuple[SmokeResult, ...] = ())
+VerificationReport(states: int, violations: tuple[Violation, ...], warnings: tuple[str, ...], final_states: tuple[str, ...], max_fires_bound: int | None, max_calls_bound: int | None, smoke: tuple[SmokeResult, ...] = (), success_states: tuple[str, ...] = ())
 ```
 
 Result of the exhaustive exploration of the state space.
@@ -990,7 +996,7 @@ dict() -> new empty dictionary dict(mapping) -> new dictionary initialized from 
 *class* — `petri_decide.net.Net`
 
 ```text
-Net(*, places: Iterable[str], transitions: Iterable[Transition], initial: Mapping[str, int], terminal: Iterable[str], budgets: Iterable[BudgetPair] = (), sites: Iterable[DecisionSite] = (), max_fires: int = 30, max_calls: int | None = None, parallel: bool = True)
+Net(*, places: Iterable[str], transitions: Iterable[Transition], initial: Mapping[str, int], terminal: Iterable[str], budgets: Iterable[BudgetPair] = (), sites: Iterable[DecisionSite] = (), max_fires: int = 30, max_calls: int | None = None, parallel: bool = True, success: Mapping[str, Iterable[str]] | None = None)
 ```
 
 Immutable Petri net, shared by the engine and the verifier.
@@ -1046,7 +1052,7 @@ Step to play: either a decision (`site`) or a batch of transitions.
 *class* — `petri_decide.net.Transition`
 
 ```text
-Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None)
+Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False)
 ```
 
 A transition of the net.
@@ -1314,6 +1320,12 @@ Value: `'state_limit'`
 *constant* — `petri_decide.verify.STORE_CONFLICT`
 
 Value: `'store_conflict'`
+
+### `SUCCESS_UNCONFIRMED`
+
+*constant* — `petri_decide.verify.SUCCESS_UNCONFIRMED`
+
+Value: `'success_unconfirmed'`
 
 ### `Violation`
 

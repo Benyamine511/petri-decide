@@ -36,6 +36,7 @@ from .audit import (
 )
 from .config import WorkflowConfig, load_config
 from .errors import (
+    AutoApprovalWarning,
     BudgetExceeded,
     BudgetExceededError,
     CheckpointError,
@@ -105,6 +106,7 @@ __all__ = [
     "AuditEvent",
     "AuditSink",
     "AuditVerification",
+    "AutoApprovalWarning",
     "BudgetExceeded",
     "BudgetExceededError",
     "CheckpointError",

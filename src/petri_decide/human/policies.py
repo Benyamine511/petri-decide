@@ -44,7 +44,15 @@ class HumanPolicy(Protocol):
 
 
 class ApproveAll:
-    """Approve everything (default value, handy for trials)."""
+    """Approve everything: for trials only (0.7.0: warns, see :class:`AutoApprovalWarning`).
+
+    Args:
+        trial_only: the configuration declares the automatic approval a trial
+            (``{type: approve_all, trial_only: true}``): no warning.
+    """
+
+    def __init__(self, *, trial_only: bool = False) -> None:
+        self.trial_only = trial_only
 
     def __call__(self, task: TaskView) -> bool:  # noqa: ARG002 (protocole HumanPolicy)
         """Always ``True``."""
@@ -126,12 +134,15 @@ def build_policy(name: str, spec: Mapping[str, Any]) -> HumanPolicy:
     """Instantiate the policy of the reviewer ``name`` described by ``spec``."""
     where = f"humans.{name}"
     kind = spec.get("type", "approve_all")
-    allowed = {"type", "pattern"} if kind == "reject_if_matches" else {"type"}
-    unknown = sorted(set(spec) - allowed)
+    extra = {"reject_if_matches": {"pattern"}, "approve_all": {"trial_only"}}.get(kind, set())
+    unknown = sorted(set(spec) - {"type", *extra})
     if unknown:
         raise ConfigError(f"{where}: unknown key(s) {unknown}")
     if kind == "approve_all":
-        return ApproveAll()
+        trial_only = spec.get("trial_only", False)
+        if not isinstance(trial_only, bool):
+            raise ConfigError(f"{where}.trial_only: boolean expected")
+        return ApproveAll(trial_only=trial_only)
     if kind == "reject_all":
         return RejectAll()
     if kind == "interactive":

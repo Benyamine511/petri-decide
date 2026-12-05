@@ -1,33 +1,45 @@
 # petri-decide reference workflow.
 #
 # A request is triaged by a decision point, handled by an executor (with retries
-# counted in a budget), reviewed by a human, then deployed or rejected.
+# counted in a budget), reviewed by a human, then deployed or rejected. A technical
+# failure ends on failed, and a request handed to a human on pending_review: neither is
+# ever turned into a success (net.success, proven by verify).
 # The example requests, keywords and label descriptions are in French (the language
 # the routing was measured on); write yours in the language of your requests.
 # Check it with:  petri-decide verify workflow.yaml
 name: reference
 net:
-  places: [request, simple, llm, retry, review, deployed, rejected, budget_llm, used_llm]
+  places: [request, simple, llm, retry, review, deployed, rejected, failed, pending_review,
+           budget_llm, used_llm]
   initial: {request: 1, budget_llm: 2}      # at most 2 LLM executions (1 attempt + 1 retry)
-  terminal: [deployed, rejected]
+  terminal: [deployed, rejected, failed, pending_review]
+  # Proven: deployed is reached only after a successful execution, with no failure since
+  # (a human approval never turns a failure into a success).
+  success: [deployed]
   budgets:
     - {pool: budget_llm, used: used_llm}    # proven invariant: budget_llm + used_llm = 2
   max_fires: 20                             # guard; verify proves it is never reached
   max_calls: 2                              # proven bound on executor calls
   transitions:
-    # Routes chosen by the decision gate.
+    # Routes chosen by the decision gate. route_human hands the request to a person:
+    # nothing is produced automatically (pending_review).
     route_simple: {pre: {request: 1}, post: {simple: 1}}
     route_llm:    {pre: {request: 1, budget_llm: 1}, post: {llm: 1, used_llm: 1}}
-    route_human:  {pre: {request: 1}, post: {review: 1}}
+    route_human:  {pre: {request: 1}, post: {pending_review: 1}}
     route_error:  {pre: {request: 1}, post: {rejected: 1}}
-    # Executions. max_calls: model calls allowed per execution.
-    run_simple:   {pre: {simple: 1}, post: {review: 1}, executor: agent, max_calls: 0}
-    run_llm:      {pre: {llm: 1}, post: {review: 1}, executor: llm, max_calls: 1, on_failure: llm_failed}
+    # Executions. max_calls: model calls allowed per execution. require_output: an empty
+    # output is a failure.
+    run_simple:   {pre: {simple: 1}, post: {review: 1}, executor: agent, max_calls: 0,
+                   require_output: true, on_failure: simple_failed}
+    simple_failed: {pre: {simple: 1}, post: {failed: 1}}
+    run_llm:      {pre: {llm: 1}, post: {review: 1}, executor: llm, max_calls: 1,
+                   require_output: true, on_failure: llm_failed}
     llm_failed:   {pre: {llm: 1}, post: {retry: 1}}
-    # Retry if the budget allows it, otherwise give up and go to human review.
+    # Retry if the budget allows it, otherwise give up: failed (never reviewed into a
+    # success).
     relaunch:     {pre: {retry: 1, budget_llm: 1}, post: {llm: 1, used_llm: 1}, priority: 1}
-    give_up:      {pre: {retry: 1}, post: {review: 1}}
-    # Human review: one approve/reject pair per reviewer.
+    give_up:      {pre: {retry: 1}, post: {failed: 1}}
+    # Human review of a produced output: one approve/reject pair per reviewer.
     approve:      {pre: {review: 1}, post: {deployed: 1}, human: approve, reviewer: default}
     reject:       {pre: {review: 1}, post: {rejected: 1}, human: reject, reviewer: default}
 
@@ -74,6 +86,7 @@ executors:
   llm: {type: echo}
 
 humans:
-  # approve_all: trials only (verify reports it). In production: interactive,
-  # reject_if_matches, or your own policy through Orchestrator(human=...).
-  default: {type: approve_all}
+  # Automatic approval, declared a trial (trial_only): without it, a warning, and a
+  # refusal from 0.8.0. In production: interactive, reject_if_matches, or your own
+  # policy through Orchestrator(human=...).
+  default: {type: approve_all, trial_only: true}

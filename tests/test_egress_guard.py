@@ -23,7 +23,6 @@ from petri_decide import (
     MemoryAuditSink,
     OpenAICompatible,
     Orchestrator,
-    RunError,
     Task,
 )
 from petri_decide.routing.detectors import detect_pii
@@ -73,6 +72,17 @@ def capture() -> Capture:
 @pytest.fixture
 def reference() -> dict:
     return copy.deepcopy(REFERENCE)
+
+
+def human_reviews_the_fallback(reference: dict) -> dict:
+    """0.6.1 topology: the human fallback leads to a review (a run that stops there).
+
+    Since 0.7.0 the reference workflow hands such a request over (pending_review); these
+    tests need a run interrupted at a review, whatever the topology.
+    """
+    reference["net"]["transitions"]["route_human"]["post"] = {"review": 1}
+    reference["net"].pop("success")
+    return reference
 
 
 def llm(capture: Capture) -> OpenAICompatible:
@@ -154,9 +164,10 @@ def test_simple_route_served_by_an_llm_does_not_leak(reference, capture):
     orch = Orchestrator(
         reference, executors={"agent": llm(capture), "llm": llm(capture)}, audit_key_env=None
     )
-    # run_simple has no on_failure: the blocked call ends the run (nothing sent).
-    with pytest.raises(RunError, match="EgressBlocked"):
-        orch.run("Résume ce message de " + EMAIL)
+    # The blocked call is a failure: run_simple's on_failure ends on failed (nothing sent).
+    result = orch.run("Résume ce message de " + EMAIL)
+    assert result.final_state == "failed"
+    assert any("EgressBlocked" in error for error in result.errors)
     assert orch.decide("Résume ce message de " + EMAIL).label == "simple"
     assert EMAIL not in capture.sent
 
@@ -321,6 +332,7 @@ def test_undeclared_crm_lookup_is_blocked_before_it_runs(capture):
 
 
 def test_tampered_checkpoint_is_refused(reference, capture, tmp_path):
+    human_reviews_the_fallback(reference)
     store = FileCheckpointStore(tmp_path)
     sink = MemoryAuditSink()
 
@@ -350,6 +362,7 @@ def test_tampered_checkpoint_is_refused(reference, capture, tmp_path):
 
 
 def test_checkpoint_text_must_match_its_input_hash(reference, tmp_path):
+    human_reviews_the_fallback(reference)
     store = FileCheckpointStore(tmp_path)
 
     def crash(task):

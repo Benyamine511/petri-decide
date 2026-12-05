@@ -10,9 +10,9 @@ from petri_decide.verify import BUDGET, DEADLOCK, MAX_CALLS, MAX_FIRES, NON_TERM
 def test_reference_workflow_is_proven():
     report = verify_net(load_config(TEMPLATE).net)
     assert report.ok
-    assert report.max_fires_bound == 6
+    assert report.max_fires_bound == 5  # 0.7.0: giving up ends on failed, no review
     assert report.max_calls_bound == 2
-    assert set(report.final_states) == {"deployed", "rejected"}
+    assert set(report.final_states) == {"deployed", "rejected", "failed", "pending_review"}
     assert "OK" in report.summary()
 
 

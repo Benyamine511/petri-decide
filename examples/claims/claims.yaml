@@ -5,9 +5,14 @@
 name: sinistres
 net:
   places: [request, fraud_in, coverage_in, fraud_done, coverage_done, fraud_failed,
-           coverage_failed, decision, pay, expert_review, manager_review, paid, closed]
+           coverage_failed, decision, pay, expert_review, manager_review, pay_over_limit,
+           paid, closed, payment_failed]
   initial: {request: 1}
-  terminal: [paid, closed]
+  terminal: [paid, closed, payment_failed]
+  # Proven: paid is reached only after a payment was executed successfully, with no
+  # failure since. A review never marks a claim paid by itself.
+  success:
+    paid: [pay_claim, pay_approved]
   max_fires: 20
   max_calls: 1                   # only the summary calls a model, at most once
   transitions:
@@ -38,17 +43,23 @@ net:
     route_pay:         {pre: {decision: 1}, post: {pay: 1}}
     route_investigate: {pre: {decision: 1}, post: {expert_review: 1}}
 
-    # Payment: "plafond" (over the limit) is a business decision, not a technical failure.
+    # Payment: "plafond" (over the limit) is a business decision, not a technical failure;
+    # a technical failure ends on payment_failed, never on paid.
     pay_claim:     {pre: {pay: 1}, post: {paid: 1}, executor: payment, max_calls: 0,
                     outcomes: {plafond: over_limit}, on_failure: payment_error}
     over_limit:    {pre: {pay: 1}, post: {manager_review: 1}}
-    payment_error: {pre: {pay: 1}, post: {manager_review: 1}}
+    payment_error: {pre: {pay: 1}, post: {payment_failed: 1}}
 
-    # Human reviews: one reviewer per level.
+    # Human reviews: one reviewer per level. The manager's approval leads to the payment
+    # of the amount over the limit, which must succeed before paid.
     expert_ok:  {pre: {expert_review: 1}, post: {pay: 1}, human: approve, reviewer: expert}
     expert_ko:  {pre: {expert_review: 1}, post: {closed: 1}, human: reject, reviewer: expert}
-    manager_ok: {pre: {manager_review: 1}, post: {paid: 1}, human: approve, reviewer: manager}
+    manager_ok: {pre: {manager_review: 1}, post: {pay_over_limit: 1}, human: approve,
+                 reviewer: manager}
     manager_ko: {pre: {manager_review: 1}, post: {closed: 1}, human: reject, reviewer: manager}
+    pay_approved:        {pre: {pay_over_limit: 1}, post: {paid: 1}, executor: payment_over_limit,
+                          max_calls: 0, on_failure: approved_payment_error}
+    approved_payment_error: {pre: {pay_over_limit: 1}, post: {payment_failed: 1}}
 
 routing:
   - name: tri
@@ -82,7 +93,10 @@ executors:
   coverage:    {type: python, callable: "claims_executors:coverage"}
   synthesis:   {type: python, callable: "claims_executors:synthesis"}
   payment:     {type: python, callable: "claims_executors:payment"}
+  payment_over_limit: {type: python, callable: "claims_executors:payment_over_limit"}
 
+# Rule-based reviews for this runnable example (no approve_all): in production, a real
+# review queue through Orchestrator(human=...).
 humans:
   expert:  {type: reject_if_matches, pattern: "(?i)incendie criminel"}
-  manager: {type: approve_all}
+  manager: {type: reject_if_matches, pattern: "(?i)esp[eè]ces|sans facture"}

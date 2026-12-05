@@ -33,6 +33,7 @@ from .net import (
     _classify,
     _parse_budgets,
     _parse_places,
+    _parse_success,
     _parse_terminal,
     _parse_transitions,
 )
@@ -141,6 +142,7 @@ def load_config(
         max_fires=_int(net_spec.get("max_fires", 30), "net.max_fires", 1),
         max_calls=None if max_calls is None else _int(max_calls, "net.max_calls", 0),
         parallel=_bool(net_spec.get("parallel", True), "net.parallel"),
+        success=_parse_success(net_spec, terminal, transitions),
     )
     conflicts = certain_store_conflicts(net)
     if conflicts:

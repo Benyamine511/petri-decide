@@ -38,6 +38,8 @@ def violations(config):
 def test_a_human_approval_never_turns_a_failure_into_a_success():
     config = base_config()
     config["net"]["success"] = ["done"]
+    # Only the failure leads to the review here (the fallback rejects).
+    config["net"]["transitions"]["to_review"]["post"] = {"rejected": 1}
     found = violations(config)
     assert found, "execute_failed -> review -> approve -> done must be refused"
     assert any("execute_failed" in v.witness and "approve" in v.witness for v in found)
@@ -225,7 +227,7 @@ def test_paid_only_after_a_payment_was_executed(claims):
     calls.clear()
     # Over the limit: business outcome, manager approval, then the payment is executed.
     result = claims_run(claims, executors, amount=50_000)
-    assert result.final_state == "paid" and calls == ["pay_claim", "pay_over_limit"]
+    assert result.final_state == "paid" and calls == ["pay_claim", "pay_approved"]
 
 
 def test_claims_example_has_no_automatic_approval(claims):

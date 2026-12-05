@@ -13,6 +13,7 @@ __all__ = [
     "NON_TERMINATION",
     "STATE_LIMIT",
     "STORE_CONFLICT",
+    "SUCCESS_UNCONFIRMED",
     "SmokeResult",
     "VerificationReport",
     "Violation",
@@ -26,6 +27,7 @@ MAX_FIRES = "max_fires"
 MAX_CALLS = "max_calls"
 STATE_LIMIT = "state_limit"
 STORE_CONFLICT = "store_conflict"
+SUCCESS_UNCONFIRMED = "success_unconfirmed"
 
 
 @dataclass(frozen=True)
@@ -59,6 +61,9 @@ class VerificationReport:
     max_fires_bound: int | None
     max_calls_bound: int | None
     smoke: tuple[SmokeResult, ...] = field(default=())
+    success_states: tuple[str, ...] = ()
+    """Success places (``net.success``) proven reached only after a confirming
+    execution, with no failure since (0.7.0)."""
 
     @property
     def ok(self) -> bool:
@@ -81,6 +86,11 @@ class VerificationReport:
                 f"at most {self.max_fires_bound} firing(s) and "
                 f"{self.max_calls_bound} executor call(s)."
             )
+            if self.success_states:
+                lines.append(
+                    "Proven: success state(s) reached only after a successful execution, "
+                    f"never after a failure: {', '.join(self.success_states)}."
+                )
             lines.append(f"Reachable final states: {', '.join(self.final_states)}")
         for violation in self.violations:
             witness = " → ".join(violation.witness) if violation.witness else "(initial state)"

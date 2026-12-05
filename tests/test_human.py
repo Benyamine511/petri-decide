@@ -63,7 +63,8 @@ def test_each_reviewer_has_its_own_policy():
     arson = orch.run("Incendie criminel du garage.", data={"montant": 8000})
     assert arson.final_state == "closed" and arson.path[-1] == "expert_ko"
     theft = orch.run("Vol de nuit, aucun témoin.", data={"montant": 15000})
-    assert theft.path[-2:] == ("over_limit", "manager_ok")
+    # 0.7.0: the manager's approval is followed by the payment itself.
+    assert theft.path[-3:] == ("over_limit", "manager_ok", "pay_approved")
 
 
 def test_named_reviewer_without_policy_is_refused():
