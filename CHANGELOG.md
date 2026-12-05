@@ -4,6 +4,11 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.6.1 — 2026-12-05
+
+Patch release: the `pii` detector on text written by agents, and out-of-scope
+examples in the routing calibration.
+
 ## 0.6.0 — 2026-12-04
 
 Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the
