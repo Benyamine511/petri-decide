@@ -78,9 +78,9 @@ result.final_state, result.path, result.output, result.calls
 ## What is guaranteed
 
 `verify` explores **all** possible runs (each label, fallback and router error, each
-outcome of the executors and reviews) and proves: no deadlock, termination, budgets
-conserved, bounds on the number of steps and of **counted model calls** (`net.max_calls`
-is also enforced at run time). The orchestrator refuses to start otherwise.
+outcome of executors and reviews) and proves: no deadlock, termination, budgets, bounds
+on steps and **counted model calls**, success states (`net.success`) reached only after a
+successful execution. The orchestrator refuses to start otherwise.
 
 These proofs are about the net. A run can still **stop with an exception**: malformed
 input without an `error` transition (`MalformedInput`) or an executor failure without
@@ -107,7 +107,7 @@ output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_
 |---|---|
 | [Getting started](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | from hello world to a project with an LLM, step by step |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
-| [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
+| [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
 | [FAQ and troubleshooting](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | common error messages and fixes |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |
