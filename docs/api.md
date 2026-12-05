@@ -264,7 +264,7 @@ Contract of an executor.
 *class* — `petri_decide.FileCheckpointStore`
 
 ```text
-FileCheckpointStore(directory: str | Path)
+FileCheckpointStore(directory: str | Path, *, private: bool = True)
 ```
 
 One JSON file per run, written atomically (temporary file then rename).
@@ -380,7 +380,7 @@ Ask for approval in the terminal (`y`, `yes`, `o`, `oui`: approve).
 *class* — `petri_decide.JsonlAuditSink`
 
 ```text
-JsonlAuditSink(path: str | Path, *, fsync: bool | str = True)
+JsonlAuditSink(path: str | Path, *, fsync: bool | str = True, mode: int | None = 384)
 ```
 
 Append one event per line to a JSON Lines file (thread-safe).
@@ -486,6 +486,16 @@ MemoryReceiptStore()
 ```
 
 Receipts in memory (tests, single process: lost with the process).
+
+### `MetricsSink`
+
+*class* — `petri_decide.MetricsSink`
+
+```text
+MetricsSink(*, max_in_flight: int = 10000)
+```
+
+Audit sink that aggregates the events into metrics (see the module docstring).
 
 ### `normalize_whitespace`
 

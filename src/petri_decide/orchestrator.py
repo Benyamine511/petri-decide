@@ -333,7 +333,7 @@ class Orchestrator:
 
         ``runs``, ``router_errors``, ``execution_failures`` (egress and output blocks,
         failing reviewers included), ``hook_failures``, ``egress_blocked``,
-        ``fatal_failures`` (no ``on_failure``), ``output_redacted``, ``output_review``.
+        ``fatal_failures``, ``output_redacted``, ``output_review``, ``batch_pool_*`` (0.7.0).
         """
         return self._counters.snapshot()
 

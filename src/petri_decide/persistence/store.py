@@ -34,7 +34,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import IO, Any, Protocol, runtime_checkable
 
-from .._fs import fsync_directory
+from .._fs import fsync_directory, open_private, restrict
 from ..errors import CheckpointError, RunLockedError
 
 __all__ = [
@@ -256,13 +256,22 @@ class MemoryCheckpointStore:
 class FileCheckpointStore:
     """One JSON file per run, written atomically (temporary file then rename).
 
+    **Permissions** (0.7.0): the folder is created ``0o700`` and an existing folder with
+    broader permissions is tightened to it (POSIX); checkpoints and lock files are
+    ``0o600``. ``private=False`` leaves an existing folder as it is (shared on purpose
+    with a group) and creates a new one with the umask, as in 0.6.
+
     Args:
         directory: checkpoint directory (created if needed); preferably on a local disk.
+        private: owner-only folder (default).
     """
 
-    def __init__(self, directory: str | Path) -> None:
+    def __init__(self, directory: str | Path, *, private: bool = True) -> None:
         self.directory = Path(directory)
-        self.directory.mkdir(parents=True, exist_ok=True)
+        self.private = private
+        self.directory.mkdir(parents=True, exist_ok=True, mode=0o700 if private else 0o777)
+        if private:
+            restrict(self.directory, 0o700)
         self._held: dict[str, IO[str]] = {}
         self._held_lock = threading.Lock()
 
@@ -286,7 +295,7 @@ class FileCheckpointStore:
             if run_id in self._held:
                 raise RunLockedError(locked_message(run_id, "in this process"))
             while True:
-                stream = path.open("a+", encoding="utf-8")
+                stream = open_private(path, 0o600, "a+")
                 try:
                     _try_lock(stream)
                 except BlockingIOError:
