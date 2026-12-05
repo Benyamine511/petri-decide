@@ -41,6 +41,9 @@ pydantic = ["pydantic>=2"]
 # first to accept transformers 5 (0.6.0, SecOps E3).
 gliner = ["gliner2[local]>=2.2,<3", "transformers>=5.10,<6"]
 onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
+# Built-in token-pii detector (0.7.0): ONNX backend (default, no PyTorch), or transformers.
+token-pii = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26", "huggingface_hub>=0.23"]
+token-pii-torch = ["transformers>=5.10,<6", "torch>=2.2", "huggingface_hub>=0.23"]
 pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
 otel = ["opentelemetry-api>=1.20"]
 all = ["petri-decide[yaml,pydantic,pydantic-ai,otel]"]

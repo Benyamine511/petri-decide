@@ -91,7 +91,7 @@ jobs:
       - run: python -m pytest -p no:cacheprovider --durations=10 --cov=petri_decide --cov-report=term-missing:skip-covered --cov-fail-under=95
 
   audit:
-    name: pip-audit [all,onnx] and [gliner]
+    name: pip-audit [all,onnx], [gliner], [token-pii] and [token-pii-torch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
@@ -104,10 +104,10 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/python" -m pip install --require-hashes -r .github/requirements-audit.txt
-      - name: resolve and audit petri-decide[all,onnx] and petri-decide[gliner]
+      - name: resolve and audit petri-decide[all,onnx], [gliner], [token-pii], [token-pii-torch]
         shell: bash
         run: |
-          for extra in "[all,onnx]" "[gliner]"; do
+          for extra in "[all,onnx]" "[gliner]" "[token-pii]" "[token-pii-torch]"; do
             python -m pip install --dry-run --ignore-installed --quiet --report report.json ".$extra"
             python -c "import json; r = json.load(open('report.json')); print('\n'.join(f\"{i['metadata']['name']}=={i['metadata']['version'].split('+')[0]}\" for i in r['install'] if i['metadata']['name'] != 'petri-decide'))" > resolved.txt
             echo "== petri-decide$extra: $(wc -l < resolved.txt) packages"

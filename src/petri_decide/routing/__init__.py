@@ -31,6 +31,7 @@ from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
 from .keyword import KeywordRouter
 from .labels import LabelSpec, Router
 from .point import FALLBACK, Constraint, DecisionPoint, Example
+from .token_pii import TokenPiiDetector
 
 __all__ = [
     "BUILTIN_DETECTORS",
@@ -55,6 +56,7 @@ __all__ = [
     "Router",
     "TauRow",
     "TemperatureFit",
+    "TokenPiiDetector",
     "adjust_probabilities",
     "build_router",
     "calibrate_conformal",
