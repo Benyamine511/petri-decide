@@ -53,12 +53,7 @@ def test_template_full_list():
     assert checks == [
         ("workflow", "ok", f"{TEMPLATE} loaded"),
         ("verification", "ok", "formal proof succeeded"),
-        (
-            "verification",
-            "warn",
-            "run_simple has no on_failure: a failure of its executor will stop the run "
-            "(RunError, outside the proof)",
-        ),
+        # 0.7.0: run_simple has an on_failure (simple_failed): no more warning for it.
         (
             "verification",
             "warn",

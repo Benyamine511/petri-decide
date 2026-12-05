@@ -93,6 +93,12 @@ def test_run_jsonl_to_jsonl_and_errors(tmp_path):
     config = tmp_path / "w.json"
     config.write_text(json.dumps(raw))
     code, out, _ = call("run", config, "Résume ce texte.")
+    assert code == 0 and '"final_state": "failed"' in out  # on_failure (0.7.0)
+    # Without on_failure, the failure stops the run.
+    del raw["net"]["transitions"]["run_simple"]["on_failure"]
+    del raw["net"]["transitions"]["simple_failed"]
+    config.write_text(json.dumps(raw))
+    code, out, _ = call("run", config, "Résume ce texte.")
     assert code == 1 and "RunError" in out
 
 

@@ -80,6 +80,9 @@ class Transition:
     hook: str | None = None
     max_calls: int = 0
     store: str | None = None
+    require_output: bool = False
+    """Executor transitions: an empty output (``None``, blank text, empty container) is a
+    failure, which takes ``on_failure`` (0.7.0)."""
 
     def alternatives(self) -> tuple[str, ...]:
         """Transitions actually fireable when this transition is chosen.
@@ -129,6 +132,9 @@ class Net:
         max_fires: maximal number of firings of a run (guard proven by ``verify``).
         max_calls: bound on the model calls of a run (``None``: none).
         parallel: fire the independent executors of the same step together.
+        success: success places and, for each, the transitions that confirm it (0.7.0):
+            ``verify`` proves that the place is reached only after one of them fired, with
+            no executor failure since.
     """
 
     def __init__(
@@ -143,6 +149,7 @@ class Net:
         max_fires: int = 30,
         max_calls: int | None = None,
         parallel: bool = True,
+        success: Mapping[str, Iterable[str]] | None = None,
     ) -> None:
         self.places: tuple[str, ...] = tuple(places)
         self.transitions: Mapping[str, Transition] = MappingProxyType(
@@ -157,6 +164,9 @@ class Net:
         self.max_fires = max_fires
         self.max_calls = max_calls
         self.parallel = parallel
+        self.success: Mapping[str, frozenset[str]] = MappingProxyType(
+            {place: frozenset(confirmers) for place, confirmers in (success or {}).items()}
+        )
         # Resource places: excluded from the "no orphan token" check at the end of a run.
         self.resources: frozenset[str] = frozenset(
             p for b in self.budgets for p in (b.pool, b.used)

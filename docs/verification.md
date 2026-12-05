@@ -18,7 +18,14 @@ rejection of each review.
 | budget conservation | `pool + used` constant in every state |
 | `max_fires` | the longest possible run does not exceed the safeguard |
 | `max_calls` | the most expensive run does not exceed the declared call bound |
+| confirmed success (0.7.0) | each place of `net.success` is reached only after one of its confirming executions succeeded, with no executor failure (`on_failure`) since; a human approval, a route or a plain transition never confirms (violation `success_unconfirmed`) |
 | `store` without collision | two executors of the same parallel batch never write the same `store` key (violation `store_conflict`); cases that are certain from the structure are refused at load time (`ConfigError`) |
+
+**What a confirmed success does not prove.** The proof is about the net: it says that
+`paid` follows a successful `pay_claim`, not that the executor paid the right amount, nor
+that a business rule was respected. "Successful" means: the executor returned (and, with
+`require_output: true`, returned something non-empty). Check the content with output
+validation and tests of your executors.
 
 Each violation comes with a **witness path**: the sequence of transitions that leads to it
 from the initial state.

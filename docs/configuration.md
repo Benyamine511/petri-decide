@@ -32,6 +32,7 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `max_calls` | none | bound on the model calls of a run, proven by `verify` |
 | `parallel` | `true` | independent executors of the same step run in parallel |
 | `transitions` | — | `name: {...}`; declaration order breaks ties |
+| `success` | none | success places (0.7.0): a list (any successful execution confirms them) or `{place: [transitions]}` naming the executions or business outcomes that confirm each one; `verify` proves that a success place is reached only after a confirming execution, with no executor failure since. A human approval never confirms |
 
 ### Transition
 
@@ -43,6 +44,7 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `executor` | name of an executor → `execute` transition |
 | `max_calls` | model calls allowed per execution (default 1; 0 for pure code) |
 | `store` | key of `task.data` where the output is written |
+| `require_output` | `true`: an empty output (`None`, blank text, empty container) is a failure, which takes `on_failure` (0.7.0; executor transitions only) |
 | `on_failure` | outcome fired if the executor fails (same `pre` required) |
 | `outcomes` | `{name: transition}`: typed business outcomes (same `pre` required) |
 | `human` | `approve` or `reject`; exactly one pair per `pre` and reviewer is needed |
@@ -166,7 +168,7 @@ Left out of the guard, and listed by `verify`:
 
 | `type` | Parameters |
 |---|---|
-| `approve_all` | — (default for the `default` reviewer only) |
+| `approve_all` | `trial_only: true` declares the automatic approval a trial; without it, an `AutoApprovalWarning` at load time (0.7.0), a refusal from 0.8.0. Default for the `default` reviewer only |
 | `reject_all` | — |
 | `reject_if_matches` | `pattern`: regular expression searched in the text and the output |
 | `interactive` | — (terminal) |
@@ -174,9 +176,12 @@ Left out of the guard, and listed by `verify`:
 A named reviewer without a policy is refused: no silent approval.
 
 **`approve_all` is not a review.** The `default` reviewer without configuration approves
-everything, so that the reference workflow runs out of the box; `verify` (and
-`petri-decide verify`) then shows a warning, as for any reviewer configured as
-`approve_all`. In production, choose `interactive`, `reject_if_matches` or your own
+everything; `verify` (and `petri-decide verify`) then shows a warning, as for any
+reviewer configured as `approve_all`. Since 0.7.0, building an orchestrator with such a
+reviewer also emits an `AutoApprovalWarning` (and a log line), unless the configuration
+declares it a trial: `{type: approve_all, trial_only: true}`, as the reference workflow
+does. 0.8.0 will refuse it without `trial_only`. An automatic approval never turns a
+failure into a success when the net declares `success` (proven by `verify`). In production, choose `interactive`, `reject_if_matches` or your own
 policy (`Orchestrator(human=...)`).
 
 **On the command line (`petri-decide run` / `resume`)**, *implicit* automatic approval is

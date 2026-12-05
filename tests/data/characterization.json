@@ -4,12 +4,16 @@
    "proof": {
     "final_states": [
      "paid",
-     "closed"
+     "closed",
+     "payment_failed"
     ],
     "max_calls_bound": 1,
-    "max_fires_bound": 8,
+    "max_fires_bound": 9,
     "smoke": [],
-    "states": 12,
+    "states": 14,
+    "success_states": [
+     "paid"
+    ],
     "violations": [],
     "warnings": [
      "point 'decision' without an error transition: a malformed input (empty, control characters, too long, missing field) will stop the run (MalformedInput, outside the proof)"
@@ -31,19 +35,24 @@
       "callable": "claims_executors:payment",
       "type": "python"
      },
+     "payment_over_limit": {
+      "callable": "claims_executors:payment_over_limit",
+      "type": "python"
+     },
      "synthesis": {
       "callable": "claims_executors:synthesis",
       "type": "python"
      }
     },
-    "fingerprint": "sha256:ed6e0c69d80d95ec075e47f4450f37dfa549530e844641769f1dfeb2a8875ae3",
+    "fingerprint": "sha256:c62088cf03909bad5903c52e2942c7cab3c11ca944d0b1a2ee50c295f96d5d52",
     "humans": {
      "expert": {
       "pattern": "(?i)incendie criminel",
       "type": "reject_if_matches"
      },
      "manager": {
-      "type": "approve_all"
+      "pattern": "(?i)esp[eè]ces|sans facture",
+      "type": "reject_if_matches"
      }
     },
     "initial": {
@@ -59,6 +68,8 @@
      "manager_review": 0,
      "paid": 0,
      "pay": 0,
+     "pay_over_limit": 0,
+     "payment_failed": 0,
      "request": 1
     },
     "max_calls": 1,
@@ -76,8 +87,10 @@
      "pay",
      "expert_review",
      "manager_review",
+     "pay_over_limit",
      "paid",
-     "closed"
+     "closed",
+     "payment_failed"
     ],
     "points": [
      {
@@ -208,7 +221,8 @@
     ],
     "terminal": [
      "closed",
-     "paid"
+     "paid",
+     "payment_failed"
     ],
     "transitions": {
      "analyze_fraud": {
@@ -228,8 +242,30 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": "fraude"
+     },
+     "approved_payment_error": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "approved_payment_error",
+      "on_failure": null,
+      "order": 23,
+      "outcomes": {},
+      "post": {
+       "payment_failed": 1
+      },
+      "pre": {
+       "pay_over_limit": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "require_output": false,
+      "reviewer": null,
+      "store": null
      },
      "check_coverage": {
       "executor": "coverage",
@@ -248,6 +284,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": "couverture"
      },
@@ -268,6 +305,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -289,6 +327,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -310,6 +349,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -331,6 +371,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -351,6 +392,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "expert",
       "store": null
      },
@@ -371,6 +413,7 @@
       },
       "priority": 0,
       "reject": "expert_ko",
+      "require_output": false,
       "reviewer": "expert",
       "store": null
      },
@@ -391,6 +434,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -411,6 +455,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "manager",
       "store": null
      },
@@ -424,13 +469,14 @@
       "order": 20,
       "outcomes": {},
       "post": {
-       "paid": 1
+       "pay_over_limit": 1
       },
       "pre": {
        "manager_review": 1
       },
       "priority": 0,
       "reject": "manager_ko",
+      "require_output": false,
       "reviewer": "manager",
       "store": null
      },
@@ -451,6 +497,28 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
+      "reviewer": null,
+      "store": null
+     },
+     "pay_approved": {
+      "executor": "payment_over_limit",
+      "hook": null,
+      "kind": "execute",
+      "max_calls": 0,
+      "name": "pay_approved",
+      "on_failure": "approved_payment_error",
+      "order": 22,
+      "outcomes": {},
+      "post": {
+       "paid": 1
+      },
+      "pre": {
+       "pay_over_limit": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -473,6 +541,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -486,13 +555,14 @@
       "order": 17,
       "outcomes": {},
       "post": {
-       "manager_review": 1
+       "payment_failed": 1
       },
       "pre": {
        "pay": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -513,6 +583,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -534,6 +605,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -554,6 +626,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -574,6 +647,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -594,6 +668,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -614,6 +689,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -635,6 +711,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -656,6 +733,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": "synthese"
      }
@@ -666,16 +744,19 @@
    "proof": {
     "final_states": [
      "deployed",
-     "rejected"
+     "rejected",
+     "failed",
+     "pending_review"
     ],
     "max_calls_bound": 2,
-    "max_fires_bound": 6,
+    "max_fires_bound": 5,
     "smoke": [],
-    "states": 15,
+    "states": 19,
+    "success_states": [
+     "deployed"
+    ],
     "violations": [],
-    "warnings": [
-     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
-    ]
+    "warnings": []
    },
    "summary": {
     "budgets": [
@@ -698,16 +779,19 @@
       "type": "openai"
      }
     },
-    "fingerprint": "sha256:4dfbbc63d6779f6bdfc0fbec194e358639bcb8f8beac202c0a35caca42bc1a44",
+    "fingerprint": "sha256:8d7c1aa682c4ab3571307063ec554d5bb6239a082d474304989838dc035d9284",
     "humans": {
      "default": {
+      "trial_only": true,
       "type": "approve_all"
      }
     },
     "initial": {
      "budget_llm": 2,
      "deployed": 0,
+     "failed": 0,
      "llm": 0,
+     "pending_review": 0,
      "rejected": 0,
      "request": 1,
      "retry": 0,
@@ -726,6 +810,8 @@
      "review",
      "deployed",
      "rejected",
+     "failed",
+     "pending_review",
      "budget_llm",
      "used_llm"
     ],
@@ -829,6 +915,8 @@
     ],
     "terminal": [
      "deployed",
+     "failed",
+     "pending_review",
      "rejected"
     ],
     "transitions": {
@@ -839,7 +927,7 @@
       "max_calls": 0,
       "name": "approve",
       "on_failure": null,
-      "order": 9,
+      "order": 10,
       "outcomes": {},
       "post": {
        "deployed": 1
@@ -849,6 +937,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -859,16 +948,17 @@
       "max_calls": 0,
       "name": "give_up",
       "on_failure": null,
-      "order": 8,
+      "order": 9,
       "outcomes": {},
       "post": {
-       "review": 1
+       "failed": 1
       },
       "pre": {
        "retry": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -879,7 +969,7 @@
       "max_calls": 0,
       "name": "llm_failed",
       "on_failure": null,
-      "order": 6,
+      "order": 7,
       "outcomes": {},
       "post": {
        "retry": 1
@@ -889,6 +979,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -899,7 +990,7 @@
       "max_calls": 0,
       "name": "reject",
       "on_failure": null,
-      "order": 10,
+      "order": 11,
       "outcomes": {},
       "post": {
        "rejected": 1
@@ -909,6 +1000,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -919,7 +1011,7 @@
       "max_calls": 0,
       "name": "relaunch",
       "on_failure": null,
-      "order": 7,
+      "order": 8,
       "outcomes": {},
       "post": {
        "llm": 1,
@@ -931,6 +1023,7 @@
       },
       "priority": 1,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -951,6 +1044,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -964,13 +1058,14 @@
       "order": 2,
       "outcomes": {},
       "post": {
-       "review": 1
+       "pending_review": 1
       },
       "pre": {
        "request": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -993,6 +1088,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1013,6 +1109,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1023,7 +1120,7 @@
       "max_calls": 1,
       "name": "run_llm",
       "on_failure": "llm_failed",
-      "order": 5,
+      "order": 6,
       "outcomes": {},
       "post": {
        "review": 1
@@ -1033,6 +1130,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
       "reviewer": null,
       "store": null
      },
@@ -1042,7 +1140,7 @@
       "kind": "execute",
       "max_calls": 0,
       "name": "run_simple",
-      "on_failure": null,
+      "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
       "post": {
@@ -1053,6 +1151,28 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
+      "reviewer": null,
+      "store": null
+     },
+     "simple_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "simple_failed",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "failed": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -1063,16 +1183,19 @@
    "proof": {
     "final_states": [
      "deployed",
-     "rejected"
+     "rejected",
+     "failed",
+     "pending_review"
     ],
     "max_calls_bound": 2,
-    "max_fires_bound": 6,
+    "max_fires_bound": 5,
     "smoke": [],
-    "states": 15,
+    "states": 19,
+    "success_states": [
+     "deployed"
+    ],
     "violations": [],
-    "warnings": [
-     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
-    ]
+    "warnings": []
    },
    "summary": {
     "budgets": [
@@ -1090,16 +1213,19 @@
       "type": "echo"
      }
     },
-    "fingerprint": "sha256:09f74954d66f5844ed4219e7cf682fdd3a17b7e1a96ee6faba0348bab345abdf",
+    "fingerprint": "sha256:75835587cecf14291f00dbfa972fd53f0f6701be8abc5fc8ee8e594e51e542ce",
     "humans": {
      "default": {
+      "trial_only": true,
       "type": "approve_all"
      }
     },
     "initial": {
      "budget_llm": 2,
      "deployed": 0,
+     "failed": 0,
      "llm": 0,
+     "pending_review": 0,
      "rejected": 0,
      "request": 1,
      "retry": 0,
@@ -1118,6 +1244,8 @@
      "review",
      "deployed",
      "rejected",
+     "failed",
+     "pending_review",
      "budget_llm",
      "used_llm"
     ],
@@ -1221,6 +1349,8 @@
     ],
     "terminal": [
      "deployed",
+     "failed",
+     "pending_review",
      "rejected"
     ],
     "transitions": {
@@ -1231,7 +1361,7 @@
       "max_calls": 0,
       "name": "approve",
       "on_failure": null,
-      "order": 9,
+      "order": 10,
       "outcomes": {},
       "post": {
        "deployed": 1
@@ -1241,6 +1371,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -1251,16 +1382,17 @@
       "max_calls": 0,
       "name": "give_up",
       "on_failure": null,
-      "order": 8,
+      "order": 9,
       "outcomes": {},
       "post": {
-       "review": 1
+       "failed": 1
       },
       "pre": {
        "retry": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1271,7 +1403,7 @@
       "max_calls": 0,
       "name": "llm_failed",
       "on_failure": null,
-      "order": 6,
+      "order": 7,
       "outcomes": {},
       "post": {
        "retry": 1
@@ -1281,6 +1413,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1291,7 +1424,7 @@
       "max_calls": 0,
       "name": "reject",
       "on_failure": null,
-      "order": 10,
+      "order": 11,
       "outcomes": {},
       "post": {
        "rejected": 1
@@ -1301,6 +1434,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -1311,7 +1445,7 @@
       "max_calls": 0,
       "name": "relaunch",
       "on_failure": null,
-      "order": 7,
+      "order": 8,
       "outcomes": {},
       "post": {
        "llm": 1,
@@ -1323,6 +1457,7 @@
       },
       "priority": 1,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1343,6 +1478,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1356,13 +1492,14 @@
       "order": 2,
       "outcomes": {},
       "post": {
-       "review": 1
+       "pending_review": 1
       },
       "pre": {
        "request": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1385,6 +1522,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1405,6 +1543,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1415,7 +1554,7 @@
       "max_calls": 1,
       "name": "run_llm",
       "on_failure": "llm_failed",
-      "order": 5,
+      "order": 6,
       "outcomes": {},
       "post": {
        "review": 1
@@ -1425,6 +1564,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
       "reviewer": null,
       "store": null
      },
@@ -1434,7 +1574,7 @@
       "kind": "execute",
       "max_calls": 0,
       "name": "run_simple",
-      "on_failure": null,
+      "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
       "post": {
@@ -1445,6 +1585,28 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
+      "reviewer": null,
+      "store": null
+     },
+     "simple_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "simple_failed",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "failed": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -1455,16 +1617,19 @@
    "proof": {
     "final_states": [
      "deployed",
-     "rejected"
+     "rejected",
+     "failed",
+     "pending_review"
     ],
     "max_calls_bound": 2,
-    "max_fires_bound": 6,
+    "max_fires_bound": 5,
     "smoke": [],
-    "states": 15,
+    "states": 19,
+    "success_states": [
+     "deployed"
+    ],
     "violations": [],
-    "warnings": [
-     "run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)"
-    ]
+    "warnings": []
    },
    "summary": {
     "budgets": [
@@ -1482,16 +1647,19 @@
       "type": "echo"
      }
     },
-    "fingerprint": "sha256:09f74954d66f5844ed4219e7cf682fdd3a17b7e1a96ee6faba0348bab345abdf",
+    "fingerprint": "sha256:75835587cecf14291f00dbfa972fd53f0f6701be8abc5fc8ee8e594e51e542ce",
     "humans": {
      "default": {
+      "trial_only": true,
       "type": "approve_all"
      }
     },
     "initial": {
      "budget_llm": 2,
      "deployed": 0,
+     "failed": 0,
      "llm": 0,
+     "pending_review": 0,
      "rejected": 0,
      "request": 1,
      "retry": 0,
@@ -1510,6 +1678,8 @@
      "review",
      "deployed",
      "rejected",
+     "failed",
+     "pending_review",
      "budget_llm",
      "used_llm"
     ],
@@ -1613,6 +1783,8 @@
     ],
     "terminal": [
      "deployed",
+     "failed",
+     "pending_review",
      "rejected"
     ],
     "transitions": {
@@ -1623,7 +1795,7 @@
       "max_calls": 0,
       "name": "approve",
       "on_failure": null,
-      "order": 9,
+      "order": 10,
       "outcomes": {},
       "post": {
        "deployed": 1
@@ -1633,6 +1805,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -1643,16 +1816,17 @@
       "max_calls": 0,
       "name": "give_up",
       "on_failure": null,
-      "order": 8,
+      "order": 9,
       "outcomes": {},
       "post": {
-       "review": 1
+       "failed": 1
       },
       "pre": {
        "retry": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1663,7 +1837,7 @@
       "max_calls": 0,
       "name": "llm_failed",
       "on_failure": null,
-      "order": 6,
+      "order": 7,
       "outcomes": {},
       "post": {
        "retry": 1
@@ -1673,6 +1847,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1683,7 +1858,7 @@
       "max_calls": 0,
       "name": "reject",
       "on_failure": null,
-      "order": 10,
+      "order": 11,
       "outcomes": {},
       "post": {
        "rejected": 1
@@ -1693,6 +1868,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -1703,7 +1879,7 @@
       "max_calls": 0,
       "name": "relaunch",
       "on_failure": null,
-      "order": 7,
+      "order": 8,
       "outcomes": {},
       "post": {
        "llm": 1,
@@ -1715,6 +1891,7 @@
       },
       "priority": 1,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1735,6 +1912,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1748,13 +1926,14 @@
       "order": 2,
       "outcomes": {},
       "post": {
-       "review": 1
+       "pending_review": 1
       },
       "pre": {
        "request": 1
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1777,6 +1956,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1797,6 +1977,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -1807,7 +1988,7 @@
       "max_calls": 1,
       "name": "run_llm",
       "on_failure": "llm_failed",
-      "order": 5,
+      "order": 6,
       "outcomes": {},
       "post": {
        "review": 1
@@ -1817,6 +1998,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
       "reviewer": null,
       "store": null
      },
@@ -1826,7 +2008,7 @@
       "kind": "execute",
       "max_calls": 0,
       "name": "run_simple",
-      "on_failure": null,
+      "on_failure": "simple_failed",
       "order": 4,
       "outcomes": {},
       "post": {
@@ -1837,6 +2019,28 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": true,
+      "reviewer": null,
+      "store": null
+     },
+     "simple_failed": {
+      "executor": null,
+      "hook": null,
+      "kind": "alternative",
+      "max_calls": 0,
+      "name": "simple_failed",
+      "on_failure": null,
+      "order": 5,
+      "outcomes": {},
+      "post": {
+       "failed": 1
+      },
+      "pre": {
+       "simple": 1
+      },
+      "priority": 0,
+      "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -2158,6 +2362,7 @@
     "max_fires_bound": 3,
     "smoke": [],
     "states": 5,
+    "success_states": [],
     "violations": [],
     "warnings": []
    },
@@ -2265,6 +2470,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -2285,6 +2491,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2305,6 +2512,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2325,6 +2533,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2345,6 +2554,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2365,6 +2575,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -2385,6 +2596,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -2401,6 +2613,7 @@
     "max_fires_bound": 3,
     "smoke": [],
     "states": 5,
+    "success_states": [],
     "violations": [],
     "warnings": []
    },
@@ -2530,6 +2743,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "lead",
       "store": null
      },
@@ -2550,6 +2764,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2572,6 +2787,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": "result"
      },
@@ -2592,6 +2808,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2612,6 +2829,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2632,6 +2850,7 @@
       },
       "priority": 3,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2652,6 +2871,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "lead",
       "store": null
      },
@@ -2672,6 +2892,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -2688,6 +2909,7 @@
     "max_fires_bound": 3,
     "smoke": [],
     "states": 5,
+    "success_states": [],
     "violations": [],
     "warnings": []
    },
@@ -2799,6 +3021,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -2819,6 +3042,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2839,6 +3063,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2859,6 +3084,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2879,6 +3105,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -2899,6 +3126,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -2919,6 +3147,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -2935,6 +3164,7 @@
     "max_fires_bound": 3,
     "smoke": [],
     "states": 5,
+    "success_states": [],
     "violations": [],
     "warnings": [
      "transition never fireable: bad_input",
@@ -3045,6 +3275,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3065,6 +3296,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3085,6 +3317,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3105,6 +3338,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3125,6 +3359,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3145,6 +3380,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3165,6 +3401,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -3181,6 +3418,7 @@
     "max_fires_bound": 3,
     "smoke": [],
     "states": 5,
+    "success_states": [],
     "violations": [],
     "warnings": [
      "transition never fireable: to_review",
@@ -3238,6 +3476,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3258,6 +3497,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3278,6 +3518,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3298,6 +3539,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3318,6 +3560,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3338,6 +3581,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3358,6 +3602,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -3371,6 +3616,7 @@
     "max_fires_bound": 4,
     "smoke": [],
     "states": 11,
+    "success_states": [],
     "violations": [
      {
       "kind": "deadlock",
@@ -3549,6 +3795,7 @@
       },
       "priority": 0,
       "reject": "reject",
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3569,6 +3816,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3589,6 +3837,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3609,6 +3858,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3629,6 +3879,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3649,6 +3900,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3669,6 +3921,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      },
@@ -3689,6 +3942,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": "default",
       "store": null
      },
@@ -3709,6 +3963,7 @@
       },
       "priority": 0,
       "reject": null,
+      "require_output": false,
       "reviewer": null,
       "store": null
      }
@@ -3726,6 +3981,7 @@
    "max_fires_bound": null,
    "smoke": [],
    "states": 3,
+   "success_states": [],
    "violations": [
     {
      "kind": "non_termination",
@@ -3750,6 +4006,7 @@
    "max_fires_bound": 4,
    "smoke": [],
    "states": 5,
+   "success_states": [],
    "violations": [],
    "warnings": [
     "run_a has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)",
@@ -3762,6 +4019,7 @@
    "max_fires_bound": null,
    "smoke": [],
    "states": 4,
+   "success_states": [],
    "violations": [
     {
      "kind": "state_limit",

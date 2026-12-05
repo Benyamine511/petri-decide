@@ -51,7 +51,8 @@ def test_give_up_after_failure_is_not_a_silent_success():
     store = MemoryCheckpointStore()
     orch = Orchestrator(TEMPLATE, executors={"llm": _failing}, audit=sink, checkpoints=store)
     result = orch.run(COMPLEX, run_id="r1")
-    assert result.final_state == "deployed" and result.output is None
+    # 0.7.0: giving up ends on failed, never on a success (net.success, proven).
+    assert result.final_state == "failed" and result.output is None
     assert len(result.warnings) == 1 and "run_llm failed" in result.warnings[0]
     assert result.to_dict()["warnings"] == list(result.warnings)
     assert sink.events[-1].extra == {"last_execution_failed": "run_llm"}

@@ -57,10 +57,10 @@ and the **reviewers**. Verify it:
 
 ```console
 $ petri-decide verify my-project/workflow.yaml
-Verification: OK (15 states explored)
-Proven: no deadlock, termination of every run, budgets conserved, at most 6 firing(s) and 2 executor call(s).
-Reachable final states: deployed, rejected
-⚠ run_simple has no on_failure: a failure of its executor will stop the run (RunError, outside the proof)
+Verification: OK (19 states explored)
+Proven: no deadlock, termination of every run, budgets conserved, at most 5 firing(s) and 2 executor call(s).
+Proven: success state(s) reached only after a successful execution, never after a failure: deployed.
+Reachable final states: deployed, rejected, failed, pending_review
 ⚠ reviewer 'default': automatically approves every review (approve_all); ...
 Control examples: 3/3 OK
 ```

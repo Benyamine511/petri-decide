@@ -4,6 +4,39 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.7.0 — 2026-12-05
+
+Success states that mean what they say. A failure, a call blocked by the egress guard or
+an empty output no longer ends on a success: read
+[docs/migration-0.7.0.md](docs/migration-0.7.0.md) before upgrading.
+
+### Added
+
+- **`net.success`**: the success places of a net, as a list (any successful execution
+  confirms them) or a mapping naming the confirming executions or business outcomes.
+  `verify` proves that each one is reached only after a confirming execution succeeded,
+  with no executor failure since; a human approval, a route or a plain transition never
+  confirms (violation `success_unconfirmed`, with its witness).
+  `VerificationReport.success_states` and a summary line state it.
+- **`require_output: true`** on an executor transition: an empty output (`None`, blank
+  text, empty container) is a failure, which takes `on_failure`.
+- **`AutoApprovalWarning`**: an orchestrator built with an automatic reviewer
+  (`approve_all`, or the implicit `default` reviewer) warns and logs, unless the
+  configuration declares it a trial: `{type: approve_all, trial_only: true}`. 0.8.0 will
+  refuse it.
+
+### Changed (breaking for code that expects the old final states)
+
+- **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places
+  `failed` and `pending_review`; a request handed to a human ends on `pending_review`,
+  an LLM given up and a failing `run_simple` on `failed`, never on `deployed`;
+  `deployed` is a declared success state; the reviewer is a declared trial. In 0.6.1, an
+  LLM that always failed ended on `deployed` with no output.
+- **Claims example**: a failing payment ends on `payment_failed` (it ended on `paid`
+  through the manager's automatic approval), and an over-limit claim approved by the
+  manager is paid by an executor (`pay_approved`) before `paid` (0.6.1 reached `paid`
+  without any payment). The manager reviews with a rule instead of `approve_all`.
+
 ## 0.6.1 — 2026-12-05
 
 Patch release: the `pii` detector on text written by agents, and out-of-scope

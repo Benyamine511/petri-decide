@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 __all__ = [
+    "AutoApprovalWarning",
     "BudgetExceeded",
     "BudgetExceededError",
     "CheckpointError",
@@ -75,6 +76,16 @@ class RunError(PetriDecideError):
 
 class CheckpointError(PetriDecideError):
     """Checkpoint unreadable, incompatible with the configuration or not serializable."""
+
+
+class AutoApprovalWarning(UserWarning):
+    """A reviewer approves every review automatically (0.7.0).
+
+    Emitted when the orchestrator is built with an ``approve_all`` reviewer (declared,
+    or implicit for the ``default`` reviewer without policy), unless the configuration
+    says it is a trial: ``{type: approve_all, trial_only: true}``. Without that option,
+    0.8.0 will refuse such a configuration.
+    """
 
 
 class CheckpointIntegrityWarning(UserWarning):

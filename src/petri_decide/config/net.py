@@ -12,7 +12,7 @@ from ..errors import ConfigError
 from ..human.policies import DEFAULT_REVIEWER
 from ..net.model import BudgetPair, Kind, Transition
 from ..routing.point import DecisionPoint
-from .primitives import _hook, _int, _keys, _mapping, _name, _sequence, _weights
+from .primitives import _bool, _hook, _int, _keys, _mapping, _name, _sequence, _weights
 
 __all__ = [
     "_NET_KEYS",
@@ -21,6 +21,7 @@ __all__ = [
     "_classify",
     "_parse_budgets",
     "_parse_places",
+    "_parse_success",
     "_parse_terminal",
     "_parse_transitions",
 ]
@@ -34,6 +35,7 @@ _NET_KEYS = {
     "max_calls",
     "parallel",
     "transitions",
+    "success",
 }
 _TRANSITION_KEYS = {
     "pre",
@@ -47,6 +49,7 @@ _TRANSITION_KEYS = {
     "hook",
     "max_calls",
     "store",
+    "require_output",
 }
 
 
@@ -140,7 +143,7 @@ def _alternative_owners(
     alternative_owner: dict[str, str] = {}
     for raw in raws:
         if "executor" not in raw.spec:
-            for key in ("on_failure", "outcomes", "max_calls", "store"):
+            for key in ("on_failure", "outcomes", "max_calls", "store", "require_output"):
                 if key in raw.spec:
                     raise ConfigError(
                         f"{where}.{raw.name}.{key}: reserved for transitions with executor"
@@ -198,6 +201,7 @@ def _build_transition(
             outcomes=MappingProxyType(dict(spec.get("outcomes", {}))),
             max_calls=_int(spec.get("max_calls", 1), f"{at}.max_calls", 0),
             store=_name(spec["store"], f"{at}.store") if "store" in spec else None,
+            require_output=_bool(spec.get("require_output", False), f"{at}.require_output"),
             **common,
         )
     human = spec.get("human")
@@ -261,3 +265,54 @@ def _parse_budgets(net_spec: Mapping[str, Any], places: set[str]) -> list[Budget
             raise ConfigError(f"{at}: pool and used must be two distinct existing places")
         budgets.append(BudgetPair(pool, used))
     return budgets
+
+
+def _parse_success(
+    net_spec: Mapping[str, Any], terminal: list[str], transitions: list[Transition]
+) -> dict[str, frozenset[str]]:
+    """``net.success`` (0.7.0): ``{success place: transitions that confirm it}``.
+
+    A list confirms each place with any successful execution; a mapping names, for each
+    place, the executions or business outcomes (``outcomes``) that confirm it. A human
+    approval or an ``on_failure`` alternative never confirms.
+    """
+    raw = net_spec.get("success")
+    if raw is None:
+        return {}
+    by_name = {t.name: t for t in transitions}
+    failures = {t.on_failure for t in transitions if t.on_failure}
+    outcomes = frozenset({target for t in transitions for target in t.outcomes.values()} - failures)
+    executions = frozenset(t.name for t in transitions if t.kind is Kind.EXECUTE)
+    if isinstance(raw, (list, tuple)):
+        spec: dict[str, Any] = {_name(p, "net.success"): None for p in raw}
+    elif isinstance(raw, Mapping):
+        spec = dict(raw)
+    else:
+        raise ConfigError("net.success: a list or a mapping of terminal places is expected")
+    success: dict[str, frozenset[str]] = {}
+    for place, confirmers in spec.items():
+        at = f"net.success.{place}"
+        if place not in net_spec.get("places", ()):
+            raise ConfigError(f"{at}: unknown place")
+        if place not in terminal:
+            raise ConfigError(f"{at}: not a terminal place")
+        if confirmers is None:
+            success[place] = executions
+        else:
+            success[place] = _confirmers(at, confirmers, set(by_name), executions | outcomes)
+    return success
+
+
+def _confirmers(at: str, raw: Any, known: set[str], allowed: frozenset[str]) -> frozenset[str]:
+    """Confirming transitions of a success place: executions or business outcomes."""
+    names = [_name(n, at) for n in _sequence(raw, at)]
+    for name in names:
+        if name not in known:
+            raise ConfigError(f"{at}: unknown transition {name!r}")
+        if name not in allowed:
+            raise ConfigError(
+                f"{at}: {name!r} must be an execution or a business outcome (outcomes) of "
+                "an executor; a human approval or an on_failure transition never "
+                "confirms a success"
+            )
+    return frozenset(names)

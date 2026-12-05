@@ -6,10 +6,12 @@ plus the ``verify`` warnings on the paths to LLM executors.
 
 from __future__ import annotations
 
+import logging
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 
 from ..config.loader import WorkflowConfig
-from ..errors import ConfigError
+from ..errors import AutoApprovalWarning, ConfigError
 from ..execution.builtin import EchoExecutor, Executor, import_callable
 from ..execution.egress import (
     PROTECTIVE_DETECTORS,
@@ -40,6 +42,8 @@ __all__ = [
 ]
 
 Hook = Callable[[Task], None]
+
+_LOG = logging.getLogger("petri_decide.orchestrator")
 
 
 def build_gates(
@@ -133,7 +137,24 @@ def build_humans(
         else:
             # No silent approval for a named reviewer.
             raise ConfigError(f"humans.{reviewer}: missing policy for this reviewer")
+    _warn_auto_approval(policies, implicit)
     return policies, frozenset(implicit)
+
+
+def _warn_auto_approval(humans: Mapping[str, HumanPolicy], implicit: set[str]) -> None:
+    """:class:`AutoApprovalWarning` for each automatic reviewer not declared a trial (0.7.0)."""
+    for name, policy in sorted(humans.items()):
+        if not isinstance(policy, ApproveAll) or policy.trial_only:
+            continue
+        origin = "no policy configured: implicit approve_all" if name in implicit else "approve_all"
+        message = (
+            f"reviewer {name!r} approves every review automatically ({origin}): this is "
+            f"not a human review. For a trial, declare humans.{name}: "
+            "{type: approve_all, trial_only: true}; in production, use interactive, "
+            "reject_if_matches or Orchestrator(human=...). 0.8.0 will refuse it."
+        )
+        _LOG.warning(message)
+        warnings.warn(message, AutoApprovalWarning, stacklevel=4)
 
 
 def build_hooks(
