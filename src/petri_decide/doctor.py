@@ -51,6 +51,14 @@ EXTRAS: Mapping[str, tuple[tuple[str, ...], str]] = {
     "pydantic-ai": (("pydantic_ai", "openai"), "executor type: pydantic-ai"),
     "gliner": (("gliner2", "torch", "transformers"), "router type: gliner"),
     "onnx": (("onnxruntime", "tokenizers", "numpy"), "router type: gliner-onnx"),
+    "token-pii": (
+        ("onnxruntime", "tokenizers", "numpy", "huggingface_hub"),
+        "detector type: token-pii (backend onnx)",
+    ),
+    "token-pii-torch": (
+        ("transformers", "torch", "huggingface_hub"),
+        "detector type: token-pii, backend: transformers",
+    ),
     "otel": (("opentelemetry",), "OpenTelemetry traces"),
 }
 _ROUTER_EXTRAS = {"gliner": "gliner", "gliner-onnx": "onnx"}
@@ -207,6 +215,13 @@ def _check_transformers(report: DoctorReport) -> None:
         report.add(_SUPPLY, "ok", f"transformers {version} (≥ 5.10.0)")
 
 
+def token_pii_settings(name: str, options: Mapping[str, Any]) -> dict[str, Any]:
+    """Effective ``token-pii`` options (defaults applied, no import, no file read)."""
+    from .routing.token_pii import resolved_options
+
+    return resolved_options(name, options)
+
+
 def _local_model(model: str, base_dir: Path) -> bool:
     """True if ``model`` designates a local directory rather than a Hugging Face repository."""
     path = Path(model).expanduser()
@@ -242,8 +257,8 @@ def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
                     "file)",
                 )
     for name, spec in sorted(cfg.detectors.items()):
+        options = spec.get("options", {})
         if spec.get("type") == "gliner-entities":
-            options = spec.get("options", {})
             pinned.append(
                 (
                     f"detector {name}",
@@ -251,6 +266,19 @@ def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
                     options.get("revision"),
                 )
             )
+        elif spec.get("type") == "token-pii":
+            settings = token_pii_settings(name, options)
+            pinned.append((f"detector {name}", settings["model"], settings["revision"]))
+            if settings["sha256"]:
+                count = len(settings["sha256"])
+                report.add(_SUPPLY, "ok", f"detector {name}: {count} file(s) pinned by sha256")
+            else:
+                report.add(
+                    _SUPPLY,
+                    "info",
+                    f"detector {name}: model files without sha256 check; pin them: "
+                    "sha256: {file: <sha256sum>}",
+                )
     for where, model, revision in pinned:
         if _local_model(model, cfg.base_dir):
             continue
@@ -418,22 +446,33 @@ def _report_verification(
 
 
 def _entity_detectors(report: DoctorReport, cfg: Any, needed: set[str]) -> list[str]:
-    """Declared ``gliner-entities`` detectors; they need the ``gliner`` extra."""
+    """Declared built-in model detectors (``gliner-entities``, ``token-pii``) and their extra."""
     names = sorted(name for name, spec in cfg.detectors.items() if "type" in spec)
     for name in names:
-        needed.add("gliner")
-        model = cfg.detectors[name].get("options", {}).get("model", "default model")
+        spec = cfg.detectors[name]
+        options = spec.get("options", {})
+        if spec["type"] == "token-pii":
+            settings = token_pii_settings(name, options)
+            backend = settings["backend"]
+            needed.add("token-pii" if backend == "onnx" else "token-pii-torch")
+            message = (
+                f"token-pii ({settings['model']}, backend {backend}): pii rules OR "
+                "token-classification model"
+            )
+        else:
+            needed.add("gliner")
+            model = options.get("model", "default model")
+            message = f"gliner-entities ({model}, PyTorch): pii rules OR GLiNER2 entities"
         report.add(
             f"detector {name}",
             "info",
-            f"gliner-entities ({model}, PyTorch): pii rules OR GLiNER2 entities; model loaded "
-            "on first use (doctor --load-models to load it now)",
+            f"{message}; model loaded on first use (doctor --load-models to load it now)",
         )
     return names
 
 
 def _load_entity_detectors(report: DoctorReport, orchestrator: Any, names: list[str]) -> bool:
-    """Load the ``gliner-entities`` models (``--load-models``); false if one fails."""
+    """Load the built-in model detectors (``--load-models``); false if one fails."""
     ok = True
     for name in names:
         detector = next(
@@ -448,7 +487,9 @@ def _load_entity_detectors(report: DoctorReport, orchestrator: Any, names: list[
             report.add(f"detector {name}", "error", f"model loading failed: {exc}")
             ok = False
         else:
-            report.add(f"detector {name}", "ok", "gliner-entities model loaded")
+            describe = getattr(detector, "describe", None)
+            kind = describe().get("type") if callable(describe) else None
+            report.add(f"detector {name}", "ok", f"{kind or 'gliner-entities'} model loaded")
     return ok
 
 
@@ -456,7 +497,7 @@ def _check_declared_code(report: DoctorReport, cfg: Any) -> None:
     """Custom code declared (detectors, ``python`` routers): named, since it will run."""
     for name, spec in sorted(cfg.detectors.items()):
         if "type" in spec:
-            continue  # built-in type (gliner-entities): no declared code
+            continue  # built-in type (gliner-entities, token-pii): no declared code
         path = spec.get("class") or spec.get("callable")
         report.add(
             f"detector {name}",

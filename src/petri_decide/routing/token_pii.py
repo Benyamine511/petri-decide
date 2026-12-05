@@ -66,6 +66,7 @@ __all__ = [
     "aggregate_simple",
     "build_token_pii_detector",
     "check_options",
+    "resolved_options",
 ]
 
 DETECTOR_TYPE = "token-pii"
@@ -693,6 +694,12 @@ def check_options(name: str, options: Mapping[str, Any]) -> None:
             f"detectors.{name}.options: unknown key(s) {unknown} (allowed: {sorted(OPTIONS)})"
         )
     _validated(_where(name), **dict(options))
+
+
+def resolved_options(name: str, options: Mapping[str, Any]) -> dict[str, Any]:
+    """Effective options of a declared ``token-pii`` detector, defaults applied (doctor)."""
+    check_options(name, options)
+    return _validated(_where(name), **dict(options))
 
 
 def build_token_pii_detector(name: str, options: Mapping[str, Any]) -> TokenPiiDetector:
