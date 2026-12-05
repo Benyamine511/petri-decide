@@ -85,7 +85,7 @@ def test_hello_world_runs_as_is_without_any_key():
     )
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout.splitlines() == [
-        "Résume ce paragraphe. → deployed (route_simple > run_simple > approve)",
-        "Compare les offres A et B et recommande la meilleure. → deployed "
+        "Résume ce paragraphe. -> deployed (route_simple > run_simple > approve)",
+        "Compare les offres A et B et recommande la meilleure. -> deployed "
         "(route_llm > run_llm > approve)",
     ]
