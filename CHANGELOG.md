@@ -4,6 +4,66 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.7.0.dev0 — unreleased
+
+Development version of 0.7.0 (not published): a built-in token-classification PII
+detector, and two fixes found while integrating it. No default changes for existing
+workflows.
+
+### Added
+
+- **`token-pii` detector type** (`petri_decide.TokenPiiDetector`,
+  [docs/routing.md](docs/routing.md#the-built-in-token-pii-detector-070)): the `pii` rules,
+  then a token-classification model on `normalize_for_detection(text)`; usable in the gate
+  (constraints) and protective in the egress guard, like `gliner-entities`. Default model
+  `Wismut/nym-pii-multilingual` (MIT), pinned to commit
+  `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca` and to the sha256 of its files, checked
+  before anything is loaded (`ConfigError` on a mismatch). Two backends: `onnx` (default,
+  int8, onnxruntime + tokenizers, no PyTorch; extra `[token-pii]`) and `transformers`
+  (safetensors only, `trust_remote_code=False`, loaded from the files downloaded at the
+  pinned revision; extra `[token-pii-torch]`). One decoder for both (transformers'
+  "simple" aggregation, rewritten without numpy). Options: `model`, `revision`, `backend`,
+  `subfolder`, `model_file`, `sha256`, `threshold` (0.5), `min_person_words` (1, summed over
+  the person spans), `flag` (`[personne]`), `labels` (model types → categories, required
+  for another model), `person_label`, `threads`. Texts longer than 2,000 characters are
+  read in overlapping windows (200 characters), not truncated. A model without
+  `revision` raises `SupplyChainWarning` (`ConfigError` with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`). Clear errors for a missing extra, a model that is
+  not a token classifier (GLiNER v1 named as such), labels the model does not produce,
+  a wrong sha256, a file missing from the Hub.
+- **Measured**, 1556 French texts of the PII study (360 with personal data, 1156
+  without, 265 of them SecOps), `pii` rules OR model, defaults: int8 ONNX 310/360 recall
+  (86.1 %), 1/265 SecOps and 20/1156 total false alarms; transformers 312/360 (86.7 %),
+  1/265 and 19/1156; `gliner-entities` (Decide) on the same corpus: 282/360, 4/265,
+  20/1156. Median rules + model 16 to 21 ms on a shared 8-core CPU (`gliner-entities`:
+  76 ms). Re-measured with the built-in detector (`tests/test_token_pii_real.py`, marker
+  `model`, skipped without the model and the corpus, which is not shipped): see the
+  numbers below.
+- `petri-decide doctor`: extras `token-pii` and `token-pii-torch`, the pins and sha256 of
+  each `token-pii` detector, and its loading with `--load-models`.
+- CI: `pip-audit` also audits `[token-pii]` and `[token-pii-torch]`.
+
+### Fixed
+
+- **Egress guard by name only** (found while integrating): in 0.6.0 a `gliner-entities`
+  detector protected the egress only when it was named `pii` or used by a constraint;
+  `pii_ner: {type: gliner-entities}` declared in `routing.detectors` without a
+  constraint did not check what was sent. Built-in model detectors (`gliner-entities`,
+  `token-pii`) are now protective whatever their name
+  (`petri_decide.execution.egress.protective_instance`).
+- **`gliner-entities` on a GLiNER v1 model**: a raw `FileNotFoundError` /
+  `EntryNotFoundError` from gliner2 became a `ConfigError` that names the format
+  (`gliner_config.json`: GLiNER v1) and points to `token-pii` or a GLiNER2 model.
+
+### Known issue (dependency)
+
+- **gliner2 2.2.0 does not pin the tokenizer**: `revision` reaches `config.json`, the
+  encoder configuration and `model.safetensors`, but `gliner2/processor.py:52` calls
+  `AutoTokenizer.from_pretrained(model_name)` without it, so the tokenizer comes from
+  `main`. Workaround: pin a GLiNER2 model with a local path to a downloaded snapshot and
+  check its files with `sha256sum` ([docs/routing.md](docs/routing.md#supply-chain-pinning-models-and-exports)).
+  `token-pii` is not affected.
+
 ## 0.6.0 — 2026-12-04
 
 Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the

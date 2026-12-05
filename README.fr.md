@@ -91,11 +91,12 @@ pas compté.
 À l'exécution : routage local sans LLM ; routes interdites quand un détecteur se
 déclenche (`pii` : e-mails, téléphones, IBAN, NIR, cartes, adresses, dates de naissance,
 par expressions régulières et sommes de contrôle, **pas les noms** : ajoutez
-`gliner-entities`) ; une **garde de sortie** sur chaque exécutant, fonctions comprises,
-contrôle le texte, les données et les sorties à envoyer (un drapeau n'envoie rien ; le
-code local déclare `sends_to_llm = False`) ; reprise après crash (*au moins une fois*) ;
-un run actif par `run_id` ; audit sans texte ni sortie de modèle, chaîné et vérifiable
-(`petri-decide audit-verify`, HMAC avec `PETRI_AUDIT_KEY`).
+[`token-pii`](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md#the-built-in-token-pii-detector-070)
+ou `gliner-entities`) ; une **garde de sortie** sur chaque exécutant, fonctions
+comprises, contrôle le texte, les données et les sorties à envoyer (un drapeau n'envoie
+rien ; le code local déclare `sends_to_llm = False`) ; reprise après crash (*au moins
+une fois*) ; un run actif par `run_id` ; audit sans texte ni sortie de modèle, chaîné et
+vérifiable (`petri-decide audit-verify`, HMAC avec `PETRI_AUDIT_KEY`).
 
 **Hors garantie :** la qualité des réponses et la justesse du routage, qui se
 *mesurent* (`calibrate`, prédiction conforme). Détails et limites :

@@ -204,6 +204,83 @@ detectors:
   pii: {type: gliner-entities, options: {threshold: 0.15}}
 ```
 
+### The built-in `token-pii` detector (0.7.0)
+
+A token-classification PII model (one label per token, no span head), read in-process:
+by default [`Wismut/nym-pii-multilingual`](https://huggingface.co/Wismut/nym-pii-multilingual)
+(MIT, mmBERT-base), its **int8 ONNX** export run by onnxruntime (no PyTorch), pinned to a
+commit and to the sha256 of its files. It keeps the `pii` rules and adds the model, like
+`gliner-entities`, and protects the gate and the egress guard the same way:
+
+```bash
+pip install "petri-decide[token-pii]"         # onnxruntime, tokenizers, numpy, huggingface_hub
+pip install "petri-decide[token-pii-torch]"   # backend: transformers (PyTorch)
+```
+
+```yaml
+detectors:
+  pii_tok: {type: token-pii}                   # measured defaults, pinned model
+routing:
+  detectors: [pii, pii_tok]
+  constraints:
+    - {when: pii_tok, forbid: [simple, complexe], redirect: humain}
+```
+
+A text is flagged when the `pii` rules match (then the model is not called) **or** when
+the model finds an entity whose category is listed in `flag`, with a score ≥ `threshold`;
+person entities need at least `min_person_words` words **in total** (the model tags first
+and last names separately). The model reads `normalize_for_detection(text)`; a text longer
+than 2,000 characters is read in overlapping windows (200 characters), never truncated.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `model` | `Wismut/nym-pii-multilingual` | Hugging Face repository or local directory |
+| `revision` | `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca` (default model) | 40-character commit; without it, `SupplyChainWarning` (`ConfigError` in strict mode) |
+| `backend` | `onnx` | `onnx` (int8, extra `token-pii`) or `transformers` (safetensors only, no remote code, extra `token-pii-torch`) |
+| `subfolder`, `model_file` | `int8`, `model_int8.onnx` (onnx) | where the ONNX file is in the repository |
+| `sha256` | the default model's files | `{file: digest}` checked **before** anything is loaded; a mismatch raises `ConfigError`. `{}` disables the check |
+| `threshold` | `0.5` | minimum entity score, in ]0, 1] |
+| `min_person_words` | `1` | words required, over all the person spans of the text |
+| `flag` | `[personne]` | categories that raise the flag; the others are only reported by `entities()` |
+| `labels` | 22 model types → 8 categories | `{MODEL_TYPE: category}`; **required** for another model |
+| `person_label` | `personne` | category counted by `min_person_words` |
+| `threads` | onnxruntime/PyTorch default | intra-op threads |
+
+The categories are the ones of `gliner-entities`: personne, email, telephone, adresse,
+iban, numero_securite_sociale, carte_bancaire, numero_identite. The default flag is
+persons only: in the study, letting addresses or ID numbers raise the flag added recall
+but 15 to 30 false alarms on the 265 SecOps texts; the rules already catch e-mails,
+phones, IBANs, NIR and cards.
+
+**Measured** (2026-12-05, petri-decide 0.6.0 wheel, 1556 French texts: 360 with personal
+data, 1156 without, 265 of them SecOps; result = `pii` rules OR model; shared 8-core CPU,
+latencies indicative). The configuration was chosen on half of each corpus under a false
+alarm bound (≤ the `gliner-entities` default), then reported on the whole corpus:
+
+| Detector, configuration | Recall /360 | Names /210 | FP SecOps /265 | FP total /1156 | Rules + model, median | RAM after load | Weights |
+|---|---|---|---|---|---|---|---|
+| `gliner-entities` (Decide), 0.1, mpw 2 | 282 (78.3 %) | 141 | 4 | 20 | 76 ms | 1.7 GiB | 1.15 GB |
+| nvidia/gliner-PII, 0.7, mpw 2 (not built in) | 307 (85.3 %) | 166 | 3 | 22 | 137 ms | 3.4 GiB | 1.78 GB |
+| **`token-pii`, transformers**, 0.5, mpw 1 | **312 (86.7 %)** | **182** | **1** | **19** | 16 ms | 0.73 GiB | 1.23 GB |
+| **`token-pii`, onnx int8 (default)**, 0.5, mpw 1 | 310 (86.1 %) | 180 | 1 | 20 | 21 ms | 1.0 GiB | 0.36 GB |
+| YalenLabs/yalen-pii-ner-multilingual, 0.95 (not built in) | 293 (81.4 %) | 158 | 2 | 15 | 6 ms | 0.38 GiB | 0.54 GB |
+
+The built-in detector, on the same corpus (test `tests/test_token_pii_real.py`, marker
+`model`): onnx int8 310/360, 1/265 SecOps, 20/1156; see the CHANGELOG for the
+transformers backend and every Python version.
+
+**Recommendation**: `token-pii` with its defaults (onnx int8) for French or multilingual
+text: the best recall measured, the fewest SecOps false alarms, no PyTorch. Keep
+`gliner-entities` if you already depend on GLiNER2. In both cases revalidate on your own
+traffic (see [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
+
+Errors are explicit, at configuration time for the options and at load time for the
+model: a missing extra (`pip install "petri-decide[token-pii]"`), a model that is not a
+token classifier (a GLiNER v1 directory is named as such, and `gliner-entities` now says
+the same for a GLiNER v1 model instead of raising a raw `FileNotFoundError`), a label of
+`labels` that the model does not produce, a wrong sha256. `petri-decide doctor` shows the
+pins (`N file(s) pinned by sha256`) and loads the model with `--load-models`.
+
 ## Per-label thresholds
 
 Require high confidence for automatic routes and accept low confidence for the human
@@ -415,6 +492,14 @@ routing:
   and, for ONNX, the export directory, the fingerprints of `gliner_onnx.py` and
   `tokenizer.json`, the size of the model and the threads: two different exports no
   longer have the same provenance.
+- **GLiNER2 does not pin the tokenizer** (found 2026-12-05, `gliner2` 2.2.0):
+  `revision` is passed for `config.json`, the encoder configuration and
+  `model.safetensors`, but `gliner2/processor.py:52` loads the tokenizer with
+  `AutoTokenizer.from_pretrained(model_name)`, without the revision, so the tokenizer
+  files come from `main`. Until gliner2 fixes it, pin a GLiNER2 model with a **local
+  path** to a downloaded snapshot (`model: /models/GLiNER2.5-multi-Decide`) and check its
+  files with `sha256sum`. `token-pii` downloads every file at the pinned revision and
+  loads from that directory, so it is not affected.
 - The `[gliner]` extra requires `transformers >= 5.10` (every 4.x has published
   vulnerabilities, including code execution when loading a model) and `gliner2 >= 2.2`.
   On four control texts, `gliner2 2.2.0` gave the same probabilities and entities with

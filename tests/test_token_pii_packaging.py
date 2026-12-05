@@ -17,10 +17,23 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_two_optional_extras():
-    extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["optional-dependencies"]
-    assert extras["token-pii"] == ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26", "huggingface_hub>=0.23"]
-    assert extras["token-pii-torch"] == ["transformers>=5.10,<6", "torch>=2.2", "huggingface_hub>=0.23"]
-    core = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["dependencies"]
+    extras = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "optional-dependencies"
+    ]
+    assert extras["token-pii"] == [
+        "onnxruntime>=1.17",
+        "tokenizers>=0.15",
+        "numpy>=1.26",
+        "huggingface_hub>=0.23",
+    ]
+    assert extras["token-pii-torch"] == [
+        "transformers>=5.10,<6",
+        "torch>=2.2",
+        "huggingface_hub>=0.23",
+    ]
+    core = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"][
+        "dependencies"
+    ]
     assert core == ["pyyaml>=6"]
 
 
@@ -54,7 +67,11 @@ def test_imports_and_validates_without_the_extras(tmp_path):
         "    print(e)\n"
     )
     result = subprocess.run(
-        [sys.executable, "-c", code], cwd=ROOT / "tests", capture_output=True, text=True, check=False
+        [sys.executable, "-c", code],
+        cwd=ROOT / "tests",
+        capture_output=True,
+        text=True,
+        check=False,
     )
     assert result.returncode == 0, result.stderr
     assert 'pip install "petri-decide[token-pii]"' in result.stdout

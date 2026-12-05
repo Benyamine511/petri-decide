@@ -74,7 +74,8 @@ Routers (0.6.0): a router class may declare `thread_safe = True` to be called
 concurrently; otherwise one lock per router **instance** serializes it, even when it is
 shared by several points. `keyword` and `gliner-onnx` are thread-safe (ONNX inferences
 run in parallel; `serialize: true` for a runtime that is not), `gliner` and
-`gliner-entities` serialize their PyTorch model internally.
+`gliner-entities` serialize their PyTorch model internally, and `token-pii` serializes its
+model (ONNX or PyTorch) with one lock per loaded model.
 
 ## Retention
 
@@ -187,7 +188,7 @@ folder after a rename, which does not exist on Windows. Details:
   your data with the real weights.
 - The built-in `pii` detector (regular expressions and checksums) sees neither names nor
   postal addresses without a number: plug in your own
-  (`Orchestrator(detectors={"pii": ...})`), or the `gliner-entities` detector.
+  (`Orchestrator(detectors={"pii": ...})`), or the `token-pii` or `gliner-entities` detector.
 - An executor **without** `on_failure` falls outside the proof: its failure stops the run
   (`RunError`), which `verify` reports.
 - A model call made by custom code without `task.charge()` / `task.record()` is not

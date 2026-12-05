@@ -227,7 +227,27 @@ see reaches the model, and is **not** treated as a vulnerability:
   measured before 0.6.0 and not re-measured), so it still misses some. It is a
   statistical model: its result can change with the wording, the language or the model
   revision (pin it with `revision:`).
+- **`token-pii`** (0.7.0; token-classification model, default
+  `Wismut/nym-pii-multilingual`, int8 ONNX, pinned by commit and sha256) adds names and
+  reached 310/360 (86.1 %) recall for 1/265 SecOps and 20/1156 total false alarms on the
+  1556-text French corpus of the 0.7.0 study (`pii` rules OR model, persons only). Its
+  limits, measured on that corpus:
+  - **obfuscation**: like every model tried, it does not decode encoded or disguised
+    text (31/40 of the obfuscation proofs of concept, against 35/40 for
+    `gliner-entities`): hexadecimal, rot13, reversed or base32 names go through;
+  - **first names alone** and short names are its main misses: of its 48 missed texts,
+    27 are names (single first names such as "jan" or "mark", names of public figures);
+    the rest are ID and tax numbers and partial addresses;
+  - **false alarms on public figures and first names**: of the 19 false alarms of the
+    transformers backend, 14 are first names in requests ("la rencontre avec john"), 2
+    are public figures ("emmanuel macron", "Victor Hugo", the SecOps one) and 3 are form
+    words read as names ("Bigenre", "Agenre"); `threshold: 0.3` with
+    `min_person_words: 2` gave 3/1156 false alarms for 79.4 % recall in the study;
+  - **a multilingual model chosen on our corpus**: the configuration was chosen on half
+    of the study corpus and checked on the other half, but it was not trained or
+    validated on your data; revalidate recall and false alarms on your own traffic
+    before relying on it, and after any change of model, revision or threshold.
 - **Recommendation**: for data that must never leave, combine `pii` with
-  `gliner-entities` or your own NER detector (Presidio...), keep the egress guard on,
+  `token-pii`, `gliner-entities` or your own NER detector (Presidio...), keep the egress guard on,
   send personal-data routes to a human or a local executor, and measure recall on your
   own traffic. Routing accuracy and detection recall are measured, never guaranteed.
