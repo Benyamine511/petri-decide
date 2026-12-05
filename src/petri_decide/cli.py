@@ -289,13 +289,15 @@ def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
     print(f"Project {variant} created in {directory}:", file=out)
     for path in written:
         print(f"  {path.name}", file=out)
-    workflow = directory / "workflow.yaml"
+    # Forward slashes on every system: the documented commands, accepted by Windows too.
+    workflow = (directory / "workflow.yaml").as_posix()
+    requests = (directory / "requests.jsonl").as_posix()
     steps = []
     key_env = PROVIDERS[provider].api_key_env if provider else None
     if key_env:
         steps.append(f"cp .env.example .env, fill in {key_env}, then load it")
     steps += [f"petri-decide doctor {workflow}", f"petri-decide verify {workflow}"]
-    steps.append(f"petri-decide run {workflow} {directory / 'requests.jsonl'}")
+    steps.append(f"petri-decide run {workflow} {requests}")
     print("Next steps:", file=out)
     for number, step in enumerate(steps, 1):
         print(f"  {number}. {step}", file=out)
