@@ -57,7 +57,7 @@ def test_config_loading_leaves_sys_path_untouched(tmp_path, clean_modules):
     (tmp_path / "p3_exec.py").write_text("def run(t):\n    t.charge(1)\n    return 'ok'\n")
     config = load_yaml(TEMPLATE)
     config["executors"]["llm"] = {"type": "python", "callable": "p3_exec:run"}
-    (tmp_path / "wf.yaml").write_text(yaml.safe_dump(config, allow_unicode=True))
+    (tmp_path / "wf.yaml").write_text(yaml.safe_dump(config, allow_unicode=True), encoding="utf-8")
     path_before = list(sys.path)
     result = Orchestrator(tmp_path / "wf.yaml").run("Compare A et B et recommande la meilleure.")
     assert result.output == "ok"
