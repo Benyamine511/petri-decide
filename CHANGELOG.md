@@ -32,6 +32,28 @@ examples in the routing calibration.
   synthetic set (the texts it no longer flags only held a timestamp, plus phones in
   formats the detector does not cover, which it did not flag on their own).
 
+- **Out-of-scope requests in the routing calibration.** A labeled example may carry
+  `"label": "fallback"` (the name the control `examples` use): a request that must not
+  be routed automatically. A labeled set could only hold labels of the point, so `tau`
+  and the conformal thresholds were tuned without ever seeing such a request.
+  - `sweep_tau` counts an out-of-scope request routed automatically as an error of the
+    automatic decisions; `TauRow` gains `out_of_scope`, `out_of_scope_routed`,
+    `out_of_scope_rate` and `out_of_scope_upper` (coverage stays measured on the
+    labeled requests);
+  - `recommend_tau(..., max_out_of_scope_rate=0.05)` and `calibrate
+    --max-out-of-scope 0.05` also cap that rate (95 % Wilson upper bound by default);
+  - the conformal thresholds and the temperature are fitted on the labeled requests
+    only; `evaluate_gate` / `evaluate_conformal(..., out_of_scope=...)` report the share
+    of out-of-scope requests routed (`ConformalReport.out_of_scope_rate`, shown by
+    `calibrate --conformal --eval`);
+  - a point with a real label named `fallback` keeps its meaning.
+
+  Measured on CLINC150 (10 domains, local TF-IDF classifier, test set of 4,500 labeled
+  and 1,000 out-of-scope requests, calibration with 100 out-of-scope examples): without
+  them, the recommended `tau` routed 98.2 % of the out-of-scope requests; with
+  `--max-out-of-scope 0.15`, 8.6 % (auto routing 83.4 %, accuracy of the automatic
+  decisions 97.5 %). 150 intents, `--max-out-of-scope 0.1`: 3.7 % (85.3 % without).
+
 ### Changed
 
 - `jean at exemple.fr` and `jean chez exemple.fr` (bare word, plain dot, plain name, no

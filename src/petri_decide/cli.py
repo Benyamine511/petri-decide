@@ -50,6 +50,7 @@ from .routing.calibration import (
     sweep_tau,
     usable_count,
 )
+from .routing.point import FALLBACK
 from .scaffold import PROVIDERS, TEMPLATE_ALIASES, TEMPLATES, render_workflow, write_project
 
 __all__ = [
@@ -160,6 +161,12 @@ def _parser() -> argparse.ArgumentParser:
         "Wilson lower bound reaches it",
     )
     calibrate.add_argument(
+        "--max-out-of-scope",
+        type=_rate,
+        help="with --target-accuracy: also caps the share of out-of-scope examples (label "
+        "fallback) routed automatically (0.05 or 5); 95%% Wilson upper bound",
+    )
+    calibrate.add_argument(
         "--observed-accuracy",
         action="store_true",
         help="recommend on the observed accuracy instead of its lower bound (0.5.0 rule)",
@@ -235,6 +242,19 @@ def _parser() -> argparse.ArgumentParser:
         help="gliner-onnx: compare the fp32 and INT8 models on the point examples",
     )
     return parser
+
+
+def _rate(text: str) -> float:
+    """``0.05``, ``5`` or ``5%`` → 0.05, in [0, 1[ (argparse)."""
+    try:
+        value = float(text.strip().rstrip("%"))
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"number expected: {text!r}") from None
+    if value >= 1:
+        value /= 100
+    if not 0 <= value < 1:
+        raise argparse.ArgumentTypeError(f"rate outside [0, 1[: {text!r}")
+    return value
 
 
 def _fraction(text: str) -> float:
@@ -480,6 +500,8 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     samples = load_labeled(args.labeled)
     usable = usable_count(gate, samples)
     counts = {"usable": usable, "ignored": len(samples) - usable, "total": len(samples)}
+    if FALLBACK not in gate.point.label_names:  # out-of-scope examples (0.6.1)
+        counts["out_of_scope"] = sum(sample.label == FALLBACK for sample in samples)
     if args.fit_temperature:
         return _calibrate_temperature(args, out, name, gate, samples)
     if args.conformal:
@@ -541,8 +563,11 @@ def _calibrate_temperature(
 
 def _counted(counts: dict[str, int]) -> str:
     ignored = counts["ignored"]
-    return f"{counts['usable']} usable examples" + (
-        f" ({ignored} malformed input(s) ignored out of {counts['total']})" if ignored else ""
+    outside = counts.get("out_of_scope", 0)
+    return (
+        f"{counts['usable']} usable examples"
+        + (f", including {outside} out-of-scope example(s) (label fallback)" if outside else "")
+        + (f" ({ignored} malformed input(s) ignored out of {counts['total']})" if ignored else "")
     )
 
 
@@ -556,16 +581,27 @@ def _calibrate_sweep(
 ) -> int:
     rows = sweep_tau(gate, samples)
     target = args.target_accuracy
+    cap = args.max_out_of_scope
     best = (
-        recommend_tau(rows, target, conservative=not args.observed_accuracy)
+        recommend_tau(
+            rows, target, conservative=not args.observed_accuracy, max_out_of_scope_rate=cap
+        )
         if target is not None
         else None
     )
+    outside = counts.get("out_of_scope", 0)
     warnings: list[str] = []
     if args.eval:
         warnings.append("--eval is only used with --conformal: ignored")
+    if cap is not None and target is None:
+        warnings.append("--max-out-of-scope is only used with --target-accuracy: ignored")
+    if cap is not None and not outside:
+        warnings.append(
+            "--max-out-of-scope without out-of-scope example (label fallback): "
+            "no tau can be shown to meet it"
+        )
     if best is not None:
-        routed = round(best.coverage * counts["usable"])
+        routed = best.routed
         if routed < MIN_RELIABLE_ROUTED:
             warnings.append(
                 f"estimate based on {routed} automatically routed example(s): "
@@ -583,22 +619,27 @@ def _calibrate_sweep(
                     "accuracy_lower": r.accuracy_lower,
                     "routed": r.routed,
                     "fallback_rate": r.fallback_rate,
+                    "out_of_scope_routed": r.out_of_scope_routed,
+                    "out_of_scope_rate": _finite(r.out_of_scope_rate),
                 }
                 for r in rows
             ],
             "target_accuracy": target,
+            "max_out_of_scope": cap,
             "recommended_tau": None if best is None else best.tau,
             "warnings": warnings,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
         return 0
     print(f"Point {name!r}: {_counted(counts)}", file=out)
-    print("  tau   auto routing  auto accuracy  (95% low)    fallback", file=out)
+    header = "  tau   auto routing  auto accuracy  (95% low)    fallback"
+    print(header + ("   out of scope routed" if outside else ""), file=out)
     for row in rows:
         mark = "  ← recommended" if best is not None and row.tau == best.tau else ""
+        leak = f"      {_percent(row.out_of_scope_rate)}" if outside else ""
         print(
             f"  {row.tau:.2f}   {row.auto_rate:6.1%}        {_percent(row.accuracy)}"
-            f"     {row.accuracy_lower:6.1%}       {row.fallback_rate:6.1%}{mark}",
+            f"     {row.accuracy_lower:6.1%}       {row.fallback_rate:6.1%}{leak}{mark}",
             file=out,
         )
     print(
@@ -608,8 +649,9 @@ def _calibrate_sweep(
     )
     if target is not None:
         if best is None:
+            capped = f" with at most {cap:.0%} of out-of-scope routed" if cap is not None else ""
             print(
-                f"No tau reaches {target:.0%} accuracy on the routed share: "
+                f"No tau reaches {target:.0%} accuracy on the routed share{capped}: "
                 "improve the label descriptions, add examples, or aim lower.",
                 file=out,
             )
@@ -617,8 +659,13 @@ def _calibrate_sweep(
             print(
                 f"recommended tau: {best.tau:.2f} (auto routing {best.auto_rate:.1%}, "
                 f"accuracy {best.accuracy:.1%}, 95% lower bound {best.accuracy_lower:.1%} "
-                f"≥ {target:.0%}); in the configuration, "
-                f"point {name!r}:  tau: {best.tau:.2f}",
+                f"≥ {target:.0%}"
+                + (
+                    f", out of scope routed {_percent(best.out_of_scope_rate).strip()}"
+                    if outside
+                    else ""
+                )
+                + f"); in the configuration, point {name!r}:  tau: {best.tau:.2f}",
                 file=out,
             )
     for warning in warnings:
@@ -655,6 +702,8 @@ def _calibrate_conformal(
             "auto_accuracy": _finite(report.singleton_accuracy),
             "mean_set_size": report.mean_set_size,
             "shared_with_calibration": len(shared),
+            "out_of_scope": report.out_of_scope,
+            "out_of_scope_rate": _finite(report.out_of_scope_rate),
         }
     if args.json:
         payload = {
@@ -691,7 +740,13 @@ def _calibrate_conformal(
             f"Evaluation ({evaluation_payload['n']} ex.): conformal coverage "
             f"{evaluation_payload['coverage']:.1%} (true label in the predicted set; "
             f"target ≥ {1 - args.alpha:.0%}), auto routing {evaluation_payload['auto_rate']:.1%},"
-            f" auto accuracy {_percent(report.singleton_accuracy).strip()}",
+            f" auto accuracy {_percent(report.singleton_accuracy).strip()}"
+            + (
+                f", out of scope routed {_percent(report.out_of_scope_rate).strip()} "
+                f"of {report.out_of_scope}"
+                if report.out_of_scope
+                else ""
+            ),
             file=out,
         )
     return 0

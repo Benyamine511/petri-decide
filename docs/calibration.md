@@ -74,6 +74,24 @@ Two **disjoint** `.jsonl` files, one `{"text": ..., "label": ...}` line per requ
 Take real (anonymized) requests, in the proportions of production, including edge cases.
 `petri-decide init project/ --template gliner` creates a template of them.
 
+**Include out-of-scope requests (0.6.1).** A request that must not be routed
+automatically (off-topic, nonsense, a domain no label covers) is written with
+`"label": "fallback"`, the name the control `examples` already use:
+
+```json
+{"text": "Quelle est la météo demain ?", "label": "fallback"}
+```
+
+Without them, `tau` is tuned on in-scope requests only, and a confident router routes the
+out-of-scope ones too: measured on CLINC150 (10 domains, local TF-IDF classifier,
+1,000 out-of-scope test requests), the `tau` recommended for 90 % accuracy routed
+**99.5 %** of them. The sweep counts an out-of-scope request routed automatically as an
+error of the automatic decisions (`auto accuracy`) and shows the `out of scope routed`
+rate; `--max-out-of-scope 0.05` also caps that rate (95 % Wilson upper bound, so it needs
+at least about 60 out-of-scope examples to prove 5 %). Conformal calibration fits its
+thresholds on the labeled requests only and `--eval` reports the out-of-scope rate. If a
+point has a real label named `fallback`, the examples keep meaning that label.
+
 ## 3. Choose `tau`
 
 ```bash
@@ -109,6 +127,9 @@ To remember:
   fallback here;
 - `tau` does not fix a confusion: it trades coverage for accuracy. If the accuracy
   plateaus, rework the descriptions or the labels.
+- the coverage (`auto routing`) is measured on the labeled requests, the accuracy on
+  every automatic decision, out-of-scope ones included: give the out-of-scope requests
+  their production share, or cap their rate with `--max-out-of-scope`.
 
 ### What calibration measures: the router alone
 

@@ -304,6 +304,14 @@ calibration file give fewer than `⌈(1 - α) / α⌉` examples for it (a label 
 counts. The file format (`petri-decide/conformal@1`) is unchanged. The "auto routing"
 shown by `calibrate --eval` applies the same rule.
 
+**Out-of-scope requests.** In conformal mode, the **empty** set is what sends a request
+no label covers to the fallback. A smaller `alpha` widens the sets: some out-of-scope
+requests then become singletons and are routed. Measured on CLINC150 (10 domains, local
+TF-IDF classifier): 18 % of the out-of-scope requests routed at `alpha = 0.1`, 46 % at
+`alpha = 0.05`. Put out-of-scope examples (`"label": "fallback"`) in the `--eval` set to
+measure this rate (`out of scope routed`, 0.6.1); they are not used to fit the
+thresholds (see [Calibration](calibration.md#2-build-the-labeled-sets)).
+
 To do: evaluate on a **separate** set (`--eval`), recalibrate at each change of model,
 label descriptions, quantization (INT8) or type of requests. The fingerprint of the
 calibration is recorded in the provenance and in the configuration fingerprint: a

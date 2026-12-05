@@ -357,16 +357,27 @@ class ConformalReport:
     singleton_accuracy: float
     """Accuracy on the share routed automatically; ``nan`` if nothing is (0.6.0)."""
     mean_set_size: float
+    out_of_scope: int = 0
+    """Number of out-of-scope examples evaluated (0.6.1)."""
+    out_of_scope_rate: float = math.nan
+    """Share of them routed automatically (single-label set, properly calibrated: the
+    gate's rule); ``nan`` without any (0.6.1). The empty set is what sends an out-of-scope
+    request to the fallback: a smaller ``alpha`` widens the sets and can raise this rate."""
 
 
 def evaluate_conformal(
-    calibration: ConformalCalibration, samples: Iterable[tuple[Mapping[str, float], str]]
+    calibration: ConformalCalibration,
+    samples: Iterable[tuple[Mapping[str, float], str]],
+    *,
+    out_of_scope: Iterable[Mapping[str, float]] = (),
 ) -> ConformalReport:
     """Evaluate a calibration; to do on examples **not** used to calibrate it.
 
     Args:
         calibration: calibration to evaluate.
         samples: ``(probabilities per label, true label)`` pairs.
+        out_of_scope: probabilities of requests that must go to the fallback (0.6.1);
+            the report gives the share of them routed automatically.
     """
     n = covered = singletons = correct = total_size = 0
     undercalibrated = calibration.undercalibrated
@@ -381,12 +392,19 @@ def evaluate_conformal(
             correct += predicted[0] == truth
     if n == 0:
         raise ValueError("no evaluation example")
+    outside = routed_outside = 0
+    for probabilities in out_of_scope:
+        predicted = calibration.prediction_set(probabilities)
+        outside += 1
+        routed_outside += len(predicted) == 1 and predicted[0] not in undercalibrated
     return ConformalReport(
         n=n,
         coverage=covered / n,
         singleton_rate=singletons / n,
         singleton_accuracy=correct / singletons if singletons else math.nan,
         mean_set_size=total_size / n,
+        out_of_scope=outside,
+        out_of_scope_rate=routed_outside / outside if outside else math.nan,
     )
 
 
