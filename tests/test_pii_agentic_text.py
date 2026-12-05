@@ -37,6 +37,8 @@ AGENT_TEXT = {
     "day_first_datetime": "Synchronisé le 16/05/2024 22:55:09.",
     "timestamp_offset": "updated 2024-05-16 22:55:09+01:00 by the scheduler",
     "two_timestamps": "from 2024-05-16 22:55:09 to 2024-05-17 06:12:34",
+    "timestamp_columns": "2024-05-16 22:55:09 2024-05-16 23:01:12 ok",
+    "dotted_date_time": "Mise à jour : 16.05.2024 22:55:09",
 }
 
 STILL_PERSONAL = {

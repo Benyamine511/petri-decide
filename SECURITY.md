@@ -108,7 +108,9 @@ see reaches the model, and is **not** treated as a vulnerability:
   Cf, tag characters, variation selectors) and, since round 3b, every enclosing mark
   (category Me, such as the keycap U+20E3 of `6️⃣`) removed, non-ASCII and circled digits, the
   letter O used as a zero in digit groups, `@` lookalikes (`ⓐ`), `[at]`, `(arobase)`,
-  `chez` (bare, only after an address-like name with `.`, `_` or a digit), `at-sign`,
+  the bare words `at` and `chez` (since 0.6.1 only with evidence: an address-like name
+  with `.`, `_` or a digit, dots written out with a common top-level domain, or an e-mail
+  word just before), `at-sign`,
   `[dot]`, `point`, letters or digits spaced or joined by any
   separator, HTML entities, URL, `\uXXXX`, `\xXX` and quoted-printable escapes, base64
   chunks (nested twice), French and English numbers written in words, with the leading `zéro` or
@@ -121,7 +123,9 @@ see reaches the model, and is **not** treated as a vulnerability:
   groups separated by single letters; round 3b: `\u{40}` and three-digit octal (`\100`)
   escapes, spaces around the `@` and around a dot surrounded by spaces
   (`jean @ exemple . fr`). UUIDs and hexadecimal hashes of 32 characters or more are
-  ignored (they held false "phones" and "cards"). Digit groups
+  ignored (they held false "phones" and "cards"), and since 0.6.1 so are calendar
+  dates with or without their time that no other digit group touches (timestamps of
+  logs), except after a birth keyword. Digit groups
   separated by anything (symbols, punctuation, a list word such as `puis`, `suivi de`,
   `then`) are recombined, and kept only if they form a phone number with a regular
   grouping (starting with 0 or +33) or a card passing Luhn (since round 3b, a 13-digit
@@ -184,7 +188,11 @@ see reaches the model, and is **not** treated as a vulnerability:
   so `git : écris à jean@exemple.fr:/contact` or `rsync puis écris à
   jean@exemple.fr:/contact` is not flagged; a mobile stored as a `Decimal` in the data
   is written as text (`612345678`) and not read as a phone, unlike an integer or a
-  float.
+  float. Since 0.6.1 (text written by agents): an address written with the bare word
+  `at` or `chez` and a plain dot, without an address-like name or an e-mail word before
+  it (`jean at exemple.fr`, `jean chez exemple.fr`), is read as prose (`the price at
+  amazon.fr`), not as an address; digits laid out exactly as a calendar date with its
+  time and touching no other digit group (`2024-05-16 22:55:09`) are read as a timestamp.
 - **Measured** (third round of 0.6.0, `detect_pii`, no model, commit `8e1e33c` and
   later; the second-round figures are unchanged by the third round; round 3b figures
   re-measured on the built wheel installed without `PYTHONPATH`, Python 3.13, and

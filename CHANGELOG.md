@@ -9,6 +9,38 @@ French, as they were published; a French README is available in
 Patch release: the `pii` detector on text written by agents, and out-of-scope
 examples in the routing calibration.
 
+### Fixed
+
+- **`pii` detector on text written by agents** (false alarms that blocked LLM steps
+  through the egress guard):
+  - the bare words `at` and `chez` stand for `@` only with evidence that an address is
+    meant: an address-like local part (`.`, `_` or a digit), a domain whose dots are
+    written out with a common top-level domain, or an e-mail word (`mail`, `e-mail`,
+    `courriel`) in the 40 characters before. `Check the price at amazon.fr`, `compare
+    les prix chez darty.com` and `at a point of sale` were read as e-mail addresses;
+  - a calendar date, with or without its time, that no other digit group touches is a
+    timestamp, set aside before the rules and the decodings (a date after a birth
+    keyword stays a date of birth). `[2024-05-16 22:55:09] INFO …` held the phone
+    `05 16 22 55 09`, and the quoted-printable decoding turned `at=2024-…` into a
+    two-digit year.
+
+  Measured on generated corpora (Faker, 1,000 texts each, `detect_pii`, no model):
+  false alarms on web requests naming a site 71.8 % → 0 %, on tool log lines
+  41.3 % → 0 %, on French business texts with numbers 7.0 % → 0.3 %; none on CLINC150
+  (8,500), Banking77 (3,080), BFCL (200); MetaTool 0.16 % → 0.10 %. Recall unchanged on
+  3,600 generated French personal data and on the in-scope types of the Presidio
+  synthetic set (the texts it no longer flags only held a timestamp, plus phones in
+  formats the detector does not cover, which it did not flag on their own).
+
+### Changed
+
+- `jean at exemple.fr` and `jean chez exemple.fr` (bare word, plain dot, plain name, no
+  e-mail word before) are no longer flagged: they read like prose. The written-out
+  forms (`jean at exemple dot com`), the bracketed ones (`jean (at) exemple.fr`),
+  `arobase`, `at sign` and every form with an address-like name are still flagged
+  (SECURITY.md, limits). For data that must never leave, combine `pii` with an entity
+  detector (`gliner-entities`).
+
 ## 0.6.0 — 2026-12-04
 
 Fixes every finding of the three 0.5.0 reviews (code, security, tests), then the

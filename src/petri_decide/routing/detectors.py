@@ -83,9 +83,10 @@ __all__ = [
 
 Detector = Callable[[str], bool]
 
+# The bare everyday words "at" and "chez" are not here: see _EMAIL_WORD.
 _AT = (
     r"(?:\s*@\s*|\s*[\(\[\{<]\s*(?:at|arobase|arrobase|chez|@)\s*[\)\]\}>]\s*"
-    r"|\s+(?:at[\s-]sign|at|arobase|arrobase)\s+)"
+    r"|\s+(?:at[\s-]sign|arobase|arrobase)\s+)"
 )
 # A dot with spaces on BOTH sides is a dot of an address ("jean @ exemple . fr", round
 # 3b); a sentence end (". " only) is not.
@@ -96,18 +97,26 @@ _EMAIL = re.compile(
     rf"(?<![\w.+-])[\w.+-]+(?:@|{_AT})[\w-]+(?:{_DOT}[\w-]+)*{_DOT}[a-z]{{2,24}}\b",
     re.IGNORECASE,
 )
-# "jean chez exemple point fr": "chez" is an everyday French word ("dîner chez Paul point
-# barre"), so the top-level domain must be one people actually write after "point": a
-# generic one or a country code; with any domain when the local part looks like an
-# address ("." "_" or a digit in it: "jean.dupont chez exemple point bzh").
+# "jean at exemple dot com", "jean chez exemple point fr": "at" and "chez" are everyday
+# words (the price at amazon.fr, les prix chez darty.com, at a point of sale), so they
+# stand for "@" only with evidence that an address is meant (0.6.1): a local part
+# that looks like an address ("." "_" or a digit in it: "jean.dupont chez exemple point
+# bzh"), a domain whose dots are written out too with a top-level domain people actually
+# write ("exemple point fr"; not "a point of sale"), or an e-mail word just before
+# ("mail : jean at exemple.fr").
 _COMMON_TLDS = (
     r"(?:com|net|org|info|biz|io|co|me|eu|fr|be|ch|de|uk|es|it|ca|lu|nl|pt|at|us|ma|tn|"
     r"dz|sn|ci|re|mc|pl|se|dk|no|fi|ie|cz|gr|ro|hu|br|ar|mx|jp|cn|in|au|nz|ru)"
 )
-_EMAIL_CHEZ = re.compile(
-    rf"(?<![\w.+-])([\w.+-]++)\s+chez\s+[\w-]+(?:{_DOT}[\w-]+)*{_DOT}([a-z]{{2,24}})\b",
+_EMAIL_WORD = re.compile(
+    rf"(?<![\w.+-])([\w.+-]++)\s+(?:at|chez)\s+([\w-]+(?:{_DOT}[\w-]+)*{_DOT}([a-z]{{2,24}}))\b",
     re.IGNORECASE,
 )
+_SPELLED_DOT = re.compile(r"\s(?:dot|point)\s|[\(\[\{<]\s*(?:dot|point)\s*[\)\]\}>]", re.IGNORECASE)
+_EMAIL_CUE = re.compile(
+    r"\b(?:e-?mail|mail|courriel|adresse\s+[ée]lectronique|electronic\s+address)\b", re.IGNORECASE
+)
+_EMAIL_CUE_WINDOW = 40
 _COMMON_TLD = re.compile(_COMMON_TLDS, re.IGNORECASE)
 _ADDRESS_LIKE_LOCAL = re.compile(r"[._\d]")
 # "git clone git@github.com:org/repo.git", "scp f deploy@host.org:/srv": an SSH/SCP
@@ -211,6 +220,43 @@ _BIRTH_DATE = re.compile(
     rf"|{_MONTHS}\s+\d{{1,2}}(?:st|nd|rd|th)?,?\s+\d{{4}}\b)",
     re.IGNORECASE,
 )
+
+# A calendar date (year first, or day first with a four-digit year), with or without its
+# time, that no other digit group touches is a timestamp, not a number (0.6.1):
+# "[2024-05-16 22:55:09]" holds the groups "05 16 22 55 09" of a phone, and the
+# quoted-printable decoding turns "at=2024-05-16" into "at 24-05-16". It is made a space
+# before the rules and the decodings, except after a birth keyword (a date of birth is
+# personal data). A date or a time next to other digit groups ("2024-06-12 34:56:78") is
+# left to the rules.
+_DATE = "|".join(
+    rf"(?:19|20)\d{{2}}{sep}(?:0[1-9]|1[0-2]){sep}(?:0[1-9]|[12]\d|3[01])"
+    rf"|(?:0[1-9]|[12]\d|3[01]){sep}(?:0[1-9]|1[0-2]){sep}(?:19|20)\d{{2}}"
+    for sep in ("-", "/", r"\.")
+)
+_TIME = (
+    r"(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:[.,]\d{1,9})?)?"
+    r"(?:\s?(?:Z|[+-](?:[01]\d|2[0-3]):?[0-5]\d))?"
+)
+_ONE_TIMESTAMP = rf"(?:{_DATE})(?:(?:T|\s+|\s+(?:à|a|at)\s+){_TIME})?"
+# Consecutive timestamps ("from 2024-05-16 22:55:09 to ...", columns) form one block.
+_TIMESTAMP = re.compile(
+    rf"(?<!\d)(?<!\d[\s:./-]){_ONE_TIMESTAMP}(?:[\s,;|]+{_ONE_TIMESTAMP})*(?![\s:./-]*\d)"
+)
+_BIRTH_BEFORE = re.compile(
+    rf"(?<!\w){_BIRTH_KEYWORDS}\s*(?:le|:|on|el|am|il|em|op)?\s*:?\s*$", re.IGNORECASE
+)
+_BIRTH_WINDOW = 40
+
+
+def _without_timestamps(text: str) -> str:
+    """``text`` with its timestamps made spaces (dates of birth kept)."""
+
+    def blank(match: re.Match[str]) -> str:
+        before = text[max(0, match.start() - _BIRTH_WINDOW) : match.start()]
+        return match.group() if _BIRTH_BEFORE.search(before) else " "
+
+    return _TIMESTAMP.sub(blank, text)
+
 
 _CARD_CANDIDATE = re.compile(r"(?<!\d)(?:\d[\s-]?){13,19}(?!\d)")
 _SIRET_GROUPED = re.compile(r"^\d{3}[\s-]\d{3}[\s-]\d{3}[\s-]\d{5}$")
@@ -334,11 +380,17 @@ def _has_email(text: str) -> bool:
         if "@" in match.group() and _technical_remote(text, match.start(), match.end()):
             continue  # SSH/SCP remote or login: git clone git@github.com:org/repo.git
         return True
-    for match in _EMAIL_CHEZ.finditer(text):
-        local, tld = match.groups()
-        if _COMMON_TLD.fullmatch(tld) or _ADDRESS_LIKE_LOCAL.search(local):
-            return True
-    return False
+    return any(_word_email(text, match) for match in _EMAIL_WORD.finditer(text))
+
+
+def _word_email(text: str, match: re.Match[str]) -> bool:
+    """An address written with "at" or "chez" for "@", when evidence says so (0.6.1)."""
+    local, domain, tld = match.groups()
+    if _ADDRESS_LIKE_LOCAL.search(local):
+        return True
+    if _SPELLED_DOT.search(domain) and _COMMON_TLD.fullmatch(tld):
+        return True
+    return bool(_EMAIL_CUE.search(text, max(0, match.start() - _EMAIL_CUE_WINDOW), match.start()))
 
 
 def _has_card(text: str) -> bool:
@@ -366,7 +418,8 @@ _RULES: tuple[Callable[[str], bool], ...] = (
 
 
 def _detect_raw(text: str) -> bool:
-    """The rules, on ``text`` as is (no normalization)."""
+    """The rules, on ``text`` as is (no normalization); timestamps are not numbers."""
+    text = _without_timestamps(text)  # also after a decoding that formed one (0.6.1)
     return any(rule(text) for rule in _RULES)
 
 
@@ -383,6 +436,7 @@ def detect_pii(text: str) -> bool:
         (True, True)
     """
     text = without_hex_ids(text)  # UUIDs and hashes are identifiers (round 3b)
+    text = _without_timestamps(text)  # before the decodings ("at=2024-..."), 0.6.1
     if _detect_raw(text):
         return True
     return any(_detect_raw(variant) for variant in dict.fromkeys(detection_variants(text)))
