@@ -37,8 +37,19 @@ workflows.
   1/265 and 19/1156; `gliner-entities` (Decide) on the same corpus: 282/360, 4/265,
   20/1156. Median rules + model 16 to 21 ms on a shared 8-core CPU (`gliner-entities`:
   76 ms). Re-measured with the built-in detector (`tests/test_token_pii_real.py`, marker
-  `model`, skipped without the model and the corpus, which is not shipped): see the
-  numbers below.
+  `model`, skipped without the model and the corpus, which is not shipped): see below.
+- **Re-measured on the installed wheel** (0.7.0.dev0, no `PYTHONPATH`, offline Hugging Face
+  cache, 2026-12-05, `tests/test_token_pii_real.py`): onnx int8 310/360 recall, 1/265 SecOps
+  and 20/1156 total false alarms on Python 3.11, 3.12 and 3.13, with `[token-pii]` alone
+  and with both extras; transformers 312/360, 1/265, 19/1156 on the three versions; the
+  same 31/40 obfuscation proofs of concept as in the study. Median detector call 18 to
+  28 ms (shared CPU, indicative).
+- Quality of the new module: 100 % line and branch coverage of `token_pii.py` (and of
+  `egress.py`) in the 9 environments (3.11 to 3.13, without extras, `[token-pii]`, both
+  extras); targeted mutation testing of `token_pii.py` (mutmut 3.9.0, Python 3.13): 915 of
+  947 mutants killed, 5 timeouts, 27 survivors (equivalent, or text of an error message
+  only); `pip-audit` of `[token-pii]` (20 packages) and `[token-pii-torch]` (59): no known
+  vulnerability.
 - `petri-decide doctor`: extras `token-pii` and `token-pii-torch`, the pins and sha256 of
   each `token-pii` detector, and its loading with `--load-models`.
 - CI: `pip-audit` also audits `[token-pii]` and `[token-pii-torch]`.
