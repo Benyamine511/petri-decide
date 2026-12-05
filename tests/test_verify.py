@@ -37,6 +37,7 @@ def test_infinite_loop_is_reported():
     report = verify_net(load_config(cycle_config()).net)
     violation = next(v for v in report.violations if v.kind == NON_TERMINATION)
     assert {"ab", "ba"} <= set(violation.witness)
+    assert violation.message == "a cycle allows an infinite run"  # library messages are in English
     assert report.max_fires_bound is None
     assert any("finish" in w for w in report.warnings)
 
