@@ -92,6 +92,11 @@ executors:
     instructions: "Answer in the language of the request, concisely, with reasons."
     timeout: 60                      # seconds, total deadline per call
 
+# What the executors return is inspected before it is kept or passed on (personal data,
+# secrets): block, redact, review (a declared outcome) or allow; per transition with
+# output_policy.
+output_guard: {policy: block, detectors: [pii, secret]}
+
 humans:
   # Automatic approval, declared a trial (trial_only): without it, a warning, and a
   # refusal from 0.8.0. In production: interactive, reject_if_matches, or your own

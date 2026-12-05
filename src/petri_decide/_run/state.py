@@ -21,6 +21,13 @@ STAT_NAMES = (
     "hook_failures",
     "egress_blocked",
     "fatal_failures",
+    "output_redacted",
+    "output_review",
+    "batch_pool_workers",
+    "batch_pool_tasks",
+    "batch_pool_waits",
+    "batch_pool_wait_ms",
+    "batch_pool_peak",
 )
 
 
@@ -75,6 +82,15 @@ class Counters:
     def count(self, name: str) -> None:
         with self._lock:
             self._values[name] += 1
+
+    def add(self, name: str, amount: int) -> None:
+        with self._lock:
+            self._values[name] += amount
+
+    def peak(self, name: str, value: int) -> None:
+        """Keep the largest value seen (a gauge's maximum)."""
+        with self._lock:
+            self._values[name] = max(self._values[name], value)
 
     def snapshot(self) -> Mapping[str, int]:
         with self._lock:

@@ -264,7 +264,7 @@ Contract of an executor.
 *class* — `petri_decide.FileCheckpointStore`
 
 ```text
-FileCheckpointStore(directory: str | Path)
+FileCheckpointStore(directory: str | Path, *, private: bool = True)
 ```
 
 One JSON file per run, written atomically (temporary file then rename).
@@ -380,7 +380,7 @@ Ask for approval in the terminal (`y`, `yes`, `o`, `oui`: approve).
 *class* — `petri_decide.JsonlAuditSink`
 
 ```text
-JsonlAuditSink(path: str | Path, *, fsync: bool | str = True)
+JsonlAuditSink(path: str | Path, *, fsync: bool | str = True, mode: int | None = 384)
 ```
 
 Append one event per line to a JSON Lines file (thread-safe).
@@ -486,6 +486,16 @@ MemoryReceiptStore()
 ```
 
 Receipts in memory (tests, single process: lost with the process).
+
+### `MetricsSink`
+
+*class* — `petri_decide.MetricsSink`
+
+```text
+MetricsSink(*, max_in_flight: int = 10000)
+```
+
+Audit sink that aggregates the events into metrics (see the module docstring).
 
 ### `normalize_whitespace`
 
@@ -784,7 +794,7 @@ Lower bound of the Wilson score interval (95 % by default) of a proportion (0.6.
 *class* — `petri_decide.WorkflowConfig`
 
 ```text
-WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>)
+WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>, output_guard: Mapping[str, Any] | None = None)
 ```
 
 Validated configuration, ready to be instantiated by the `Orchestrator`.
@@ -1128,7 +1138,7 @@ Step to play: either a decision (`site`) or a batch of transitions.
 *class* — `petri_decide.net.Transition`
 
 ```text
-Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False)
+Transition(name: str, pre: Mapping[str, int], post: Mapping[str, int], kind: Kind = <Kind.PLAIN: 'plain'>, order: int = 0, priority: int = 0, executor: str | None = None, on_failure: str | None = None, outcomes: Mapping[str, str] = <factory>, reviewer: str | None = None, reject: str | None = None, hook: str | None = None, max_calls: int = 0, store: str | None = None, require_output: bool = False, output_policy: str | None = None, output_schema: str | None = None)
 ```
 
 A transition of the net.
@@ -1221,7 +1231,7 @@ Instantiate the router described by `point.router` (`type` + parameters).
 
 *constant* — `petri_decide.routing.BUILTIN_DETECTORS`
 
-Keys: `pii`
+Keys: `pii`, `secret`
 
 ### `clear_shared_models`
 
@@ -1271,6 +1281,26 @@ True if `text` seems to contain personal data (see the module).
 Detector(*args, **kwargs)
 ```
 
+### `EvalCase`
+
+*class* — `petri_decide.routing.EvalCase`
+
+```text
+EvalCase(text: str, labels: tuple[str, ...], tags: tuple[str, ...] = ())
+```
+
+A case of the evaluation set: the text, the acceptable labels, its families.
+
+### `evaluate_routing`
+
+*function* — `petri_decide.routing.evaluate_routing`
+
+```text
+evaluate_routing(gate: DecisionGate, cases: Iterable[EvalCase]) -> RoutingEvaluation
+```
+
+Run the full gate on each case and count (see the module docstring).
+
 ### `Example`
 
 *class* — `petri_decide.routing.Example`
@@ -1297,6 +1327,16 @@ LabeledSample(text: str, label: str)
 
 A labeled example.
 
+### `load_evaluation`
+
+*function* — `petri_decide.routing.load_evaluation`
+
+```text
+load_evaluation(path: str | Path) -> list[EvalCase]
+```
+
+Read a JSON Lines evaluation set (see the module docstring).
+
 ### `load_texts`
 
 *function* — `petri_decide.routing.load_texts`
@@ -1312,6 +1352,16 @@ Read the `text` of each line of a JSON Lines file (any `label` is ignored).
 *constant* — `petri_decide.routing.MIN_RELIABLE_ROUTED`
 
 Value: `30`
+
+### `RoutingEvaluation`
+
+*class* — `petri_decide.routing.RoutingEvaluation`
+
+```text
+RoutingEvaluation(point: str, total: int, correct: int, wrong: int, fallback: int, confusion: Mapping[str, Mapping[str, int]], per_label: Mapping[str, LabelScore], per_tag: Mapping[str, TagScore] = <factory>)
+```
+
+Report of `evaluate_routing`. Counts only: no request text.
 
 ### `TauRow`
 

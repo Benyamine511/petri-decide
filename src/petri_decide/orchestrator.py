@@ -38,7 +38,9 @@ from ._run.assembly import (
     build_gates,
     build_hooks,
     build_humans,
+    build_output_guard,
     egress_warnings,
+    output_guard_warnings,
     supply_chain_warnings,
 )
 from ._run.batch import BatchRunner
@@ -280,8 +282,8 @@ class Orchestrator:
             emitter=self._emitter,
             counters=self._counters,
             max_workers=max_workers,
+            output_guard=build_output_guard(self.config, self.gates, detectors),
         )
-
         self._report: VerificationReport | None = None
         self.verified = False
         if require_verified:
@@ -329,9 +331,9 @@ class Orchestrator:
     def stats(self) -> Mapping[str, int]:
         """Counters since construction (read-only snapshot, 0.6.0, RevueCode M5).
 
-        ``runs`` (started), ``router_errors``, ``execution_failures`` (including egress
-        blocks and failing reviewers), ``hook_failures``, ``egress_blocked`` and
-        ``fatal_failures`` (failures without ``on_failure`` that stopped a run).
+        ``runs``, ``router_errors``, ``execution_failures`` (egress and output blocks,
+        failing reviewers included), ``hook_failures``, ``egress_blocked``,
+        ``fatal_failures``, ``output_redacted``, ``output_review``, ``batch_pool_*`` (0.7.0).
         """
         return self._counters.snapshot()
 
@@ -378,6 +380,7 @@ class Orchestrator:
                     self.net, self.gates, self.executors, self._egress_guard, self._guarded
                 )
                 + supply_chain_warnings(self.gates)
+                + output_guard_warnings(self.config)
                 + ((_UNKEYED_AUDIT,) if self._emitter.unkeyed else ())
             )
             self._report = replace(report, warnings=report.warnings + extra)

@@ -83,6 +83,10 @@ class Transition:
     require_output: bool = False
     """Executor transitions: an empty output (``None``, blank text, empty container) is a
     failure, which takes ``on_failure`` (0.7.0)."""
+    output_policy: str | None = None
+    """Executor transitions: policy of the output guard for this transition (0.7.0)."""
+    output_schema: str | None = None
+    """Executor transitions: ``module:Name`` validating the output (0.7.0)."""
 
     def alternatives(self) -> tuple[str, ...]:
         """Transitions actually fireable when this transition is chosen.

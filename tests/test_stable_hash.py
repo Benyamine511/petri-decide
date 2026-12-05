@@ -98,8 +98,12 @@ def test_unhashable_output_is_flagged_in_the_audit():
     class Opaque:
         pass
 
+    from helpers import load_yaml
+
+    config = load_yaml(TEMPLATE)
+    del config["output_guard"]  # 0.7.0: an opaque output would be blocked before the audit
     sink = MemoryAuditSink()
-    result = Orchestrator(TEMPLATE, executors={"agent": lambda t: Opaque()}, audit=sink).run(
+    result = Orchestrator(config, executors={"agent": lambda t: Opaque()}, audit=sink).run(
         "Résume ce paragraphe."
     )
     assert result.ok

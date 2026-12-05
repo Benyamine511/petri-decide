@@ -45,10 +45,24 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `max_calls` | model calls allowed per execution (default 1; 0 for pure code) |
 | `store` | key of `task.data` where the output is written |
 | `require_output` | `true`: an empty output (`None`, blank text, empty container) is a failure, which takes `on_failure` (0.7.0; executor transitions only) |
+| `output_policy` | output guard policy of this execution, overriding `output_guard.policy`: `allow`, `redact`, `block` or `review` (0.7.0) |
+| `output_schema` | `module:Name`: a Pydantic model, or a callable returning `False` or raising, that the output must satisfy; otherwise a failure (`on_failure`) naming the fields, not their values (0.7.0) |
 | `on_failure` | outcome fired if the executor fails (same `pre` required) |
 | `outcomes` | `{name: transition}`: typed business outcomes (same `pre` required) |
 | `human` | `approve` or `reject`; exactly one pair per `pre` and reviewer is needed |
 | `reviewer` | reviewer of the review (default `default`) |
+
+## `output_guard` (0.7.0)
+
+Inspection of what the executors return, before it is kept (result, data of the next
+steps, checkpoint) or passed on; every executor, local or remote. Not declared: outputs
+are kept as returned (`verify` warns). See [Executors](executors.md#output-guard).
+
+| Key | Default | Description |
+|---|---|---|
+| `policy` | `block` | `block` (a failure without content, `on_failure`), `redact` (each flagged value replaced by `[redacted]`, structure kept), `review` (the business outcome `review_outcome`, which each guarded execution must declare in `outcomes`), `allow` |
+| `detectors` | `[pii, secret]` | detectors run on the outputs: built-in (`pii`, `secret`), declared in `detectors`, or given in Python |
+| `review_outcome` | `review` | business outcome fired by the `review` policy |
 
 ## `routing` (decision point)
 

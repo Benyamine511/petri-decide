@@ -21,6 +21,7 @@ from ..execution.egress import (
     sends_to_llm,
 )
 from ..execution.factory import build_executor
+from ..execution.output_guard import OutputGuard, schema_validator
 from ..execution.task import Task
 from ..human.policies import DEFAULT_REVIEWER, ApproveAll, HumanPolicy, build_policy
 from ..net.model import Net
@@ -36,8 +37,10 @@ __all__ = [
     "build_gates",
     "build_hooks",
     "build_humans",
+    "build_output_guard",
     "egress_warnings",
     "executors_reachable",
+    "output_guard_warnings",
     "supply_chain_warnings",
 ]
 
@@ -303,3 +306,51 @@ def supply_chain_warnings(gates: Mapping[str, DecisionGate]) -> tuple[str, ...]:
             if isinstance(message, str):
                 found[f"point {name!r}: {message}"] = None
     return tuple(found)
+
+
+def build_output_guard(
+    config: WorkflowConfig,
+    gates: Mapping[str, DecisionGate],
+    detectors: Mapping[str, Detector] | None,
+) -> OutputGuard | None:
+    """Output guard (0.7.0): ``None`` when the workflow declares nothing about outputs.
+
+    Detectors: built-in, those of the decision points, declared in the configuration,
+    then given in Python (take precedence).
+    """
+    guard = config.output_guard
+    executions = [t for t in config.net.transitions.values() if t.executor is not None]
+    if guard is None and not any(t.output_policy or t.output_schema for t in executions):
+        return None
+    registry: dict[str, Detector] = dict(BUILTIN_DETECTORS)
+    for gate in gates.values():
+        registry.update(gate.detectors)
+    registry.update(detectors or {})
+    names = guard["detectors"] if guard else ("pii", "secret")
+    for name in names:
+        if name not in registry and name in config.detectors:
+            registry[name] = build_detector(name, config.detectors[name], config.base_dir)
+    unknown = sorted(set(names) - set(registry))
+    if unknown:
+        raise ConfigError(f"output_guard.detectors: unknown detector(s) {unknown}")
+    schemas = {
+        t.name: schema_validator(t.output_schema, import_callable(t.output_schema, config.base_dir))
+        for t in executions
+        if t.output_schema
+    }
+    return OutputGuard(
+        {name: registry[name] for name in names},
+        policy=guard["policy"] if guard else "allow",
+        review_outcome=guard["review_outcome"] if guard else "review",
+        schemas=schemas,
+    )
+
+
+def output_guard_warnings(config: WorkflowConfig) -> tuple[str, ...]:
+    """``verify`` warning when the outputs of the executors are not inspected (0.7.0)."""
+    if config.output_guard is not None or not config.executor_names:
+        return ()
+    return (
+        "output_guard not declared: executor outputs are kept and passed on without "
+        "inspection for personal data or secrets (declare output_guard: {policy: block})",
+    )

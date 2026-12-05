@@ -15,7 +15,7 @@ from pathlib import Path
 from types import TracebackType
 from typing import Any
 
-from .._fs import fsync_directory
+from .._fs import check_mode, fsync_directory, open_private
 from .events import AuditEvent
 
 __all__ = [
@@ -95,18 +95,27 @@ class JsonlAuditSink(_Closing):
     :attr:`head`) to a write-once storage if that matters. A new file (rotation) starts a
     new head.
 
+    **Permissions** (0.7.0): the file and its head are created with ``mode`` (``0o600``:
+    owner only, on POSIX), and an existing file with broader permissions is tightened to
+    it on first write. ``mode=None`` keeps the behavior of 0.6 (umask, nothing changed).
+
     Args:
         path: JSON Lines file (created if needed, appended otherwise).
         fsync: ``True``/``"per_event"`` (default), ``"per_run"`` or
             ``False``/``"never"``.
+        mode: permission bits of the file and its head (``0o600`` by default), or
+            ``None``.
     """
 
-    def __init__(self, path: str | Path, *, fsync: bool | str = True) -> None:
+    def __init__(
+        self, path: str | Path, *, fsync: bool | str = True, mode: int | None = 0o600
+    ) -> None:
         policy = ("per_event" if fsync else "never") if isinstance(fsync, bool) else fsync
         if policy not in _FSYNC_POLICIES:
             raise ValueError(
                 f"fsync must be True, False, 'per_event', 'per_run' or 'never', not {fsync!r}"
             )
+        self.mode = check_mode(mode, "JsonlAuditSink")
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.fsync_policy: str = policy
@@ -133,10 +142,15 @@ class JsonlAuditSink(_Closing):
         created = False
         if self._handle is None:
             created = stat is None
-            self._handle = self.path.open("a", encoding="utf-8", newline="\n")
+            self._handle = self._open(self.path, "a")
             fresh = os.fstat(self._handle.fileno())
             self._identity = (fresh.st_dev, fresh.st_ino)
         return self._handle, created
+
+    def _open(self, path: Path, text_mode: str) -> Any:
+        if self.mode is None:
+            return path.open(text_mode, encoding="utf-8", newline="\n")
+        return open_private(path, self.mode, text_mode)
 
     @property
     def head(self) -> dict[str, Any]:
@@ -185,7 +199,7 @@ class JsonlAuditSink(_Closing):
         head = self._load_head()
         head[instance] = {"instance_seq": number, "run_id": event.run_id, "hash": event.hash}
         temporary = self.head_path.with_name(self.head_path.name + ".tmp")
-        with temporary.open("w", encoding="utf-8") as out:
+        with self._open(temporary, "w") as out:
             json.dump({"format": HEAD_FORMAT, "instances": head}, out, sort_keys=True)
             out.flush()
             if self.fsync_policy != "never":
