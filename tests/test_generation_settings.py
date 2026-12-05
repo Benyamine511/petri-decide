@@ -180,4 +180,5 @@ def test_pydantic_ai_unreachable_server_is_a_clear_execution_error():
     from petri_decide import PydanticAIExecutor
 
     with pytest.raises(ExecutionError, match=r"unreachable server \(http://127\.0\.0\.1:9/v1\)"):
-        PydanticAIExecutor("m", base_url="http://127.0.0.1:9/v1", timeout=2)(view())
+        # Windows retries a refused local connection for about 2 s: a longer deadline.
+        PydanticAIExecutor("m", base_url="http://127.0.0.1:9/v1", timeout=10)(view())

@@ -128,6 +128,16 @@ def test_french_number_words(words: list[str], digits: str) -> None:
     assert detectors._words_to_digits(words) == digits
 
 
+def _best_seconds(text: str) -> float:
+    """Best of three runs: a loaded runner slows some runs down, never speeds one up."""
+    best = float("inf")
+    for _ in range(3):
+        start = time.perf_counter()
+        detect_pii(text)
+        best = min(best, time.perf_counter() - start)
+    return best
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -143,7 +153,13 @@ def test_french_number_words(words: list[str], digits: str) -> None:
     ],
 )
 def test_detect_pii_is_linear(text: str) -> None:
-    """20,000 characters (default ``max_chars``): 12 s in 0.5.0 for ``"a" * 20000``."""
-    start = time.perf_counter()
-    detect_pii(text)
-    assert time.perf_counter() - start < 0.5
+    """20,000 characters (default ``max_chars``): 12 s in 0.5.0 for ``"a" * 20000``.
+
+    Measured as a ratio (0.6.1): doubling the text about doubles the time when the rules
+    are linear, and quadruples it when one is quadratic (the 0.5.0 defect). An absolute
+    limit (0.5 s) failed on macOS runners, about ten times slower than a laptop.
+    """
+    half = _best_seconds(text[: len(text) // 2])
+    full = _best_seconds(text)
+    assert full < 3 * half + 0.002, (half, full)
+    assert full < 5.0  # whatever the machine, never seconds per request

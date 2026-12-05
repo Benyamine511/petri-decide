@@ -25,7 +25,8 @@ def test_line_ids_become_run_ids(tmp_path):
     source.write_text(
         '{"id": "dossier-1", "text": "Résume ce paragraphe."}\n'
         '{"id": 42, "text": "Résume ce texte."}\n'
-        '{"text": "Résume encore."}\n'
+        '{"text": "Résume encore."}\n',
+        encoding="utf-8",
     )
     checkpoints = tmp_path / "ck"
     code, out, _ = call("run", TEMPLATE, source, "--checkpoints", checkpoints)

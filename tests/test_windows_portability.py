@@ -167,7 +167,7 @@ def test_similar_names_are_fine(run_id):
 
 def test_console_never_crashes_on_cp1252():
     raw = io.BytesIO()
-    stream = io.TextIOWrapper(raw, encoding="cp1252")
+    stream = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")  # no \r on Windows
     assert _safe_console(stream) is stream
     stream.write("✓ prêt → ok\n")
     stream.flush()

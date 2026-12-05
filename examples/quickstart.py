@@ -36,7 +36,7 @@ def main() -> None:
         "Bonjour",
     ):
         result = orch.run(text)
-        print(f"{text!r}\n  → {result.final_state} via {' > '.join(result.path)}")
+        print(f"{text!r}\n  -> {result.final_state} via {' > '.join(result.path)}")
         print(
             f"  output: {result.output!r} | calls: {result.calls} | errors: {list(result.errors)}"
         )

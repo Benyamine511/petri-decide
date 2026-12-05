@@ -54,6 +54,15 @@ examples in the routing calibration.
   `--max-out-of-scope 0.15`, 8.6 % (auto routing 83.4 %, accuracy of the automatic
   decisions 97.5 %). 150 intents, `--max-out-of-scope 0.1`: 3.7 % (85.3 % without).
 
+- **Windows**: `JsonlAuditSink` closes its file after each event there, so the
+  documented log rotation (moving the file away) works: Windows refuses to move an
+  open file (`PermissionError`, WinError 32). `petri-decide init` prints the next
+  commands with forward slashes on every system, as documented.
+- **Test suite on Windows and macOS** (CI red on `windows-latest` and `macos-latest`):
+  child processes write UTF-8 to their pipe, the examples print ASCII arrows (`->`), a
+  refused local connection gets the 2 s Windows needs before being reported, and the
+  linearity of `detect_pii` is checked as a time ratio instead of a 0.5 s limit.
+
 ### Changed
 
 - `jean at exemple.fr` and `jean chez exemple.fr` (bare word, plain dot, plain name, no

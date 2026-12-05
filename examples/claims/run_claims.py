@@ -24,7 +24,7 @@ def main() -> None:
     print(orch.verify().summary(), end="\n\n")
     for text, data in SCENARIOS:
         r = orch.run(text, data=data)
-        print(f"{text!r} ({data['montant']} €)\n  → {r.final_state} via {' > '.join(r.path)}")
+        print(f"{text!r} ({data['montant']} €)\n  -> {r.final_state} via {' > '.join(r.path)}")
         if "synthese" in r.data:
             print(f"  summary: {r.data['synthese']}")
 

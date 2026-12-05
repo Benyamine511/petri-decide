@@ -99,8 +99,9 @@ def test_http_error_does_not_leak_the_key(server, monkeypatch):
 
 
 def test_unreachable_server():
+    # Windows retries a refused local connection for about 2 s: the deadline must be longer.
     with pytest.raises(ExecutionError, match="unreachable"):
-        OpenAICompatible("m", base_url="http://127.0.0.1:9/v1", timeout=2)(view())
+        OpenAICompatible("m", base_url="http://127.0.0.1:9/v1", timeout=10)(view())
 
 
 @pytest.mark.parametrize(

@@ -150,6 +150,8 @@ releases it when the process closes or dies. Differences:
 - the `0600` permissions of the checkpoints (POSIX) have no equivalent: protect the
   folder with its ACLs;
 - `run_id` refuses everywhere the names reserved by Windows (`CON`, `NUL`, `COM1`…).
+- `JsonlAuditSink` closes its file after each event (0.6.1), since Windows refuses to
+  move an open file: log rotation (moving the file away) works as on POSIX.
 
 ## Custom storage
 

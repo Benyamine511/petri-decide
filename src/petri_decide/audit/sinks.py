@@ -63,6 +63,9 @@ _RUN_END_KINDS = frozenset({"run_finished"})
 HEAD_FORMAT = "petri-decide/audit-head@1"
 """Format of the head kept next to a JSON Lines audit file (second round of 0.6.0)."""
 HEAD_SUFFIX = ".head"
+# Windows refuses to move or delete an open file: the sink closes it after each event
+# there, so that log rotation works as on POSIX (0.6.1).
+_KEEP_FILE_OPEN = os.name != "nt"
 
 
 class JsonlAuditSink(_Closing):
@@ -79,7 +82,9 @@ class JsonlAuditSink(_Closing):
 
     The file stays open between events (0.6.0) and is closed by :meth:`close` (or
     ``with sink:``, or ``Orchestrator.close()``). If the file is moved or deleted (log
-    rotation), the next event recreates it at ``path``.
+    rotation), the next event recreates it at ``path``. On Windows, which refuses to move
+    an open file, it is closed after each event instead (0.6.1), so that rotation works
+    the same way.
 
     **Head** (second round of 0.6.0, SecOps F1): ``FILE.head`` (:attr:`head_path`) holds,
     for each orchestrator instance, its last run number (``instance_seq``), that run's
@@ -153,6 +158,9 @@ class JsonlAuditSink(_Closing):
                 os.fsync(handle.fileno())
             if policy != "never" and created:
                 fsync_directory(self.path.parent)
+            if not _KEEP_FILE_OPEN:
+                self._handle = None
+                handle.close()
             self._advance_head(event)
 
     def _load_head(self) -> dict[str, dict[str, Any]]:

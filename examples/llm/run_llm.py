@@ -33,12 +33,12 @@ def main() -> int:
     if not report.ok:
         for check in report.checks:
             if check.status == "error":
-                print(f"✗ {check.name}: {check.message}", file=sys.stderr)
+                print(f"x {check.name}: {check.message}", file=sys.stderr)
         return 1
     workflow = petri_decide.load(WORKFLOW)
     for text in REQUESTS:
         result = workflow.run(text)
-        print(f"\n{text}\n  → {result.final_state} via {' > '.join(result.path)}")
+        print(f"\n{text}\n  -> {result.final_state} via {' > '.join(result.path)}")
         print(f"  LLM calls: {result.calls} | errors: {list(result.errors)}")
         print(f"  output: {result.output}")
     return 0

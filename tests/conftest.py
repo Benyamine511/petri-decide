@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 import pytest
 
 from petri_decide.routing import gliner
+
+# Child processes of the suite (examples, doc snippets, installed package) write to a
+# pipe: on Windows, Python then encodes with the ANSI code page (cp1252), which has
+# neither "⚠" nor "→" and turns "é" into a byte the parent cannot decode as UTF-8. A
+# console shows Unicode (PEP 528); UTF-8 on the pipe gives the tests the same text.
+os.environ.setdefault("PYTHONIOENCODING", "utf-8")
 
 
 @pytest.fixture(autouse=True)
