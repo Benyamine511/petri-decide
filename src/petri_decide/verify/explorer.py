@@ -223,7 +223,7 @@ class _Explorer:
             entry, names = cycle
             self.violations.append(
                 Violation(
-                    NON_TERMINATION, "un cycle permet un run infini", self.witness(entry) + names
+                    NON_TERMINATION, "a cycle allows an infinite run", self.witness(entry) + names
                 )
             )
             return None, None

@@ -3729,7 +3729,7 @@
    "violations": [
     {
      "kind": "non_termination",
-     "message": "un cycle permet un run infini",
+     "message": "a cycle allows an infinite run",
      "witness": [
       "start",
       "ab",
