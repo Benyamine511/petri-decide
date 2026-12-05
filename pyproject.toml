@@ -84,6 +84,7 @@ testpaths = ["tests"]
 addopts = "-q"
 markers = [
     "real: real requests to an LLM (skipped without PETRI_REAL_LLM=1)",
+    "model: real token-pii model on the study corpus (skipped without PETRI_TOKEN_PII_CORPUS and the cached model)",
 ]
 filterwarnings = [
     "error::pytest.PytestUnraisableExceptionWarning",
