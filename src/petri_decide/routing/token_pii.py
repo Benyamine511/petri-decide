@@ -60,6 +60,8 @@ __all__ = [
     "DEFAULT_THRESHOLD",
     "DETECTOR_TYPE",
     "OPTIONS",
+    "WINDOW_CHARS",
+    "WINDOW_OVERLAP",
     "TokenEntity",
     "TokenPiiDetector",
     "TokenSpan",
@@ -123,6 +125,11 @@ DEFAULT_MIN_PERSON_WORDS = 1
 DEFAULT_FLAG: tuple[str, ...] = (_P,)
 DEFAULT_PERSON_LABEL = _P
 BACKENDS = ("onnx", "transformers")
+WINDOW_CHARS = 2000
+"""Longest text read in one model pass (characters); longer texts are read in windows."""
+WINDOW_OVERLAP = 200
+"""Characters shared by two consecutive windows: an entity shorter than this is read whole."""
+_SPACES = " \n\t\r"
 _ONNX_FILES = ("config.json", "tokenizer.json")
 _TRANSFORMERS_FILES = (
     "config.json",
@@ -387,21 +394,23 @@ class TokenPiiDetector:
     def entities(self, text: str) -> list[TokenEntity]:
         """Every entity of the model scoring ≥ ``threshold`` (mapped or not), no filter."""
         model = self._shared.get()
-        with self._shared.lock:
-            offsets, special, logits = model.engine(text)
-        spans = aggregate_simple(text, offsets, special, logits, model.id2label)
-        return [
-            TokenEntity(
-                span.label,
-                self.labels.get(span.label),
-                text[span.start : span.end].strip(),
-                span.start,
-                span.end,
-                span.score,
-            )
-            for span in spans
-            if span.score >= self.threshold
-        ]
+        found: dict[tuple[str, int, int], TokenEntity] = {}
+        for begin, finish in _windows(text):
+            chunk = text[begin:finish]
+            with self._shared.lock:
+                offsets, special, logits = model.engine(chunk)
+            for span in aggregate_simple(chunk, offsets, special, logits, model.id2label):
+                start, end = begin + span.start, begin + span.end
+                if span.score >= self.threshold and (span.label, start, end) not in found:
+                    found[span.label, start, end] = TokenEntity(
+                        span.label,
+                        self.labels.get(span.label),
+                        text[start:end].strip(),
+                        start,
+                        end,
+                        span.score,
+                    )
+        return sorted(found.values(), key=lambda entity: (entity.start, entity.end))
 
     def entities_found(self, text: str) -> list[tuple[str, str, float]]:
         """Entities that raise the flag: ``(category, text, score)`` (model pass only)."""
@@ -421,6 +430,29 @@ class TokenPiiDetector:
     def loaded(self) -> bool:
         """True if the model is already in memory."""
         return self._shared.loaded
+
+
+def _windows(text: str) -> list[tuple[int, int]]:
+    """``(start, end)`` of the windows read by the model.
+
+    At most :data:`WINDOW_CHARS` characters, cut at a space when there is one in the second
+    half, overlapping by about :data:`WINDOW_OVERLAP` characters (starting after a space
+    when possible).
+    """
+    size = len(text)
+    windows: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        end = min(start + WINDOW_CHARS, size)
+        if end < size:
+            cut = max(text.rfind(space, start + WINDOW_CHARS // 2, end) for space in _SPACES)
+            end = cut if cut > start else end
+        windows.append((start, end))
+        if end >= size:
+            return windows
+        nearest = max(end - WINDOW_OVERLAP, start + 1)
+        spaces = [i for i in (text.find(space, nearest, end) for space in _SPACES) if i != -1]
+        start = min(spaces) + 1 if spaces else nearest
 
 
 class _Model(NamedTuple):
