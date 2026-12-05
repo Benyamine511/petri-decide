@@ -108,6 +108,7 @@ src = ["src", "tests"]
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG", "D"]
 "examples/*" = ["T20"]  # the examples print their results
+"benchmarks/*" = ["T20"]  # the benchmarks print their measures
 
 [tool.ruff.lint]
 select = [

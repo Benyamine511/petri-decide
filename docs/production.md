@@ -69,7 +69,19 @@ replayed: *at least once*; wrap side effects in `Idempotent`, see
 a given `run_id`: a system lock (`flock` on POSIX, `msvcrt.locking` on Windows), released
 automatically if the process dies; a second concurrent `run`/`resume` raises
 `RunLockedError` naming the holder. The folder must be on a file system that passes the
-locks on (local disk, NFSv4; some SMB mounts do not). `run_many(..., concurrency=4)` and
+locks on (local disk, NFSv4; some SMB mounts do not).
+
+**Limits of the lock** (0.7.0, documented): it protects one folder seen by the processes
+of **one** host, or several hosts on a file system whose locks are reliable. It is not a
+distributed lock: NFSv3 without `lockd`, SMB mounts without byte-range locks, FUSE
+mounts of object storage (S3, GCS, Azure Blob) and a folder synchronized between
+machines (Dropbox, rsync) do not pass it on, and two hosts can then run the same
+`run_id` at once (double execution, two audits for one run). In a multi-host deployment,
+give each `run_id` to one consumer upstream (a queue partitioned by `run_id`, a
+database row taken with `SELECT ... FOR UPDATE SKIP LOCKED`) and keep
+`FileCheckpointStore` on a local disk, or implement a `CheckpointStore` with
+`claim`/`release` backed by your database. A lock lost with its host (network partition)
+is released by the OS only when the process dies. `run_many(..., concurrency=4)` and
 `run --concurrency N` run several runs in parallel within a process (`run_many` reads
 its inputs lazily, at most `2 × concurrency` in flight). Parallel executors of a batch
 share **one thread pool per orchestrator** (`max_workers`), released by `close()`.
@@ -152,6 +164,59 @@ data) through the `TracerProvider` that your application configures
 of fallbacks (`reason` `below_tau`, redirections by constraint), run duration,
 `RunLockedError`.
 
+### Metrics without OpenTelemetry (0.7.0)
+
+```python
+from petri_decide import JsonlAuditSink, MetricsSink, Orchestrator
+
+metrics = MetricsSink()
+orch = Orchestrator("workflow.yaml", audit=[JsonlAuditSink("audit.jsonl"), metrics])
+orch.run("Compare les offres A et B et recommande la meilleure.")
+snapshot = metrics.snapshot()  # dict; metrics.prometheus() for a /metrics endpoint
+```
+
+`MetricsSink` aggregates the audit events (counts and histograms, keyed by names of the
+configuration, never a request text): per transition, executions, failures **by error
+type**, latency histogram; per decision point, decisions, automatic routes, fallbacks
+and count per reason; flags raised (`pii`, `secret`...); retries (an execution started
+again in the same run; replays after a resumption are not counted); runs started,
+resumed, finished per final state, with their latency. Memory is bounded
+(`max_in_flight` runs followed at once). The latency of a transition is that of its
+executor (the configuration maps one to the other).
+
+**Saturation of the batch pool**: `orch.stats` adds `batch_pool_workers`
+(`max_workers`), `batch_pool_tasks` (executions run in parallel on it), `batch_pool_waits`
+and `batch_pool_wait_ms` (executions that waited for a free worker, and how long),
+`batch_pool_peak` (most workers busy at once). Waits growing with the traffic mean
+`max_workers` is too low: size it at least `concurrency × width of the widest
+fan-out`.
+
+### Load measures (0.7.0)
+
+`python benchmarks/load.py` runs the claims example (fan-out, fan-in, two decision
+points, payment) with executors that wait like a remote service. Measured on one
+4-core Linux container, Python 3.13, `max_workers=8`, 200 runs per row:
+
+| Scenario | Concurrency | Throughput | Run p50 | Run p95 | Pool waits |
+|---|---|---|---|---|---|
+| executors without delay | 1 | 736 run/s | 1.2 ms | 2.0 ms | 1/300 |
+| executors without delay | 8 | 859 run/s | 9.3 ms | 15.8 ms | 212/300 |
+| executors 20 ms | 1 | 17.5 run/s | 62 ms | 83 ms | 0/76 |
+| executors 20 ms | 8 | 134 run/s | 62 ms | 84 ms | 25/300 |
+| executors 20 ms | 32 | 238 run/s | 146 ms | 171 ms | 300/300 (23.6 s) |
+| coverage service down (20 ms timeout) | 8 | 181 run/s | 42 ms | 64 ms | 47/300 |
+
+Reading: the framework costs about **1.2 ms of CPU per run** of this workflow (4.8 ms
+before 0.7.0: two thirds went into the PII detector, which checked the same request
+text for every executor; its result is now cached per text fingerprint, without the
+text). The CPU part is serialized by the GIL, so concurrency helps for executors that
+wait (I/O), not for the framework itself. At concurrency 32 with 8 workers, every
+parallel execution waits for a worker and p50 doubles: the saturation shows in
+`batch_pool_waits`. With the coverage service down, the 150 fan-out runs take the
+degraded branch to the expert review and still end paid; the failures are counted as
+`ConnectionError` on `check_coverage`. These figures are for this machine and this
+workflow; measure yours with the same script.
+
 ## Logging
 
 petri-decide logs through the standard `logging` module, under the `petri_decide`
@@ -175,7 +240,7 @@ fallback), execution failure, hook failure and egress block, and at `ERROR` a fa
 without `on_failure` that stops a run, with the `run_id`, the point or transition and
 the error **type**. `orch.stats` counts them (`runs`, `router_errors`,
 `execution_failures`, `hook_failures`, `egress_blocked`, `fatal_failures`, and since 0.7.0
-`output_redacted`, `output_review`): alert when
+`output_redacted`, `output_review` and the `batch_pool_*` gauges): alert when
 `router_errors` grows, which means the traffic goes to the fallback (model not loaded,
 corrupted file...).
 

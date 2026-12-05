@@ -216,6 +216,10 @@ calibration (`--conformal --alpha 0.05`, see
 ~30 examples per label, in `--mode global` (the default `mondrian` mode then sends almost
 everything to the fallback).
 
+Then measure the full gate on the cases that are hard for your domain (negations,
+paraphrases, typos, several causes, out of scope) with `petri-decide evaluate`: see
+[Routing](routing.md#evaluating-the-routing-070).
+
 ## 5. Recalibrate
 
 At each change of model, descriptions, labels, instruction or type of requests. Do not

@@ -23,6 +23,7 @@ from .events import (
     AuditSink,
 )
 from .hashing import sha256_text, stable_hash
+from .metrics import MetricsSink
 from .otel import OtelObserver
 from .sinks import DbApiAuditSink, JsonlAuditSink, MemoryAuditSink
 
@@ -45,6 +46,7 @@ __all__ = [
     "FileMode",
     "JsonlAuditSink",
     "MemoryAuditSink",
+    "MetricsSink",
     "OtelObserver",
     "RunStatus",
     "resolve_audit_key",

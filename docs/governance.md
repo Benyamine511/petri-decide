@@ -119,7 +119,41 @@ key); on the command line, `audit-verify --key-env OTHER_VARIABLE`.
   compare `report.runs` to your source of truth. Audits written before 0.6.0 have no
   counter: deleting a whole run stays undetectable there.
 - The end of a step interrupted by a crash (events emitted after the last checkpoint)
-  cannot be verified: these events are not part of the path finally followed.
+  cannot be verified: these events are not part of the path finally followed. Calls made
+  by such a step are counted nowhere (see
+  [Persistence](persistence.md#semantics)): an `execution_started` without its `fired`
+  before `run_resumed` marks them.
+- **Permissions** (0.7.0): `JsonlAuditSink` creates the file and its head `0600` and
+  tightens an existing file on first write (POSIX); `mode=0o640` gives read access to a
+  group, `mode=None` keeps the 0.6 behavior.
+
+### Keeping the head out of reach (write-once storage)
+
+The head detects the runs cut off the end of the file, but a person able to roll back
+**both** the file and its head to an earlier state is not detected from them alone
+(pinned by a test). To close that gap, copy the head where that person cannot rewrite
+it, then verify against the copy:
+
+<!-- doc-test: fragment (context variables: sink, put_object, bucket) -->
+```python
+import json
+import time
+
+head = sink.head  # {"format": ..., "instances": {...}}
+# after each batch, or every N minutes: one object per copy, never overwritten
+put_object(bucket, f"audit-head/{time.time_ns()}.json", json.dumps(head))
+```
+
+```bash
+petri-decide audit-verify audit.jsonl --head latest-exported-head.json
+```
+
+Suitable destinations: an object store with retention lock (S3 Object Lock in
+*compliance* mode, Azure immutable blob storage, GCS bucket lock), an append-only table
+that the writer cannot update or delete (database grants), or a WORM log service. The
+window of exposure is the time between two copies: what an attacker rolls back within it
+is not detected. The key (`PETRI_AUDIT_KEY`) must stay out of reach of whoever can write
+the audit, or the whole chain can be recomputed.
 - An audit file written by 0.3.0 (without `hash`) is reported as "unchained event".
 
 ## Destinations

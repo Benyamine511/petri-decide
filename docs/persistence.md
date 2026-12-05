@@ -20,8 +20,20 @@ On the command line: `petri-decide run ... --checkpoints FOLDER`, then
 ## Semantics
 
 - **At least once**: the step in progress at the time of the crash is replayed. An
-  executor with an external side effect (payment, sending) must be idempotent, for
-  example by using `task.run_id` as an idempotency key.
+  executor with an external side effect (payment, sending) must be idempotent: wrap it
+  in `Idempotent`, or pass `task.idempotency_key` to the external API (0.7.0; see
+  [Idempotent external effects](idempotency.md)).
+- **Calls of an interrupted step** (0.7.0, clarified): `result.calls`, `net.max_calls`
+  and the `calls` of the audit count the calls of **completed** steps. A call made by a
+  step that the crash interrupted is counted nowhere, and the replayed step calls again:
+  a run can make up to `max_calls` of that step more real calls per crash. The audit
+  shows it: an `execution_started` with no `fired` for it before `run_resumed`. For
+  billing and quotas, the provider's own count is the reference; `Idempotent` avoids the
+  second call for effects.
+- **Permissions** (0.7.0): the folder is `0700` and checkpoints and lock files `0600`
+  (POSIX); an existing folder with broader permissions is tightened on first use.
+  `FileCheckpointStore(folder, private=False)` leaves a folder shared with a group as
+  it is. On Windows, protect the folder with its ACLs.
 - A finished run is never replayed: `resume` returns its result.
 - If the configuration (or a calibration) changed since the checkpoint, `resume` refuses;
   `force=True` (`--force`) overrides it knowingly.

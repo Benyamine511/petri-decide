@@ -53,6 +53,40 @@ an empty output no longer ends on a success: read
 - **Built-in `secret` detector**: credentials in a documented format (PEM private keys,
   AWS, Google, GitHub, GitLab, Slack, Stripe keys, `sk-` API keys, JWT, `password=`...).
 
+- **Routing evaluation** (`petri-decide evaluate CONFIG EVAL [--router ...]`,
+  `petri_decide.routing.evaluate_routing`): the full gate on a labeled set with case
+  families; coverage, fallback rate, wrong automatic routes, accuracy of the automatic
+  routes with its 95 % lower bound, precision and recall per label, per-family results,
+  confusion matrix; acceptable label lists for multi-cause requests; routers compared on
+  the same set. French claims set `examples/claims/routing_eval.jsonl` (negations,
+  paraphrases, typos, ambiguities, multi-label, out of scope). Measured with the keyword
+  router: 3 wrong automatic routes out of 45, all on negations (docs/routing.md).
+
+- **Private audit and checkpoint files**: `JsonlAuditSink(..., mode=0o600)` creates the
+  audit file and its head owner-only and tightens an existing file on first write
+  (`mode=None`: 0.6 behavior); `FileCheckpointStore(..., private=True)` makes the folder
+  `0700` (an existing one is tightened) and lock files `0600`; POSIX only.
+- **Hardening documented and tested**: attack matrix on a signed audit (modification,
+  deletion, truncation, rollback of the file alone, wrong key: detected; rollback of the
+  file **and** its head together: not detected without an exported head, pinned by a
+  test); write-once storage of the head; calls of a step interrupted by a crash counted
+  nowhere (tested with a real crashing process, visible in the audit); limits of the
+  local lock on distributed storage; prompt-injection section in SECURITY.md.
+
+- **Observability**: `MetricsSink` (audit sink: latency per transition, failures by
+  error type, fallbacks per point and reason, flags, retries, resumes, final states,
+  Prometheus text); `orch.stats` reports the saturation of the shared batch pool
+  (`batch_pool_workers`, `_tasks`, `_waits`, `_wait_ms`, `_peak`); load test
+  `benchmarks/load.py` (slow executors, unavailable dependency, concurrency 1 to 32),
+  results in docs/production.md.
+
+### Performance
+
+- The built-in `pii` detector caches its result per BLAKE2b fingerprint of the text
+  (4096 entries, the text is not kept; `clear_detection_cache()`): measured, it took two
+  thirds of the CPU of a run because the same request text was checked for every
+  executor. Claims example: 4.8 ms → 1.2 ms of CPU per run, 209 → 772 runs/s.
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places

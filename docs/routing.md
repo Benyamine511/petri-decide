@@ -537,6 +537,58 @@ can carry several intents, model them as separate decision points (each with its
 labels and fallback), or route to a human review when the conformal set has several
 labels (`conformal_ambiguous`).
 
+## Evaluating the routing (0.7.0)
+
+`calibrate` measures the router alone to choose `tau`; `evaluate` measures what the
+**full gate** does (tau, detectors, constraints, conformal set) on a labeled set, the
+way production will see it:
+
+```bash
+petri-decide evaluate examples/claims/claims.yaml examples/claims/routing_eval.jsonl
+petri-decide evaluate workflow.yaml eval.jsonl --router keyword --router gliner --json
+```
+
+Each line is `{"text", "label", "tags"}`: `label` is the expected label, a list of
+acceptable labels (a request with several causes) or `fallback` (a human must decide:
+ambiguous or out-of-scope request); `tags` name the case families reported separately
+(`negation`, `paraphrase`, `typo`, `ambiguity`, `multi_label`, `out_of_scope`...). Each
+case ends **routed right**, **routed wrong** (a label not expected, or an automatic route
+where a human was expected: the error that costs, executed without anyone looking) or
+**not routed** (fallback or error transition: it costs a review). The report gives the
+coverage, the fallback rate, the wrong automatic routes, the accuracy of the automatic
+routes with its 95 % Wilson lower bound, precision and recall per label, the results per
+family and the confusion matrix (counts only, no request text). `--router` replaces the
+point's router (a type or a JSON mapping, repeatable) to compare routers on the same
+set; a router whose extra or model cannot be loaded is reported unavailable.
+
+**A routing score is not a probability that the business decision is right.** It ranks
+the labels for one router; the rates of the report hold for cases like those of the set,
+not for others. Keep the fallback to a human, size `tau` or the conformal `alpha` on
+the wrong automatic routes you accept, and add the families that fail to the set rather
+than rules to the router.
+
+The claims example (`examples/claims/routing_eval.jsonl`, 45 French cases) measured with
+the `keyword` router of `claims.yaml` (0.7.0):
+
+| Family | Cases | Right | Wrong | Fallback |
+|---|---|---|---|---|
+| nominal | 8 | 8 | 0 | 0 |
+| negation ("Aucun incendie…", "Ce n'est pas un bris de glace…") | 8 | 1 | 3 | 4 |
+| paraphrase | 8 | 0 | 0 | 8 |
+| typo | 6 | 1 | 0 | 5 |
+| ambiguity | 5 | 0 | 0 | 5 |
+| multi_label | 5 | 2 | 0 | 3 |
+| out_of_scope | 5 | 0 | 0 | 5 |
+
+Overall: 33 % routed automatically, 80 % of them right (95 % lower bound 55 %), 3 wrong
+automatic routes out of 45, all on negations: a keyword router sees "incendie" in
+"Aucun incendie" and has no way to read the negation. Paraphrases and typos go to the
+fallback (a review, not an error). This is why keyword routing is for trials and
+sharply worded requests; a model router must be measured on the same set before it
+replaces it (`--router gliner` or `gliner-onnx`, with the extra installed and the model
+reachable: the measure above could not include them, the model hub was not reachable
+from the environment where it was taken).
+
 ## Several decision points
 
 `routing` accepts a list. Example: triage at the entrance, then a decision on the summary
