@@ -250,3 +250,24 @@ def test_error_summary_of_server_failures(detail, expected):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         assert expected in summarize_error(detail)
+
+
+def test_on_windows_the_audit_file_is_closed_between_events(tmp_path, monkeypatch):
+    """Windows refuses to move an open file: log rotation needs it closed (0.6.1).
+
+    Red on 0.6.0 (CI windows-latest): ``rename`` raised ``PermissionError`` (WinError 32)
+    while the sink held the file, so the documented log rotation did not work there.
+    """
+    from petri_decide.audit import sinks
+
+    monkeypatch.setattr(sinks, "_KEEP_FILE_OPEN", False, raising=False)
+    path = tmp_path / "a.jsonl"
+    sink = JsonlAuditSink(path, fsync=False)
+    orch = Orchestrator(TEMPLATE, executors={"llm": ok_llm}, audit=sink, audit_key=KEY)
+    orch.run(COMPLEX, run_id="r1")
+    assert sink._handle is None  # nothing held between events
+    path.rename(tmp_path / "a.jsonl.1")
+    orch.run(COMPLEX, run_id="r2")
+    sink.close()
+    assert verify_audit(path, key=KEY, allow_incomplete=True).ok
+    assert verify_audit(tmp_path / "a.jsonl.1", key=KEY, allow_incomplete=True).ok
