@@ -16,6 +16,7 @@ from ..execution.egress import (
     EgressGuard,
     declared_local,
     guard_wanted,
+    protective_instance,
     sends_to_llm,
 )
 from ..execution.factory import build_executor
@@ -160,8 +161,9 @@ def build_egress_guard(
 ) -> tuple[EgressGuard, frozenset[str]]:
     """Egress guard (0.6.0): protective detectors and guarded executors.
 
-    Protective detectors: those used by a constraint of their point, plus ``pii`` and
-    ``gliner-entities`` wherever they are declared; the built-in ``pii`` detector when
+    Protective detectors: those used by a constraint of their point, plus ``pii`` and the
+    built-in model detectors (``gliner-entities``, ``token-pii``) wherever they are
+    declared, whatever their name (0.7.0); the built-in ``pii`` detector when
     there is none. Guarded executors: all of them, except those declaring
     ``sends_to_llm = False`` and the explicit exemptions (see :mod:`.execution.egress`).
     """
@@ -173,7 +175,7 @@ def build_egress_guard(
     for gate in gates.values():
         protective = {c.when for c in gate.point.constraints} | PROTECTIVE_DETECTORS
         for name, detector in gate.detectors.items():
-            if name in protective:
+            if name in protective or protective_instance(detector):
                 detectors.setdefault(name, detector)
     guarded = frozenset(
         name
@@ -225,7 +227,7 @@ def egress_warnings(
         and not any(BUILTIN_GUARD in gate.detectors for gate in gates.values())
     ):
         warnings.append(
-            "egress guard: no protective detector declared (pii, gliner-entities or a "
+            "egress guard: no protective detector declared (pii, gliner-entities, token-pii or a "
             "detector used by a constraint): the built-in pii detector guards the executors"
         )
     for gate in gates.values():

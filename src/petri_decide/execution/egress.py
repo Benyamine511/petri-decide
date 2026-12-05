@@ -6,7 +6,8 @@ second label on the same transition, a hook that rewrites the text after the gat
 re-injected through the error feedback, the ``field`` option, a tampered checkpoint.
 
 The orchestrator therefore runs the **protective detectors** of the workflow (those
-used by a constraint, plus ``pii`` and ``gliner-entities`` wherever they are declared) on
+used by a constraint, plus ``pii`` and the built-in model detectors ``gliner-entities`` and
+``token-pii`` wherever they are declared, whatever their name) on
 the exact user content an LLM executor is about to send. If a flag is raised, nothing is
 sent: the execution fails with :class:`~petri_decide.errors.EgressBlocked` and the net
 decides what comes next (``on_failure``), as for any failure.
@@ -63,12 +64,27 @@ __all__ = [
     "egress_flags",
     "guard_wanted",
     "outgoing_text",
+    "protective_instance",
     "sends_to_llm",
     "serialize_data",
 ]
 
-PROTECTIVE_DETECTORS = frozenset({"pii", "gliner-entities"})
-"""Detectors that protect the egress wherever they are declared, even without constraint."""
+PROTECTIVE_DETECTORS = frozenset({"pii", "gliner-entities", "token-pii"})
+"""Detector names that protect the egress wherever they are declared, even without
+constraint. 0.7.0: an instance of a built-in model detector (``gliner-entities``,
+``token-pii``) protects it whatever its name (see :func:`protective_instance`)."""
+
+
+def protective_instance(detector: object) -> bool:
+    """True for a built-in model detector (``gliner-entities``, ``token-pii``).
+
+    Whatever the name it is declared under (0.7.0: ``pii_ner: {type: gliner-entities}``
+    without constraint did not guard the egress in 0.6.0).
+    """
+    from ..routing.entities import GlinerEntitiesDetector
+    from ..routing.token_pii import TokenPiiDetector
+
+    return isinstance(detector, GlinerEntitiesDetector | TokenPiiDetector)
 
 
 def sends_to_llm(executor: object) -> bool:

@@ -16,7 +16,14 @@ import pytest
 
 from petri_decide.routing.token_pii import TokenSpan, aggregate_simple
 
-ID2LABEL = {0: "O", 1: "B-GIVEN_NAME", 2: "I-GIVEN_NAME", 3: "B-SURNAME", 4: "I-SURNAME", 5: "EMAIL"}
+ID2LABEL = {
+    0: "O",
+    1: "B-GIVEN_NAME",
+    2: "I-GIVEN_NAME",
+    3: "B-SURNAME",
+    4: "I-SURNAME",
+    5: "EMAIL",
+}
 
 
 def row(index: int, high: float = 5.0) -> list[float]:

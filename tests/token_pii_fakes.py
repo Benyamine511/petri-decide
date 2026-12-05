@@ -15,12 +15,48 @@ import sys
 import types
 from pathlib import Path
 
-TYPES = (
-    "ACCOUNT_NUMBER AGE API_KEY BUILDING_NUMBER CITY COMPANY_NAME COUNTRY CREDIT_DEBIT_CARD CUSTOMER_ID CVV "
-    "DATE DATE_OF_BIRTH DRIVERS_LICENSE EMAIL EMPLOYEE_ID FAX_NUMBER GENDER GIVEN_NAME GOVERNMENT_ID IBAN "
-    "LICENSE_PLATE MAC_ADDRESS MEDICAL_RECORD_NUMBER PASSPORT PASSWORD PHONE PIN ROUTING_NUMBER "
-    "SECONDARY_ADDRESS SSN STATE STREET_ADDRESS STREET_NAME SURNAME SWIFT_BIC TAX_ID TIME URL USERNAME ZIP_CODE"
-).split()
+TYPES = [
+    "ACCOUNT_NUMBER",
+    "AGE",
+    "API_KEY",
+    "BUILDING_NUMBER",
+    "CITY",
+    "COMPANY_NAME",
+    "COUNTRY",
+    "CREDIT_DEBIT_CARD",
+    "CUSTOMER_ID",
+    "CVV",
+    "DATE",
+    "DATE_OF_BIRTH",
+    "DRIVERS_LICENSE",
+    "EMAIL",
+    "EMPLOYEE_ID",
+    "FAX_NUMBER",
+    "GENDER",
+    "GIVEN_NAME",
+    "GOVERNMENT_ID",
+    "IBAN",
+    "LICENSE_PLATE",
+    "MAC_ADDRESS",
+    "MEDICAL_RECORD_NUMBER",
+    "PASSPORT",
+    "PASSWORD",
+    "PHONE",
+    "PIN",
+    "ROUTING_NUMBER",
+    "SECONDARY_ADDRESS",
+    "SSN",
+    "STATE",
+    "STREET_ADDRESS",
+    "STREET_NAME",
+    "SURNAME",
+    "SWIFT_BIC",
+    "TAX_ID",
+    "TIME",
+    "URL",
+    "USERNAME",
+    "ZIP_CODE",
+]
 """The 40 types of Wismut/nym-pii-multilingual (its config.json)."""
 LABELS = ["O", *(f"{bi}-{t}" for t in TYPES for bi in "BI")]
 GIVEN = {"Jean", "Marie", "john", "Victor"}
@@ -90,7 +126,9 @@ def install(monkeypatch, seen: dict) -> None:
 
     class InferenceSession:
         def __init__(self, path, sess_options=None, providers=None):
-            seen.setdefault("sessions", []).append((Path(path).name, sess_options.intra_op_num_threads, providers))
+            seen.setdefault("sessions", []).append(
+                (Path(path).name, sess_options.intra_op_num_threads, providers)
+            )
 
         def run(self, names, feeds):
             seen.setdefault("feeds", []).append(sorted(feeds))
@@ -111,17 +149,27 @@ def install(monkeypatch, seen: dict) -> None:
         types.SimpleNamespace(InferenceSession=InferenceSession, SessionOptions=SessionOptions),
     )
     # pytest.approx inspects sys.modules["numpy"]: the tests using these fakes compare rounded floats.
-    monkeypatch.setitem(sys.modules, "numpy", types.SimpleNamespace(array=lambda x, dtype=None: x, int64="int64"))
-    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(hf_hub_download=hf_hub_download))
+    monkeypatch.setitem(
+        sys.modules, "numpy", types.SimpleNamespace(array=lambda x, dtype=None: x, int64="int64")
+    )
+    monkeypatch.setitem(
+        sys.modules, "huggingface_hub", types.SimpleNamespace(hf_hub_download=hf_hub_download)
+    )
 
 
-def write_model(directory: Path, *, model_file: str = "model.onnx", labels=LABELS, config=None) -> dict[str, str]:
+def write_model(
+    directory: Path, *, model_file: str = "model.onnx", labels=LABELS, config=None
+) -> dict[str, str]:
     """A fake token-classification export; returns the sha256 of its files."""
     directory.mkdir(parents=True, exist_ok=True)
-    cfg = config if config is not None else {
-        "architectures": ["ModernBertForTokenClassification"],
-        "id2label": {str(i): label for i, label in enumerate(labels)},
-    }
+    cfg = (
+        config
+        if config is not None
+        else {
+            "architectures": ["ModernBertForTokenClassification"],
+            "id2label": {str(i): label for i, label in enumerate(labels)},
+        }
+    )
     (directory / "config.json").write_text(json.dumps(cfg), encoding="utf-8")
     (directory / "tokenizer.json").write_text("{}", encoding="utf-8")
     (directory / model_file).write_bytes(b"fake onnx " + model_file.encode())

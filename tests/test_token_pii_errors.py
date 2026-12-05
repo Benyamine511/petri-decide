@@ -55,7 +55,9 @@ def test_missing_extra_is_reported_at_construction(seen, monkeypatch, module, ba
     monkeypatch.setitem(sys.modules, "transformers", object())
     monkeypatch.setitem(sys.modules, "torch", object())
     monkeypatch.setitem(sys.modules, module, None)
-    with pytest.raises(ConfigError, match=rf"detectors\.pii .*module '{module}' not found.*{extra}"):
+    with pytest.raises(
+        ConfigError, match=rf"detectors\.pii .*module '{module}' not found.*{extra}"
+    ):
         TokenPiiDetector(name="pii", backend=backend)
 
 
@@ -67,7 +69,9 @@ def test_a_local_model_does_not_need_huggingface_hub(seen, local, monkeypatch):
 def test_wrong_sha256_is_refused_before_loading(seen, local):
     path, digests = local
     detector = TokenPiiDetector(model=path, labels=LABELS, sha256={"model.onnx": "0" * 64})
-    with pytest.raises(ConfigError, match=r"token-pii\.sha256: model\.onnx does not match its sha256"):
+    with pytest.raises(
+        ConfigError, match=r"token-pii\.sha256: model\.onnx does not match its sha256"
+    ):
         detector.load()
     assert "sessions" not in seen and "tokenizers" not in seen  # nothing was loaded
     good = TokenPiiDetector(model=path, labels=LABELS, sha256=digests)
@@ -92,7 +96,10 @@ def test_a_gliner_v1_model_gets_a_clear_message(seen, tmp_path):
     directory.mkdir()
     (directory / "gliner_config.json").write_text("{}", encoding="utf-8")
     (directory / "pytorch_model.bin").write_bytes(b"x")
-    with pytest.raises(ConfigError, match=r"config\.json, tokenizer\.json, model\.onnx not found.*GLiNER \(v1\) model"):
+    with pytest.raises(
+        ConfigError,
+        match=r"config\.json, tokenizer\.json, model\.onnx not found.*GLiNER \(v1\) model",
+    ):
         TokenPiiDetector(model=str(directory), labels=LABELS).load()
 
 
@@ -100,7 +107,10 @@ def test_a_gliner_v1_model_gets_a_clear_message(seen, tmp_path):
     "config",
     [
         {"architectures": ["BertModel"], "id2label": {"0": "O", "1": "B-GIVEN_NAME"}},
-        {"architectures": ["BertForTokenClassification"], "id2label": {"0": "LABEL_0", "1": "LABEL_1"}},
+        {
+            "architectures": ["BertForTokenClassification"],
+            "id2label": {"0": "LABEL_0", "1": "LABEL_1"},
+        },
         {"architectures": ["BertForTokenClassification"]},
         ["not", "a", "mapping"],
     ],
@@ -119,7 +129,9 @@ def test_an_unreadable_config_is_refused(seen, tmp_path):
 
 
 def test_labels_unknown_to_the_model_are_refused(seen, local):
-    detector = TokenPiiDetector(model=local[0], labels={"NAME": "personne", "GIVEN_NAME": "personne"})
+    detector = TokenPiiDetector(
+        model=local[0], labels={"NAME": "personne", "GIVEN_NAME": "personne"}
+    )
     with pytest.raises(ConfigError, match=r"options\.labels: \['NAME'\] not produced by the model"):
         detector.load()
 
@@ -128,7 +140,10 @@ def test_hub_failure_unpinned_warning_and_strict_mode(seen, monkeypatch):
     with pytest.warns(SupplyChainWarning, match="org/other without revision"):
         detector = TokenPiiDetector(model="org/other", labels=LABELS)
     assert "without revision" in str(detector.supply_chain_warning)
-    with pytest.raises(ConfigError, match=r"cannot get config\.json from org/other at revision None: FileNotFoundError: 404"):
+    with pytest.raises(
+        ConfigError,
+        match=r"cannot get config\.json from org/other at revision None: FileNotFoundError: 404",
+    ):
         detector.load()
     monkeypatch.setenv("PETRI_DECIDE_STRICT_SUPPLY_CHAIN", "1")
     with pytest.raises(ConfigError, match="strict mode"):
@@ -139,7 +154,15 @@ def test_hub_failure_unpinned_warning_and_strict_mode(seen, monkeypatch):
 
 def test_hub_files_in_a_subfolder(seen, tmp_path):
     fakes.write_model(tmp_path / "hub" / "onnx", model_file="m.onnx")
-    detector = TokenPiiDetector(model="org/x", revision="b" * 40, labels=LABELS, subfolder="onnx", model_file="m.onnx")
+    detector = TokenPiiDetector(
+        model="org/x", revision="b" * 40, labels=LABELS, subfolder="onnx", model_file="m.onnx"
+    )
     assert detector("je suis Jean Dupont") is True
-    assert {f for _, f, _ in seen["downloads"]} == {"onnx/m.onnx", "onnx/tokenizer.json", "onnx/config.json"}
-    assert json.loads((tmp_path / "hub" / "onnx" / "config.json").read_text())["id2label"]["0"] == "O"
+    assert {f for _, f, _ in seen["downloads"]} == {
+        "onnx/m.onnx",
+        "onnx/tokenizer.json",
+        "onnx/config.json",
+    }
+    assert (
+        json.loads((tmp_path / "hub" / "onnx" / "config.json").read_text())["id2label"]["0"] == "O"
+    )

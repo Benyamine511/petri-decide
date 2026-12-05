@@ -123,7 +123,12 @@ DEFAULT_FLAG: tuple[str, ...] = (_P,)
 DEFAULT_PERSON_LABEL = _P
 BACKENDS = ("onnx", "transformers")
 _ONNX_FILES = ("config.json", "tokenizer.json")
-_TRANSFORMERS_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors")
+_TRANSFORMERS_FILES = (
+    "config.json",
+    "tokenizer.json",
+    "tokenizer_config.json",
+    "model.safetensors",
+)
 _EXTRAS = {
     "onnx": ("token-pii", ("onnxruntime", "tokenizers", "numpy"), "onnxruntime, tokenizers, numpy"),
     "transformers": ("token-pii-torch", ("transformers", "torch"), "transformers, PyTorch"),
@@ -209,8 +214,11 @@ def aggregate_simple(
 
 
 class TokenEntity(NamedTuple):
-    """An entity found by the model: its label, our category (``None``: unmapped), text,
-    offsets in the (normalized) text and score."""
+    """An entity found by the model.
+
+    Its label, our category (``None``: unmapped), text, offsets in the (normalized) text
+    and score.
+    """
 
     label: str
     category: str | None
@@ -440,8 +448,7 @@ def _local_files(model: str, subfolder: str, files: Sequence[str], where: str) -
     missing = [name for name in files if not (directory / name).is_file()]
     if missing:
         raise ConfigError(
-            f"{where}: {', '.join(missing)} not found in {directory}: "
-            + _format_hint(directory)
+            f"{where}: {', '.join(missing)} not found in {directory}: " + _format_hint(directory)
         )
     return directory
 
@@ -629,11 +636,12 @@ def _model_file(value: Any, backend: str, default: bool, at: str) -> str:
         return "model.safetensors"
     if value is None:
         return "model_int8.onnx" if default else "model.onnx"
-    if not isinstance(value, str) or not value or value != PurePosixPath(value).name or "\\" in value:
+    name = value if isinstance(value, str) else ""
+    if not name or "\\" in name or name != PurePosixPath(name).name:
         raise ConfigError(f"{at}.model_file: file name expected, got {value!r}")
-    if not value.endswith(".onnx"):
+    if not name.endswith(".onnx"):
         raise ConfigError(f"{at}.model_file: .onnx file expected, got {value!r}")
-    return value
+    return name
 
 
 def _labels(value: Any, at: str) -> dict[str, str]:

@@ -54,7 +54,11 @@ def local(tmp_path):
 
 def test_defaults_are_the_study_ones(seen):
     detector = TokenPiiDetector()
-    assert (detector.model, detector.revision, detector.backend) == (DEFAULT_MODEL, DEFAULT_REVISION, "onnx")
+    assert (detector.model, detector.revision, detector.backend) == (
+        DEFAULT_MODEL,
+        DEFAULT_REVISION,
+        "onnx",
+    )
     assert DEFAULT_MODEL == "Wismut/nym-pii-multilingual"
     assert DEFAULT_REVISION == "0ed0242d67a30ca6a83e5f118506ff1e1daf83ca"
     assert (detector.subfolder, detector.model_file) == ("int8", "model_int8.onnx")
@@ -65,14 +69,21 @@ def test_defaults_are_the_study_ones(seen):
     assert not detector.loaded
     described = detector.describe()
     assert described["type"] == "token-pii" and described["flag"] == ["personne"]
-    assert described["revision"] == DEFAULT_REVISION and described["sha256"] == DEFAULT_SHA256["onnx"]
+    assert (
+        described["revision"] == DEFAULT_REVISION and described["sha256"] == DEFAULT_SHA256["onnx"]
+    )
 
 
 def test_default_labels_map_the_model_types_to_our_categories():
     assert DEFAULT_LABELS["GIVEN_NAME"] == DEFAULT_LABELS["SURNAME"] == "personne"
     assert DEFAULT_LABELS["IBAN"] == "iban" and DEFAULT_LABELS["SSN"] == "numero_securite_sociale"
-    assert DEFAULT_LABELS["STREET_ADDRESS"] == "adresse" and DEFAULT_LABELS["PASSPORT"] == "numero_identite"
-    assert "CITY" not in DEFAULT_LABELS and "DATE" not in DEFAULT_LABELS  # not personal on their own
+    assert (
+        DEFAULT_LABELS["STREET_ADDRESS"] == "adresse"
+        and DEFAULT_LABELS["PASSPORT"] == "numero_identite"
+    )
+    assert (
+        "CITY" not in DEFAULT_LABELS and "DATE" not in DEFAULT_LABELS
+    )  # not personal on their own
     assert set(DEFAULT_LABELS) <= set(fakes.TYPES)
 
 
@@ -81,7 +92,11 @@ def test_rules_first_then_the_model_downloaded_at_the_pinned_revision(seen):
     assert detector(EMAIL) is True
     assert "downloads" not in seen and not detector.loaded  # rules matched: no model pass
     assert detector(NAME) is True
-    assert {f for _, f, _ in seen["downloads"]} == {"int8/config.json", "int8/tokenizer.json", "int8/model_int8.onnx"}
+    assert {f for _, f, _ in seen["downloads"]} == {
+        "int8/config.json",
+        "int8/tokenizer.json",
+        "int8/model_int8.onnx",
+    }
     assert {(r, v) for r, _, v in seen["downloads"]} == {(DEFAULT_MODEL, DEFAULT_REVISION)}
     assert seen["sessions"] == [("model_int8.onnx", 0, ["CPUExecutionProvider"])]
     assert seen["no_truncation"] and seen["no_padding"]
@@ -206,7 +221,9 @@ def test_yaml_declaration_is_checked_at_load_time():
 
 def test_orchestrator_uses_it_and_can_replace_the_builtin_pii(seen):
     config = config_with({"type": "token-pii"}, name="pii", detectors=["pii"])
-    orchestrator = Orchestrator(config, router=FixedRouter({"auto": 0.9, "manuel": 0.1}), require_verified=False)
+    orchestrator = Orchestrator(
+        config, router=FixedRouter({"auto": 0.9, "manuel": 0.1}), require_verified=False
+    )
     assert isinstance(orchestrator.gates["tri"].detectors["pii"], TokenPiiDetector)
     assert orchestrator.decide(NAME).flags == ("pii",)
     assert orchestrator.decide(EMAIL).flags == ("pii",)  # the rules still run
