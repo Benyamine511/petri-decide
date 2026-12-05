@@ -63,8 +63,11 @@ licence plate, IP address), and anything that needs understanding the meaning (u
 
 from __future__ import annotations
 
+import hashlib
 import itertools
 import re
+import threading
+from collections import OrderedDict
 from collections.abc import Callable
 
 from ._pii_numbers import card_number_ok, has_grouped_number
@@ -74,7 +77,9 @@ from ._secrets import detect_secret
 
 __all__ = [
     "BUILTIN_DETECTORS",
+    "PII_CACHE_SIZE",
     "Detector",
+    "clear_detection_cache",
     "detect_pii",
     "detection_variants",
     "iban_ok",
@@ -424,11 +429,27 @@ def _detect_raw(text: str) -> bool:
     return any(rule(text) for rule in _RULES)
 
 
+PII_CACHE_SIZE = 4096
+"""Results of :func:`detect_pii` kept, keyed by a 128-bit BLAKE2b fingerprint of the text
+(0.7.0): the same request text is checked once per executor and per output, which took
+2/3 of the CPU of a run (benchmarks/load.py). The texts themselves are not kept."""
+
+_PII_CACHE: OrderedDict[bytes, bool] = OrderedDict()
+_PII_CACHE_LOCK = threading.Lock()
+
+
+def clear_detection_cache() -> None:
+    """Empty the cache of :func:`detect_pii`."""
+    with _PII_CACHE_LOCK:
+        _PII_CACHE.clear()
+
+
 def detect_pii(text: str) -> bool:
     """True if ``text`` seems to contain personal data (see the module).
 
     The rules are applied to the raw text, then to its normalized variants
-    (:func:`detection_variants`).
+    (:func:`detection_variants`). The result is cached per text fingerprint
+    (:data:`PII_CACHE_SIZE`).
 
     Example:
         >>> detect_pii("Écrivez-moi à jean@exemple.fr"), detect_pii("Bonjour")
@@ -436,6 +457,21 @@ def detect_pii(text: str) -> bool:
         >>> detect_pii("jean.dupont\uff20exemple.fr"), detect_pii("06|12|34|56|78")
         (True, True)
     """
+    key = hashlib.blake2b(text.encode("utf-8", "surrogatepass"), digest_size=16).digest()
+    with _PII_CACHE_LOCK:
+        cached = _PII_CACHE.get(key)
+        if cached is not None:
+            _PII_CACHE.move_to_end(key)
+            return cached
+    found = _detect_pii_uncached(text)
+    with _PII_CACHE_LOCK:
+        _PII_CACHE[key] = found
+        while len(_PII_CACHE) > PII_CACHE_SIZE:
+            _PII_CACHE.popitem(last=False)
+    return found
+
+
+def _detect_pii_uncached(text: str) -> bool:
     text = without_hex_ids(text)  # UUIDs and hashes are identifiers (round 3b)
     text = _without_timestamps(text)  # before the decodings ("at=2024-..."), 0.6.1
     if _detect_raw(text):

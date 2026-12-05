@@ -64,6 +64,8 @@ class BatchRunner:
         self._output_guard = output_guard
         self._pool: ThreadPoolExecutor | None = None
         self._pool_lock = threading.Lock()
+        self._busy = 0
+        counters.add("batch_pool_workers", self._max_workers)
 
     # -- lifecycle -------------------------------------------------------------------
 
@@ -99,8 +101,10 @@ class BatchRunner:
             outcomes = [self._play(state, batch[0], budgets[0])]
         else:  # only independent executors: parallel execution, on the shared pool (m3)
             pool = self._batch_pool()
+            submitted = time.perf_counter()
             futures = [
-                pool.submit(self._play, state, t, b) for t, b in zip(batch, budgets, strict=True)
+                pool.submit(self._pooled, submitted, state, t, b)
+                for t, b in zip(batch, budgets, strict=True)
             ]
             outcomes = [future.result() for future in futures]
         fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
@@ -108,6 +112,26 @@ class BatchRunner:
             self._stop(state, outcomes, fatal)
         for outcome in outcomes:
             self.commit(state, outcome)
+
+    def _pooled(
+        self, submitted: float, state: RunState, transition: Transition, budget: int
+    ) -> Execution:
+        """``_play`` on the shared pool, measuring its saturation (0.7.0, ``stats``)."""
+        waited_ms = (time.perf_counter() - submitted) * 1000
+        counters = self._counters
+        counters.count("batch_pool_tasks")
+        if waited_ms >= 1:  # no free worker: the execution waited for one
+            counters.count("batch_pool_waits")
+            counters.add("batch_pool_wait_ms", round(waited_ms))
+        with self._pool_lock:
+            self._busy += 1
+            busy = self._busy
+        counters.peak("batch_pool_peak", busy)
+        try:
+            return self._play(state, transition, budget)
+        finally:
+            with self._pool_lock:
+                self._busy -= 1
 
     def _trace_start(self, state: RunState, transition: Transition, budget: int) -> None:
         self._emit(
