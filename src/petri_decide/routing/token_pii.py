@@ -122,8 +122,8 @@ DEFAULT_MIN_PERSON_WORDS = 1
 DEFAULT_FLAG: tuple[str, ...] = (_P,)
 DEFAULT_PERSON_LABEL = _P
 BACKENDS = ("onnx", "transformers")
-_ONNX_FILES = ("tokenizer.json", "config.json")
-_TRANSFORMERS_FILES = ("model.safetensors", "config.json", "tokenizer.json", "tokenizer_config.json")
+_ONNX_FILES = ("config.json", "tokenizer.json")
+_TRANSFORMERS_FILES = ("config.json", "tokenizer.json", "tokenizer_config.json", "model.safetensors")
 _EXTRAS = {
     "onnx": ("token-pii", ("onnxruntime", "tokenizers", "numpy"), "onnxruntime, tokenizers, numpy"),
     "transformers": ("token-pii-torch", ("transformers", "torch"), "transformers, PyTorch"),
@@ -329,8 +329,9 @@ class TokenPiiDetector:
         )
 
     def _files(self) -> tuple[str, ...]:
+        """Files read, configuration first (the order of the error messages)."""
         if self.backend == "onnx":
-            return (self.model_file, *_ONNX_FILES)
+            return (*_ONNX_FILES, self.model_file)
         return _TRANSFORMERS_FILES
 
     def _load(self, modules: Mapping[str, Any], local: bool) -> _Model:
@@ -552,7 +553,7 @@ def _validated(where: str, **options: Any) -> dict[str, Any]:
         subfolder = "int8" if default and backend == "onnx" else ""
     _subfolder(subfolder, at)
     model_file = _model_file(model_file, backend, default, at)
-    files = (model_file, *_ONNX_FILES) if backend == "onnx" else _TRANSFORMERS_FILES
+    files = (*_ONNX_FILES, model_file) if backend == "onnx" else _TRANSFORMERS_FILES
     sha256 = options.get("sha256")
     hashes = (
         dict(DEFAULT_SHA256[backend])

@@ -128,7 +128,7 @@ def test_hub_failure_unpinned_warning_and_strict_mode(seen, monkeypatch):
     with pytest.warns(SupplyChainWarning, match="org/other without revision"):
         detector = TokenPiiDetector(model="org/other", labels=LABELS)
     assert "without revision" in str(detector.supply_chain_warning)
-    with pytest.raises(ConfigError, match=r"cannot get model\.onnx from org/other at revision None: FileNotFoundError: 404"):
+    with pytest.raises(ConfigError, match=r"cannot get config\.json from org/other at revision None: FileNotFoundError: 404"):
         detector.load()
     monkeypatch.setenv("PETRI_DECIDE_STRICT_SUPPLY_CHAIN", "1")
     with pytest.raises(ConfigError, match="strict mode"):
