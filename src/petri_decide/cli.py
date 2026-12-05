@@ -9,6 +9,7 @@ Commands:
 * ``run CONFIG INPUT``: runs a text or a JSON Lines file;
 * ``resume CONFIG RUN_ID --checkpoints DIRECTORY``: resumes an interrupted run;
 * ``calibrate CONFIG LABELED``: ``tau`` sweep or conformal calibration;
+* ``evaluate CONFIG EVAL``: routing report on a labeled set, routers compared (0.7.0);
 * ``fit-bias CONFIG TEXTS``: per-label bias fitted on unlabeled texts (``bias`` key);
 * ``audit-verify FILE``: checks the chain of a JSON Lines audit file;
 * ``purge DIRECTORY --older-than 30d``: deletes the checkpoints of finished runs.
@@ -21,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import copy
 import csv
 import json
 import math
@@ -33,6 +35,8 @@ from typing import Any, TextIO
 from ._version import __version__
 from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
+from .config.loader import load_config
+from .config.reading import read_config_file
 from .doctor import diagnose, render
 from .errors import CheckpointError, PetriDecideError
 from .orchestrator import Orchestrator, Result
@@ -50,6 +54,8 @@ from .routing.calibration import (
     sweep_tau,
     usable_count,
 )
+from .routing.evaluation import evaluate_routing, load_evaluation
+from .routing.evaluation import render as render_evaluation
 from .routing.point import FALLBACK
 from .scaffold import PROVIDERS, TEMPLATE_ALIASES, TEMPLATES, render_workflow, write_project
 
@@ -177,6 +183,20 @@ def _parser() -> argparse.ArgumentParser:
         help="temperature minimizing the negative log-likelihood (value for the temperature key)",
     )
     calibrate.add_argument("--json", action="store_true", help="result as JSON")
+
+    evaluate = sub.add_parser(
+        "evaluate", help="routing report: coverage, fallbacks, errors, confusion (0.7.0)"
+    )
+    evaluate.add_argument("config")
+    evaluate.add_argument("eval", help=".jsonl file of {text, label, tags} lines")
+    evaluate.add_argument("--point", help="decision point (the first one by default)")
+    evaluate.add_argument(
+        "--router",
+        action="append",
+        help="router of the point for this evaluation (type, or JSON mapping); repeat it "
+        "to compare routers on the same set",
+    )
+    evaluate.add_argument("--json", action="store_true", help="result as JSON")
 
     fit_bias = sub.add_parser(
         "fit-bias", help="per-label bias correction fitted on unlabeled texts"
@@ -511,6 +531,63 @@ def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
     return _calibrate_sweep(args, out, name, gate, samples, counts)
 
 
+def _evaluate_with(
+    raw: dict[str, Any], base: Path, point: str | None, router: Any, cases: Any
+) -> dict[str, Any]:
+    """Report of one router.
+
+    With ``router`` given, a router that cannot be built or loaded (optional extra,
+    model) is reported unavailable instead of stopping the comparison.
+    """
+    if router is not None:
+        for spec in raw.get("routing") or []:
+            if point is None or spec.get("name") == point:
+                spec["router"] = router
+                break
+    try:
+        orchestrator = Orchestrator(load_config(raw, base_dir=base), require_verified=False)
+        name = point or next(iter(orchestrator.gates), None)
+        if name is None or name not in orchestrator.gates:
+            raise PetriDecideError(f"unknown decision point: {name!r}")
+        gate = orchestrator.gates[name]
+        gate.raw_probabilities(cases[0].text if cases else "probe")
+    except Exception as exc:
+        if router is None:
+            raise
+        return {"unavailable": f"{type(exc).__name__}: {exc}"}
+    return {"report": evaluate_routing(gate, cases)}
+
+
+def _cmd_evaluate(args: argparse.Namespace, out: TextIO) -> int:
+    cases = load_evaluation(args.eval)
+    routers = args.router or [None]
+    rows = []
+    for spec in routers:
+        router = (
+            None
+            if spec is None
+            else (json.loads(spec) if spec.lstrip().startswith("{") else {"type": spec})
+        )
+        raw = copy.deepcopy(dict(read_config_file(args.config)))
+        result = _evaluate_with(raw, Path(args.config).resolve().parent, args.point, router, cases)
+        rows.append({"router": spec or "configured", **result})
+    if args.json:
+        payload = [
+            {**row, "report": row["report"].to_dict()} if "report" in row else row for row in rows
+        ]
+        print(json.dumps({"routers": payload}, ensure_ascii=False, indent=2), file=out)
+        return 0
+    for row in rows:
+        print(f"Router: {row['router']}", file=out)
+        print(
+            render_evaluation(row["report"])
+            if "report" in row
+            else f"  unavailable: {row['unavailable']}",
+            file=out,
+        )
+    return 0
+
+
 def _cmd_fit_bias(args: argparse.Namespace, out: TextIO) -> int:
     orchestrator = Orchestrator(args.config, require_verified=False)
     name = args.point or next(iter(orchestrator.gates), None)
@@ -826,6 +903,7 @@ _COMMANDS = {
     "run": _cmd_run,
     "resume": _cmd_resume,
     "calibrate": _cmd_calibrate,
+    "evaluate": _cmd_evaluate,
     "fit-bias": _cmd_fit_bias,
     "audit-verify": _cmd_audit_verify,
     "purge": _cmd_purge,

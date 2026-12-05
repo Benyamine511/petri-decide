@@ -53,6 +53,15 @@ an empty output no longer ends on a success: read
 - **Built-in `secret` detector**: credentials in a documented format (PEM private keys,
   AWS, Google, GitHub, GitLab, Slack, Stripe keys, `sk-` API keys, JWT, `password=`...).
 
+- **Routing evaluation** (`petri-decide evaluate CONFIG EVAL [--router ...]`,
+  `petri_decide.routing.evaluate_routing`): the full gate on a labeled set with case
+  families; coverage, fallback rate, wrong automatic routes, accuracy of the automatic
+  routes with its 95 % lower bound, precision and recall per label, per-family results,
+  confusion matrix; acceptable label lists for multi-cause requests; routers compared on
+  the same set. French claims set `examples/claims/routing_eval.jsonl` (negations,
+  paraphrases, typos, ambiguities, multi-label, out of scope). Measured with the keyword
+  router: 3 wrong automatic routes out of 45, all on negations (docs/routing.md).
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places

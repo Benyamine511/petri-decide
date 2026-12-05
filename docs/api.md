@@ -1271,6 +1271,26 @@ True if `text` seems to contain personal data (see the module).
 Detector(*args, **kwargs)
 ```
 
+### `EvalCase`
+
+*class* — `petri_decide.routing.EvalCase`
+
+```text
+EvalCase(text: str, labels: tuple[str, ...], tags: tuple[str, ...] = ())
+```
+
+A case of the evaluation set: the text, the acceptable labels, its families.
+
+### `evaluate_routing`
+
+*function* — `petri_decide.routing.evaluate_routing`
+
+```text
+evaluate_routing(gate: DecisionGate, cases: Iterable[EvalCase]) -> RoutingEvaluation
+```
+
+Run the full gate on each case and count (see the module docstring).
+
 ### `Example`
 
 *class* — `petri_decide.routing.Example`
@@ -1297,6 +1317,16 @@ LabeledSample(text: str, label: str)
 
 A labeled example.
 
+### `load_evaluation`
+
+*function* — `petri_decide.routing.load_evaluation`
+
+```text
+load_evaluation(path: str | Path) -> list[EvalCase]
+```
+
+Read a JSON Lines evaluation set (see the module docstring).
+
 ### `load_texts`
 
 *function* — `petri_decide.routing.load_texts`
@@ -1312,6 +1342,16 @@ Read the `text` of each line of a JSON Lines file (any `label` is ignored).
 *constant* — `petri_decide.routing.MIN_RELIABLE_ROUTED`
 
 Value: `30`
+
+### `RoutingEvaluation`
+
+*class* — `petri_decide.routing.RoutingEvaluation`
+
+```text
+RoutingEvaluation(point: str, total: int, correct: int, wrong: int, fallback: int, confusion: Mapping[str, Mapping[str, int]], per_label: Mapping[str, LabelScore], per_tag: Mapping[str, TagScore] = <factory>)
+```
+
+Report of `evaluate_routing`. Counts only: no request text.
 
 ### `TauRow`
 
