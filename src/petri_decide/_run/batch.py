@@ -206,7 +206,11 @@ class BatchRunner:
         self, state: RunState, transition: Transition, name: str, budget: int
     ) -> Execution:
         executor = self._executors[name]
-        view, counter = state.task.view(transition.name, budget)
+        # Completed executions of this transition (success or business outcome; a failure
+        # takes on_failure and does not count): stable across retries and resumptions.
+        completed = {transition.name, *transition.outcomes.values()}
+        occurrence = sum(fired in completed for fired in state.path)
+        view, counter = state.task.view(transition.name, budget, occurrence)
         if name in self._guarded:
             flags = egress_flags(self._egress_guard, executor, view)
             if flags:

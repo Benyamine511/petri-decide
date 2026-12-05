@@ -112,7 +112,7 @@ output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |
 | [Routing](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md) · [Calibration](https://github.com/Benyamine511/petri-decide/blob/main/docs/calibration.md) | decision gate, constraints, `tau`, GLiNER, conformal |
-| [Executors](https://github.com/Benyamine511/petri-decide/blob/main/docs/executors.md) | functions, OpenAI-compatible LLMs, Pydantic AI, HTTP errors |
+| [Executors](https://github.com/Benyamine511/petri-decide/blob/main/docs/executors.md) · [Idempotency](https://github.com/Benyamine511/petri-decide/blob/main/docs/idempotency.md) | functions, OpenAI-compatible LLMs, Pydantic AI, HTTP errors; payments and e-mails executed once |
 | [Verification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md) | what is proven, and what is not |
 | [Governance](https://github.com/Benyamine511/petri-decide/blob/main/docs/governance.md) | audit, provenance, human reviews |
 | [Persistence](https://github.com/Benyamine511/petri-decide/blob/main/docs/persistence.md) | checkpoints, resumption, retention, Windows |

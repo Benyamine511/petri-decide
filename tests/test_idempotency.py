@@ -341,3 +341,21 @@ def test_crash_during_the_resumption(base):
     result = finish(base)
     assert result["final"] in ("payment_failed", "paid")
     assert len(payments(base)) == 1
+
+
+@pytest.mark.parametrize(
+    ("script", "line"),
+    [("payment.py", "charges at the bank: 1"), ("send_email.py", "messages sent: 1")],
+)
+def test_examples_execute_the_effect_once(script, line):
+    from helpers import EXAMPLES
+
+    done = subprocess.run(
+        [sys.executable, str(EXAMPLES / "idempotency" / script)],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    assert line in done.stdout

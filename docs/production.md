@@ -9,6 +9,8 @@ automatically checks those that can be checked without a network.
 | Human reviews | replace `approve_all` with a real policy |
 | Audit | `JsonlAuditSink` (or SQL) + `PETRI_AUDIT_KEY`: signed chain, regular `audit-verify` |
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
+| External effects | payments, e-mails, messages wrapped in `Idempotent` with a durable `ReceiptStore`, the idempotency key sent to the provider ([Idempotent external effects](idempotency.md)) |
+| Success states | `net.success` declared, failures routed to failure states, `require_output` where an output is the result |
 | Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.6.0) |
 | Routing | GLiNER calibrated on your data, ideally conformal prediction |
 | Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` |
@@ -61,7 +63,8 @@ sinks; after a log rotation (file moved), the next event recreates the file.
 
 `FileCheckpointStore("checkpoints/")` saves the state after each step (atomic and synced
 write); `resume(run_id)` resumes at the last validated step (the interrupted step is
-replayed: *at least once*, make side effects idempotent). Only one process at a time runs
+replayed: *at least once*; wrap side effects in `Idempotent`, see
+[Idempotent external effects](idempotency.md)). Only one process at a time runs
 a given `run_id`: a system lock (`flock` on POSIX, `msvcrt.locking` on Windows), released
 automatically if the process dies; a second concurrent `run`/`resume` raises
 `RunLockedError` naming the holder. The folder must be on a file system that passes the
