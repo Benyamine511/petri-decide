@@ -23,7 +23,7 @@ from petri_decide import FileCheckpointStore, MetricsSink, Orchestrator
 from petri_decide.routing import detectors
 
 sys.path.insert(0, str(CLAIMS_DIR))
-import claims_executors as base  # noqa: E402
+import claims_executors as base
 
 WATER = ("Dégât des eaux dans la salle de bain.", {"montant": 3_000})  # fan-out
 GLASS = ("Bris de glace sur le pare-brise.", {"montant": 400})
@@ -121,7 +121,7 @@ def test_in_flight_runs_are_bounded() -> None:
     orch = Orchestrator(CLAIMS, executors=executors(), audit=metrics)
     for _ in range(20):
         orch.run(*GLASS[:1], data=GLASS[1])
-    assert len(metrics._in_flight) <= 5  # noqa: SLF001 (bounded memory)
+    assert len(metrics._in_flight) <= 5
 
 
 def test_prometheus_text() -> None:
@@ -166,7 +166,7 @@ def test_load_with_slow_executors_and_a_dependency_down() -> None:
 def test_pii_detection_is_cached_by_fingerprint_without_the_text() -> None:
     detectors.clear_detection_cache()
     calls = {"n": 0}
-    real = detectors._detect_pii_uncached  # noqa: SLF001
+    real = detectors._detect_pii_uncached
 
     def counting(text: str) -> bool:
         calls["n"] += 1
@@ -179,9 +179,9 @@ def test_pii_detection_is_cached_by_fingerprint_without_the_text() -> None:
         assert detectors.detect_pii(text) is True
         assert detectors.detect_pii("Rien de personnel ici.") is False
     assert calls["n"] == 2
-    cached = detectors._PII_CACHE  # noqa: SLF001
+    cached = detectors._PII_CACHE
     assert all(isinstance(key, bytes) and len(key) == 16 for key in cached)
     assert not any(isinstance(key, str) for key in cached)
     for i in range(detectors.PII_CACHE_SIZE + 10):
         detectors.detect_pii(f"texte {i}")
-    assert len(detectors._PII_CACHE) <= detectors.PII_CACHE_SIZE  # noqa: SLF001
+    assert len(detectors._PII_CACHE) <= detectors.PII_CACHE_SIZE

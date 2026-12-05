@@ -73,6 +73,20 @@ an empty output no longer ends on a success: read
   nowhere (tested with a real crashing process, visible in the audit); limits of the
   local lock on distributed storage; prompt-injection section in SECURITY.md.
 
+- **Observability**: `MetricsSink` (audit sink: latency per transition, failures by
+  error type, fallbacks per point and reason, flags, retries, resumes, final states,
+  Prometheus text); `orch.stats` reports the saturation of the shared batch pool
+  (`batch_pool_workers`, `_tasks`, `_waits`, `_wait_ms`, `_peak`); load test
+  `benchmarks/load.py` (slow executors, unavailable dependency, concurrency 1 to 32),
+  results in docs/production.md.
+
+### Performance
+
+- The built-in `pii` detector caches its result per BLAKE2b fingerprint of the text
+  (4096 entries, the text is not kept; `clear_detection_cache()`): measured, it took two
+  thirds of the CPU of a run because the same request text was checked for every
+  executor. Claims example: 4.8 ms → 1.2 ms of CPU per run, 209 → 772 runs/s.
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places

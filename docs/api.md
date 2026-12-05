@@ -487,6 +487,16 @@ MemoryReceiptStore()
 
 Receipts in memory (tests, single process: lost with the process).
 
+### `MetricsSink`
+
+*class* — `petri_decide.MetricsSink`
+
+```text
+MetricsSink(*, max_in_flight: int = 10000)
+```
+
+Audit sink that aggregates the events into metrics (see the module docstring).
+
 ### `normalize_whitespace`
 
 *function* — `petri_decide.normalize_whitespace`
