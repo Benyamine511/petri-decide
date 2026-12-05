@@ -98,3 +98,18 @@ def test_study_numbers_on_the_real_model(backend):
     assert abs(recall - expected_recall) <= 3, report
     assert flagged["secops_benign"] <= 2, report
     assert fp_total <= expected_fp + 3, report
+
+
+def test_the_cache_comes_from_the_environment_even_if_frozen_earlier(tmp_path, monkeypatch):
+    """TP-12: an earlier test (test_doctor) may import huggingface_hub with another
+    HF_HUB_CACHE; its constants are then frozen for the worker, and the real test was
+    skipped as "not in the cache" (3.12 [token-pii] run of the matrix)."""
+    hub = pytest.importorskip("huggingface_hub")
+    monkeypatch.setattr(hub.constants, "HF_HUB_CACHE", str(tmp_path / "empty"))
+    monkeypatch.delenv("HF_HUB_CACHE", raising=False)
+    monkeypatch.setenv("HF_HOME", str(tmp_path / "home"))
+    _use_environment_cache(monkeypatch)
+    assert hub.constants.HF_HUB_CACHE == str(tmp_path / "home" / "hub")
+    monkeypatch.setenv("HF_HUB_CACHE", str(tmp_path / "direct"))
+    _use_environment_cache(monkeypatch)
+    assert hub.constants.HF_HUB_CACHE == str(tmp_path / "direct")
