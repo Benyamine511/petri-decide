@@ -62,6 +62,17 @@ an empty output no longer ends on a success: read
   paraphrases, typos, ambiguities, multi-label, out of scope). Measured with the keyword
   router: 3 wrong automatic routes out of 45, all on negations (docs/routing.md).
 
+- **Private audit and checkpoint files**: `JsonlAuditSink(..., mode=0o600)` creates the
+  audit file and its head owner-only and tightens an existing file on first write
+  (`mode=None`: 0.6 behavior); `FileCheckpointStore(..., private=True)` makes the folder
+  `0700` (an existing one is tightened) and lock files `0600`; POSIX only.
+- **Hardening documented and tested**: attack matrix on a signed audit (modification,
+  deletion, truncation, rollback of the file alone, wrong key: detected; rollback of the
+  file **and** its head together: not detected without an exported head, pinned by a
+  test); write-once storage of the head; calls of a step interrupted by a crash counted
+  nowhere (tested with a real crashing process, visible in the audit); limits of the
+  local lock on distributed storage; prompt-injection section in SECURITY.md.
+
 ### Changed (breaking for code that expects the old final states)
 
 - **Reference workflow** (`example_config()`, `petri-decide init`): new terminal places

@@ -69,7 +69,19 @@ replayed: *at least once*; wrap side effects in `Idempotent`, see
 a given `run_id`: a system lock (`flock` on POSIX, `msvcrt.locking` on Windows), released
 automatically if the process dies; a second concurrent `run`/`resume` raises
 `RunLockedError` naming the holder. The folder must be on a file system that passes the
-locks on (local disk, NFSv4; some SMB mounts do not). `run_many(..., concurrency=4)` and
+locks on (local disk, NFSv4; some SMB mounts do not).
+
+**Limits of the lock** (0.7.0, documented): it protects one folder seen by the processes
+of **one** host, or several hosts on a file system whose locks are reliable. It is not a
+distributed lock: NFSv3 without `lockd`, SMB mounts without byte-range locks, FUSE
+mounts of object storage (S3, GCS, Azure Blob) and a folder synchronized between
+machines (Dropbox, rsync) do not pass it on, and two hosts can then run the same
+`run_id` at once (double execution, two audits for one run). In a multi-host deployment,
+give each `run_id` to one consumer upstream (a queue partitioned by `run_id`, a
+database row taken with `SELECT ... FOR UPDATE SKIP LOCKED`) and keep
+`FileCheckpointStore` on a local disk, or implement a `CheckpointStore` with
+`claim`/`release` backed by your database. A lock lost with its host (network partition)
+is released by the OS only when the process dies. `run_many(..., concurrency=4)` and
 `run --concurrency N` run several runs in parallel within a process (`run_many` reads
 its inputs lazily, at most `2 × concurrency` in flight). Parallel executors of a batch
 share **one thread pool per orchestrator** (`max_workers`), released by `close()`.
