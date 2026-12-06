@@ -6,7 +6,7 @@ documented guarantee is treated as a priority.
 ## Reporting a vulnerability
 
 **Do not open a public issue.** Write to
-**[bmazouni@bigapps.fr](mailto:bmazouni@bigapps.fr)** with:
+**[mazouni.benyamine0@gmail.com](mailto:mazouni.benyamine0@gmail.com)** with:
 
 - the version (`petri-decide --version`) and the output of `petri-decide doctor` (it
   never contains the value of a key);

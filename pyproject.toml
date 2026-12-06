@@ -10,8 +10,8 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
-authors = [{ name = "Benyamine Mazouni", email = "bmazouni@bigapps.fr" }]
-maintainers = [{ name = "Benyamine Mazouni", email = "bmazouni@bigapps.fr" }]
+authors = [{ name = "Benyamine Mazouni", email = "mazouni.benyamine0@gmail.com" }]
+maintainers = [{ name = "Benyamine Mazouni", email = "mazouni.benyamine0@gmail.com" }]
 keywords = ["agents", "llm", "petri-net", "orchestration", "verification", "gliner", "audit"]
 classifiers = [
     "Development Status :: 4 - Beta",
