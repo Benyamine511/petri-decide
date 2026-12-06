@@ -4,6 +4,15 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.7.1 — 2026-12-07
+
+Metadata only: no code or behavior change.
+
+### Changed
+
+- Contact address: the package metadata (authors, maintainers), `SECURITY.md`,
+  `CONTRIBUTING.md` and `CODE_OF_CONDUCT.md` now give mazouni.benyamine0@gmail.com.
+
 ## 0.7.0 — 2026-12-05
 
 Success states that mean what they say. A failure, a call blocked by the egress guard or
