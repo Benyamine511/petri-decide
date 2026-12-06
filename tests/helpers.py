@@ -13,7 +13,7 @@ from petri_decide import LabelSpec
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO_URL = "https://github.com/Benyamine511/petri-decide"
-CONTACT_EMAIL = "bmazouni@bigapps.fr"
+CONTACT_EMAIL = "mazouni.benyamine0@gmail.com"
 TEMPLATE = ROOT / "src" / "petri_decide" / "templates" / "workflow.yaml"
 EXAMPLES = ROOT / "examples"
 CLAIMS_DIR = EXAMPLES / "claims"

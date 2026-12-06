@@ -7,7 +7,7 @@ passes continuous integration the first time. All participation follows the
 
 Bugs, questions and proposals go to the [issue tracker](https://github.com/Benyamine511/petri-decide/issues); changes are
 proposed as pull requests on [github.com/Benyamine511/petri-decide](https://github.com/Benyamine511/petri-decide). Maintainer:
-Benyamine Mazouni ([bmazouni@bigapps.fr](mailto:bmazouni@bigapps.fr)).
+Benyamine Mazouni ([mazouni.benyamine0@gmail.com](mailto:mazouni.benyamine0@gmail.com)).
 
 ## Setting up the environment
 
