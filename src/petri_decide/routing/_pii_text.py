@@ -16,8 +16,8 @@ from collections.abc import Iterator
 
 __all__ = [
     "detection_variants",
-    "normalize_for_detection",
     "hex_decoded_chunks",
+    "normalize_for_detection",
     "without_hex_ids",
     "words_to_digits",
     "words_to_numbers",

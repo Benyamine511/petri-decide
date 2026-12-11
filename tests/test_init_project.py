@@ -118,7 +118,9 @@ def test_cli_project_then_run_and_doctor(tmp_path, monkeypatch):
     assert code == 0 and "Project no-llm created" in out and "petri-decide doctor" in out
     code, out, _ = call("verify", project / "workflow.yaml")
     assert code == 0
-    code, out, _ = call("run", project / "workflow.yaml", project / "requests.jsonl", "--allow-approve-all")
+    code, out, _ = call(
+        "run", project / "workflow.yaml", project / "requests.jsonl", "--allow-approve-all"
+    )
     assert code == 0 and out.count('"final_state"') == 3
     code, _, _ = call("doctor", project / "workflow.yaml")
     assert code == 0

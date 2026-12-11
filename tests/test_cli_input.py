@@ -29,14 +29,18 @@ def test_line_ids_become_run_ids(tmp_path):
         encoding="utf-8",
     )
     checkpoints = tmp_path / "ck"
-    code, out, _ = call("run", TEMPLATE, source, "--checkpoints", checkpoints, "--allow-approve-all")
+    code, out, _ = call(
+        "run", TEMPLATE, source, "--checkpoints", checkpoints, "--allow-approve-all"
+    )
     assert code == 0
     rows = [json.loads(line) for line in out.splitlines()]
     assert [r["run_id"] for r in rows[:2]] == ["dossier-1", "42"]
     assert rows[2]["id"] == 3 and rows[2]["run_id"] not in ("3", "dossier-1")
     assert (checkpoints / "dossier-1.json").exists() and (checkpoints / "42.json").exists()
     # the same file started again: the runs already exist, nothing is replayed twice
-    code, out, _ = call("run", TEMPLATE, source, "--checkpoints", checkpoints, "--allow-approve-all")
+    code, out, _ = call(
+        "run", TEMPLATE, source, "--checkpoints", checkpoints, "--allow-approve-all"
+    )
     assert code == 1 and "already" in out
 
 

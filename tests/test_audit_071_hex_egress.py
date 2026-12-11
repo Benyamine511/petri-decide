@@ -51,7 +51,7 @@ def test_hex_encoded_pii_is_detected(payload: str):
     [
         hashlib.sha256(b"x").hexdigest(),
         hashlib.sha1(b"commit").hexdigest(),
-        hashlib.md5(b"y").hexdigest(),  # noqa: S324 (a value, not a use)
+        hashlib.md5(b"y").hexdigest(),
         str(uuid.UUID(int=12345678901234567890)),
         "aa:bb:cc:dd:ee:ff",
         _hex("hello world, nothing personal here"),
@@ -90,7 +90,12 @@ def test_egress_guard_blocks_a_hex_encoded_email_before_the_llm():
             "terminal": ["done", "failed"],
             "success": ["done"],
             "transitions": {
-                "s0": {"pre": {"p0": 1}, "post": {"done": 1}, "executor": "llm", "on_failure": "f0"},
+                "s0": {
+                    "pre": {"p0": 1},
+                    "post": {"done": 1},
+                    "executor": "llm",
+                    "on_failure": "f0",
+                },
                 "f0": {"pre": {"p0": 1}, "post": {"failed": 1}},
             },
         },

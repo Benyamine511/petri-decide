@@ -121,8 +121,7 @@ def _is_async(executor: object) -> bool:
     """``async def`` function, async generator, or object whose ``__call__`` is one (0.8.0)."""
     call = getattr(type(executor), "__call__", None)  # noqa: B004 (the method, not callable())
     return any(
-        inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn)
-        for fn in (executor, call)
+        inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn) for fn in (executor, call)
     )
 
 

@@ -11,8 +11,8 @@ from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
-from ..audit.hashing import canonical
 from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
+from ..audit.hashing import canonical
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
 from ..execution.egress import EgressGuard, egress_flags

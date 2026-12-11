@@ -82,7 +82,12 @@ def test_run_jsonl_with_csv_audit_and_checkpoints(tmp_path):
 
 def test_run_jsonl_to_jsonl_and_errors(tmp_path):
     out_jsonl = tmp_path / "r.jsonl"
-    assert call("run", TEMPLATE, EXAMPLES / "requests.jsonl", "--out", out_jsonl, "--allow-approve-all")[0] == 0
+    assert (
+        call(
+            "run", TEMPLATE, EXAMPLES / "requests.jsonl", "--out", out_jsonl, "--allow-approve-all"
+        )[0]
+        == 0
+    )
     assert len(out_jsonl.read_text().splitlines()) == 3
     bad = tmp_path / "bad.jsonl"
     bad.write_text("pas du json\n")
@@ -115,9 +120,13 @@ def test_resume(tmp_path):
         Orchestrator(TEMPLATE, executors={"llm": crashing}, checkpoints=store).run(
             "Compare A et B et recommande.", run_id="cli-run"
         )
-    code, out, _ = call("resume", TEMPLATE, "cli-run", "--checkpoints", tmp_path, "--allow-approve-all")
+    code, out, _ = call(
+        "resume", TEMPLATE, "cli-run", "--checkpoints", tmp_path, "--allow-approve-all"
+    )
     assert code == 0 and json.loads(out)["final_state"] == "deployed"
-    assert call("resume", TEMPLATE, "absent", "--checkpoints", tmp_path, "--allow-approve-all")[0] == 2
+    assert (
+        call("resume", TEMPLATE, "absent", "--checkpoints", tmp_path, "--allow-approve-all")[0] == 2
+    )
 
 
 def test_calibrate(tmp_path):
