@@ -26,7 +26,7 @@ def test_reserve_counts_each_request_and_vetoes_the_one_beyond_the_limit():
 
 def test_zero_limit_vetoes_the_first_request():
     budget = _module().WireBudget(0)
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match="wire request limit reached"):
         budget.reserve()
     assert budget.used == 0
 
@@ -50,7 +50,7 @@ def test_scope_installs_and_restores_the_current_budget():
 
 def test_scope_is_restored_after_an_error():
     mod = _module()
-    with pytest.raises(RuntimeError), mod.wire_budget_scope(mod.WireBudget(1)):
+    with pytest.raises(RuntimeError, match="boom"), mod.wire_budget_scope(mod.WireBudget(1)):
         raise RuntimeError("boom")
     assert mod.current_budget() is None
 
@@ -68,3 +68,9 @@ def test_pyproject_requires_a_pydantic_ai_that_has_get_wrapper_model():
 
     text = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
     assert 'pydantic-ai = ["pydantic-ai-slim[openai]>=2.62"]' in text
+
+
+def test_missing_extra_keeps_the_usual_module_not_found_error(monkeypatch):
+    monkeypatch.setitem(sys.modules, "pydantic_ai", None)
+    with pytest.raises(ImportError, match="pydantic_ai"):
+        _module().require_wrapper_api()

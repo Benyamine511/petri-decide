@@ -157,7 +157,7 @@ def test_a_model_that_never_stops_is_cut_exactly_at_the_budget():
     calls = []
     executor = PydanticAIExecutor(FunctionModel(never_ending(calls)))
     task, counter = view(max_calls=5)
-    with pytest.raises(BudgetExceeded):
+    with pytest.raises(BudgetExceeded, match="wire request limit reached"):
         executor(task)
     assert len(calls) == 5 and counter.used == 5
 
@@ -198,7 +198,7 @@ def test_request_stream_counts_one_per_call_and_vetoes_before_opening():
         with wire.wire_budget_scope(budget):
             await _consume(wrapped)
             await _consume(wrapped)
-            with pytest.raises(BudgetExceeded):
+            with pytest.raises(BudgetExceeded, match="wire request limit reached"):
                 await _consume(wrapped)
 
     asyncio.run(scenario())
@@ -308,7 +308,7 @@ def test_each_call_gets_a_full_fresh_budget():
     executor = PydanticAIExecutor(FunctionModel(never_ending(calls)))
     for _ in range(3):
         task, counter = view(max_calls=2)
-        with pytest.raises(BudgetExceeded):
+        with pytest.raises(BudgetExceeded, match="wire request limit reached"):
             executor(task)
         assert counter.used == 2
     assert len(calls) == 6
@@ -322,7 +322,7 @@ def test_concurrent_calls_do_not_share_their_budget():
     def one(_):
         task, counter = view(max_calls=2)
         barrier.wait()
-        with pytest.raises(BudgetExceeded):
+        with pytest.raises(BudgetExceeded, match="wire request limit reached"):
             executor(task)
         return counter.used
 
