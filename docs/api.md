@@ -758,7 +758,7 @@ Read-only view of a run, given to an executor or a human policy.
 *class* — `petri_decide.TokenPiiDetector`
 
 ```text
-TokenPiiDetector(*, model: str = 'Wismut/nym-pii-multilingual', revision: str | None = None, backend: str = 'onnx', subfolder: str | None = None, model_file: str | None = None, sha256: Mapping[str, str] | None = None, threshold: float = 0.5, min_person_words: int = 1, flag: Sequence[str] = ('personne',), labels: Mapping[str, str] | None = None, person_label: str | None = 'personne', threads: int | None = None, shared: bool = True, name: str = '')
+TokenPiiDetector(*, model: str = 'Wismut/nym-pii-multilingual', revision: str | None = None, backend: str = 'onnx', subfolder: str | None = None, model_file: str | None = None, sha256: Mapping[str, str] | None = None, threshold: float = 0.5, min_person_words: int = 1, flag: Sequence[str] = ('personne',), labels: Mapping[str, str] | None = None, person_label: str | None = 'personne', threads: int | None = None, shared: bool = True, name: str = '', base_dir: Path | None = None)
 ```
 
 `text -> bool`: the built-in `pii` rules OR a token-classification model.

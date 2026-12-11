@@ -124,7 +124,7 @@ def build_detector(name: str, spec: Mapping[str, Any], base_dir: Path) -> Detect
     if spec.get("type") == "token-pii":
         from .token_pii import build_token_pii_detector
 
-        return build_token_pii_detector(name, spec.get("options", {}))
+        return build_token_pii_detector(name, spec.get("options", {}), base_dir)
     if "callable" in spec:
         return import_callable(str(spec["callable"]), base_dir)
     detector = _instantiate(str(spec["class"]), spec.get("options", {}), base_dir, where)
