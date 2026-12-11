@@ -120,7 +120,24 @@ The workflow only contains the **name** of the variable (`api_key_env: SCW_SECRE
 Other providers: `--provider openai`, `mistral` or `ollama` (local, no key).
 Complete example: [`examples/llm`](../examples/llm/).
 
-## 6. Route with GLiNER
+## 6. Route with a local model: Strands Decider or GLiNER2
+
+Two local, non-generative routers, each with its own extra (the core stays light):
+
+| Router | Extra | Template | Cost, measured on CPU |
+|---|---|---|---|
+| `strands-decider` (recommended since 0.8.0) | `[strands-decider]` | `--template strands-decider` | fp32 weights: **9.64 GB peak memory, 707 ms p50 per decision**, load 18.4 s (8 threads, Python 3.13) |
+| `gliner` (legacy, PyTorch) / `gliner-onnx` (legacy, ONNX export, no PyTorch) | `[gliner]` / `[onnx]` | `--template gliner` | the fp32 ONNX export is lighter: about 399 ms per message, a ~1.5 GB model file |
+
+```bash
+pip install "petri-decide[strands-decider]"   # on CPU, install the CPU build of torch first:
+                                              #   pip install torch --index-url https://download.pytorch.org/whl/cpu
+petri-decide init sd-project --template strands-decider
+petri-decide doctor sd-project/workflow.yaml --load-models        # downloads the model (several GB)
+petri-decide calibrate sd-project/workflow.yaml sd-project/labeled.jsonl --target-accuracy 0.9
+```
+
+Prefer GLiNER2 when memory is tight:
 
 ```bash
 pip install "petri-decide[gliner]"        # or [onnx] with an ONNX export, without PyTorch
@@ -128,6 +145,10 @@ petri-decide init gliner-project --template gliner
 petri-decide doctor gliner-project/workflow.yaml --load-models   # downloads the model
 petri-decide calibrate gliner-project/workflow.yaml gliner-project/labeled.jsonl --target-accuracy 0.9
 ```
+
+To detect names and entities in the text sent to an LLM, add the built-in `token-pii`
+detector (`pip install "petri-decide[token-pii]"`, ONNX, no PyTorch; `[token-pii-torch]`
+for the transformers backend): see [Routing](routing.md#the-built-in-token-pii-detector-070).
 
 Write the label descriptions and choose `tau` with the
 [calibration guide](calibration.md).

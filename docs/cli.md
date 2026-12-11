@@ -2,8 +2,8 @@
 
 | Command | Role |
 |---|---|
-| `petri-decide init [FOLDER \| FILE.yaml] [--template no-llm\|openai\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | with a folder: creates a starter project (commented workflow, calibration examples, `.env.example` without values, README); with a `.yaml` file (or without argument: `workflow.yaml`): only writes the workflow, as before; `--template sans-llm` is accepted as an alias of `no-llm` |
-| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | offline diagnosis: Python, extras, key variables declared by the workflow (present or not, never their value), audit key, loading and proof of the workflow, access to the GLiNER and `token-pii` models (pins and `sha256` of the `token-pii` files); exit code 1 on an error; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8-avoid-with-the-multilingual-export)) |
+| `petri-decide init [FOLDER \| FILE.yaml] [--template no-llm\|openai\|strands-decider\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | with a folder: creates a starter project (commented workflow, calibration examples, `.env.example` without values, README); with a `.yaml` file (or without argument: `workflow.yaml`): only writes the workflow, as before; `--template sans-llm` is accepted as an alias of `no-llm` |
+| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | offline diagnosis: Python, extras, key variables declared by the workflow (present or not, never their value), audit key, loading and proof of the workflow, access to the GLiNER, `strands-decider` and `token-pii` models (pins and `sha256` of the `strands-decider` and `token-pii` files); exit code 1 on an error; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8-avoid-with-the-multilingual-export)) |
 | `petri-decide verify CONFIG [--no-smoke] [--json]` | formal proof + control examples |
 | `petri-decide try CONFIG TEXT [--point P]` | routing decision, without execution |
 | `petri-decide run CONFIG INPUT [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all] [--require-audit-key] [--keep-finished-data]` | runs a text or a `.jsonl` file; `--require-audit-key` refuses to start without `PETRI_AUDIT_KEY` (without it, `--audit` gives a warning on stderr); `--keep-finished-data` keeps the raw request in the checkpoints of finished runs (erased by default since 0.6.0); `--retention` automatically purges the checkpoints of finished runs older than the duration; `--concurrency` must be at least 1 (exit code 2 otherwise, 0.8.0); any automatic approval — a reviewer without a policy in `humans` or one declared `approve_all` in the configuration, even `trial_only` — is refused (exit code 2) unless `--allow-approve-all` (same rule for `resume`; 0.8.0: in 0.7.1 a declared `approve_all` only warned), with a warning on stderr when accepted |
@@ -94,7 +94,8 @@ Next steps:
 |---|---|---|
 | `no-llm` (default; alias `sans-llm`) | keywords | `echo` (no dependency, no key) |
 | `openai` | keywords | OpenAI-compatible server (`--provider`, default `scaleway`) |
-| `gliner` | local GLiNER2, starting `tau: 0.4` | `echo`, or an LLM if `--provider` is given |
+| `strands-decider` | local Strands Decider 2B (extra `[strands-decider]`; fp32 on CPU: 9.64 GB peak, 707 ms p50 per decision, measured), calibrate `tau` | `echo`, or an LLM if `--provider` is given |
+| `gliner` (legacy) | local GLiNER2 (extra `[gliner]` or `[onnx]`), starting `tau: 0.4` | `echo`, or an LLM if `--provider` is given |
 
 | `--provider` | `base_url` | `model` | `api_key_env` |
 |---|---|---|---|
