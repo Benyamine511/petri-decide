@@ -17,6 +17,7 @@ from collections.abc import Iterator
 __all__ = [
     "detection_variants",
     "normalize_for_detection",
+    "hex_decoded_chunks",
     "without_hex_ids",
     "words_to_digits",
     "words_to_numbers",
@@ -59,6 +60,12 @@ _LETTER_GAPS = re.compile(rf"(?<!\w)\d{{1,4}}(?:{_LETTER_GAP.pattern}\d{{1,4}}){
 _HEX_ID = re.compile(
     r"(?<![\w-])(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
     r"|[0-9a-fA-F]{32,})(?![\w-])"
+)
+# Hexadecimal text (0.8.0, audit B4): 6 bytes or more, contiguous (optional "0x") or byte
+# pairs separated by one space or colon. Read before the hash removal above.
+_HEX_TEXT = re.compile(
+    r"(?<![0-9A-Za-z])(?:0[xX])?((?:[0-9a-fA-F]{2}){6,}|[0-9a-fA-F]{2}(?:[ :][0-9a-fA-F]{2}){5,})"
+    r"(?![0-9A-Za-z])"
 )
 _BASE64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{16,}={0,2}")
 _MAX_DECODE_ROUNDS = 3
@@ -296,6 +303,23 @@ def _unescaped(text: str) -> str:
 
 def _unescaped_octal(text: str) -> str:
     return _OCTAL_ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), text)
+
+
+def hex_decoded_chunks(text: str) -> Iterator[str]:
+    """Hexadecimal runs of ``text`` that decode to printable UTF-8 text (0.8.0, audit B4).
+
+    A hash, a UUID or a commit SHA decodes to random bytes, which are almost never valid
+    UTF-8 *and* printable: they give nothing, and a decoded text only flags if a rule
+    finds a format in it.
+    """
+    for match in _HEX_TEXT.finditer(text):
+        digits = match.group(1).replace(" ", "").replace(":", "")
+        try:
+            decoded = bytes.fromhex(digits).decode("utf-8")
+        except ValueError:  # UnicodeDecodeError is a ValueError
+            continue
+        if all(char.isprintable() or char in "\t\n\r" for char in decoded):
+            yield decoded
 
 
 def without_hex_ids(text: str) -> str:

@@ -175,7 +175,8 @@ see reaches the model, and is **not** treated as a vulnerability:
   a date of birth without such a keyword, an IP address, a licence plate, a passport or
   driving licence number, tax numbers and other identifiers without a checksum or a
   fixed format, an IBAN, a NIR or a card with a wrong check digit, and encodings or
-  rewordings that need understanding (hexadecimal or base32 of an e-mail, ROT13,
+  rewordings that need understanding (base32 of an e-mail, ROT13 — hexadecimal text is
+  decoded since 0.8.0 —,
   digits reversed or given as a riddle, digits spread over several messages, a
   translation).
 - **Technical addresses are flagged**: an e-mail such as `support@vendor.com`,

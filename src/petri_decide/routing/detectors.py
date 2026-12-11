@@ -54,8 +54,11 @@ number written for a person: groups of one length, at most one gap made of words
 phone, no list separator (``01, 02, 03, 04 et 05``, a date followed by a time) and no
 constant progression. See :func:`detection_variants`.
 
-Not found (known limits): names alone, cities alone, other encodings (hexadecimal,
-base32, ROT13, reversed text), numbers written in words in another language than French
+Since 0.8.0, hexadecimal text (contiguous, ``0x``-prefixed, or byte pairs separated by a
+space or a colon) is decoded when it gives printable UTF-8 text, before the hash removal.
+
+Not found (known limits): names alone, cities alone, other encodings (base32, ROT13,
+reversed text), numbers written in words in another language than French
 or English, identifiers without checksum or fixed format (passport, driving licence,
 licence plate, IP address), and anything that needs understanding the meaning (use
 ``gliner-entities`` or your own NER detector for them).
@@ -71,7 +74,12 @@ from collections import OrderedDict
 from collections.abc import Callable
 
 from ._pii_numbers import card_number_ok, has_grouped_number
-from ._pii_text import detection_variants, normalize_for_detection, without_hex_ids
+from ._pii_text import (
+    detection_variants,
+    hex_decoded_chunks,
+    normalize_for_detection,
+    without_hex_ids,
+)
 from ._pii_text import words_to_digits as _words_to_digits  # noqa: F401 (tests, 0.6.0)
 from ._secrets import detect_secret
 
@@ -472,6 +480,14 @@ def detect_pii(text: str) -> bool:
 
 
 def _detect_pii_uncached(text: str) -> bool:
+    # Hexadecimal text decoded first (0.8.0, audit B4): the hash removal below erased a
+    # hex-encoded address before any rule could read it.
+    if any(_detect_text(decoded) for decoded in hex_decoded_chunks(text)):
+        return True
+    return _detect_text(text)
+
+
+def _detect_text(text: str) -> bool:
     text = without_hex_ids(text)  # UUIDs and hashes are identifiers (round 3b)
     text = _without_timestamps(text)  # before the decodings ("at=2024-..."), 0.6.1
     if _detect_raw(text):

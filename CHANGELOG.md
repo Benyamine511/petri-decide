@@ -24,6 +24,13 @@ Development version, not published. Built on 0.7.1 (main) with the native
   list, as the loader does, and an unknown `--point` is an error (exit code 2).
 - **`run --concurrency`** (B5): `0` and negative values are refused (exit code 2).
 
+- **Hex-encoded personal data** (B4): the `pii` detector, hence the egress guard, decodes
+  hexadecimal runs (contiguous, `0x`-prefixed, or byte pairs separated by a space or a
+  colon) that give printable UTF-8 text, before the hash removal of round 3b, which
+  erased a hex-encoded address before any rule read it. Measured: 0 flagged out of
+  20,000 random SHA-256, 20,000 SHA-1 and 20,000 UUID values; on 20,000 random hex strings
+  of 6 to 64 bytes, the same 8 short values as before the change (phone-like digits).
+
 ### Changed (command line, breaking for trials without the flag)
 
 - **`--allow-approve-all` now covers every automatic approval** (B6): `run`/`resume` refuse
