@@ -1,0 +1,70 @@
+"""Wire-request budget (pure part, no ``pydantic-ai`` needed)."""
+
+from __future__ import annotations
+
+import importlib
+import sys
+
+import pytest
+
+from petri_decide import BudgetExceeded
+
+
+def _module():
+    return importlib.import_module("petri_decide.execution._wire_budget")
+
+
+def test_reserve_counts_each_request_and_vetoes_the_one_beyond_the_limit():
+    budget = _module().WireBudget(2)
+    budget.reserve()
+    budget.reserve()
+    assert budget.used == 2
+    with pytest.raises(BudgetExceeded, match=r"wire request limit reached \(2\)"):
+        budget.reserve()
+    assert budget.used == 2  # the vetoed request is not counted: it was not sent
+
+
+def test_zero_limit_vetoes_the_first_request():
+    budget = _module().WireBudget(0)
+    with pytest.raises(BudgetExceeded):
+        budget.reserve()
+    assert budget.used == 0
+
+
+def test_negative_limit_is_refused():
+    with pytest.raises(ValueError, match="limit must be >= 0"):
+        _module().WireBudget(-1)
+
+
+def test_scope_installs_and_restores_the_current_budget():
+    mod = _module()
+    assert mod.current_budget() is None
+    outer, inner = mod.WireBudget(1), mod.WireBudget(2)
+    with mod.wire_budget_scope(outer):
+        assert mod.current_budget() is outer
+        with mod.wire_budget_scope(inner):
+            assert mod.current_budget() is inner
+        assert mod.current_budget() is outer
+    assert mod.current_budget() is None
+
+
+def test_scope_is_restored_after_an_error():
+    mod = _module()
+    with pytest.raises(RuntimeError), mod.wire_budget_scope(mod.WireBudget(1)):
+        raise RuntimeError("boom")
+    assert mod.current_budget() is None
+
+
+def test_module_imports_without_pydantic_ai(monkeypatch):
+    """The core never needs the extra: importing the module must not import pydantic_ai."""
+    monkeypatch.setitem(sys.modules, "pydantic_ai", None)
+    monkeypatch.delitem(sys.modules, "petri_decide.execution._wire_budget", raising=False)
+    mod = importlib.import_module("petri_decide.execution._wire_budget")
+    assert mod.WireBudget(1).limit == 1
+
+
+def test_pyproject_requires_a_pydantic_ai_that_has_get_wrapper_model():
+    from pathlib import Path
+
+    text = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'pydantic-ai = ["pydantic-ai-slim[openai]>=2.62"]' in text
