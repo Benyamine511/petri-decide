@@ -171,7 +171,12 @@ def _llm(calls: list[Any]) -> Any:
 
 @pytest.mark.parametrize(
     "payload",
-    [_hex(EMAIL + "\x00"), _hex(EMAIL, "-"), _hex(EMAIL, ",", "0x"), _hex(EMAIL.encode("utf-16-le"))],
+    [
+        _hex(EMAIL + "\x00"),
+        _hex(EMAIL, "-"),
+        _hex(EMAIL, ",", "0x"),
+        _hex(EMAIL.encode("utf-16-le")),
+    ],
     ids=["trailing-00", "dash", "c-array", "utf16le"],
 )
 def test_egress_guard_blocks_the_variants_before_the_llm(payload: str):
