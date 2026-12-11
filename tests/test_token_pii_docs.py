@@ -72,7 +72,7 @@ def test_changelog_and_version():
         "not published",
     ):
         assert word in entry, word
-    assert petri_decide.__version__ == "0.8.0"
+    assert petri_decide.__version__ == "0.8.1"
 
 
 def test_gliner2_revision_note_in_the_supply_chain_section():

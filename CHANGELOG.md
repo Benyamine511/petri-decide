@@ -4,6 +4,80 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.8.1 — 2026-12-11
+
+Patch release built on 0.8.0: the fixes of the external audit of the published 0.8.0,
+packaging and documentation. No public API removed.
+
+### Fixed (external audit of 0.8.0)
+
+1. **Pydantic AI wire-request cap bypassed by `settings={"max_retries": N}`.**
+   Pydantic AI forwards `ModelSettings["max_retries"]` to the provider SDK, whose retries
+   run under the `WrapperModel` of the cap: with `max_retries: 3` and `max_calls: 1`, the
+   server received 4 requests. Now `settings.max_retries` other than `0` raises
+   `ConfigError` at construction, and `max_retries: 0` is sent with every model request,
+   which also disables the SDK retries of a model object (measured with a client at the
+   SDK default `max_retries=2`: 3 requests received in 0.8.0, 1 in 0.8.1). **Behavior
+   change:** a request now always carries `max_retries: 0`. `docs/executors.md` states
+   what is capped: the calls to `Model.request` / `request_stream`.
+2. **B2 bypassed by a `NaN` / `Inf` dict key.** `{float("nan"): 1}` was turned into the
+   text `"NaN"` by the fingerprint before the non-finite check: the run ended `done`
+   without checkpoint, and raised a raw `ValueError` out of `run()` with
+   `MemoryCheckpointStore`. Keys and values are now checked: such an output takes
+   `on_failure`, with or without checkpoint; a non-finite key has no fingerprint
+   (`ValueError` of `stable_hash`).
+3. **Quadratic `pii` detector and unbounded egress content.** The variant that joins
+   digit groups separated by single letters (`_LETTER_GAPS`) was quadratic on
+   `"6a " * n`. It is replaced by a linear scan, `join_letter_gaps`, equivalent to the
+   0.8.0 regex (hypothesis 3 000 examples, 300 000 random texts checked, no difference).
+   `detect_pii` measured:
+
+   | input | 0.8.0 | 0.8.1 |
+   |---|---|---|
+   | `"6a " * 2000` (6 k characters) | 212 ms | 25 ms |
+   | `"6a " * 8000` (24 k) | 3 135 ms | 99 ms |
+   | `"6a " * 16000` (48 k) | 13 023 ms | 195 ms |
+   | `"6a " * 20000` (60 k) | — | 233 ms (283 ms with `+"g"`) |
+
+   The egress guard content (`text`, failure summary, `data`, `output`, `outputs`) is now
+   bounded by **`EGRESS_MAX_CHARS = 200 000`** characters (10 times the default `max_chars`
+   of a decision point, which only bounds the routed text). **Behavior change:** a longer
+   content is blocked with the flag **`too_long`**, fail-closed, without running the
+   detectors; this also applies to the output guard, which uses the same `EgressGuard`.
+4. **`token-pii` model shadowed from the current directory.** `Path(model).is_dir()`
+   looked in the cwd: `./org/model` replaced the Hub repository `org/model` silently, also
+   in strict mode. The S8-2 contract of `strands-decider` now applies: a Hub id is never
+   shadowed, a relative path is resolved from the configuration folder, an explicit path
+   (`./`, `../`, `~`, absolute, `\`) that is not a directory raises `ConfigError` (no Hub
+   fallback), and strict mode stays strict.
+5. **Twin holes of B1.** A coroutine inside a `dataclass` of an output ended `done`, even
+   with `output_guard: block`; the walk now enters dataclasses and Pydantic models, and
+   closes every coroutine found. An output nested deeper than 200 levels raised a raw
+   `TypeError` (with a checkpoint store) or `RecursionError` out of `run()`: it now takes
+   `on_failure`. A `data` that deep raises a clear `TypeError` before the run starts.
+6. **`strands-decider`.** After `clear_shared_models()`, a reused router reloaded the model
+   outside the shared cache (a second copy, ~10 GB) and a second clear freed nothing;
+   routers now look their slot up in the shared cache. A failed load was retried at every
+   request: it is remembered and announced on stderr, and `petri-decide run` reports the
+   runs that ended on `router_error`. `doctor` no longer shows `✓` for a checkpoint whose
+   Qwen base model is not in the cache or whose files are not verified by sha256.
+7. **Packaging.** The sdist lacked `README.fr.md`, `.github/` and `tests/data/`: `pytest`
+   from the 0.8.0 `.tar.gz` failed 134 tests plus a collection error. `MANIFEST.in` is
+   complete, and `tests/test_sdist_manifest.py` keeps it so. `pydantic-ai` 2.62/2.63 were
+   accepted at runtime although the extra requires `>= 2.64`: the runtime check now also
+   requires the `ModelFallback` capability (2.64).
+
+### Documentation
+
+- New `docs/migration-0.8.0.md`, linked from `README.md` and `README.fr.md`.
+- `README.md`, `README.fr.md`, `docs/getting-started.md`, `docs/cli.md`: `strands-decider`
+  next to GLiNER2 (recommended local router, GLiNER routers legacy), with its measured CPU
+  cost (fp32 on CPU: 9.64 GB peak memory, p50 707 ms per decision, load 18.4 s, 8 threads,
+  Python 3.13) against the lighter GLiNER2 fp32 ONNX export; extras `[token-pii]`,
+  `[token-pii-torch]`, `[strands-decider]`; `init --template strands-decider`.
+- `docs/executors.md` (wire cap and SDK retries), `docs/configuration.md` (egress bound
+  `too_long`), `docs/routing.md` (`token-pii` model resolution), `docs/api.md` regenerated.
+
 ## 0.8.0 — 2026-12-11
 
 Built on 0.7.1. Adds the `strands-decider` local router, the native `token-pii` detector
