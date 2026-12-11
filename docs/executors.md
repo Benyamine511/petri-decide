@@ -52,7 +52,7 @@ custom code without declaring it escapes the bound.
   OpenAI SDK no longer has hidden retries (`max_retries=0`). With a model object or
   another provider, the requests that reach the model wrapper are counted (below); the
   internal retries of that provider's SDK are neither disabled nor counted. `max_calls`
-  is also a **hard cap on the wire requests** (next release, `pydantic-ai >= 2.62`): see
+  is also a **hard cap on the wire requests** (next release, `pydantic-ai >= 2.64`): see
   [Wire-request cap](#pydantic-ai-wire-request-cap);
 - custom executor: call `task.charge()` before each model call, the bound is then
   enforced (`BudgetExceeded` beyond it); if you can only count afterwards,
@@ -87,7 +87,7 @@ Two caveats:
   the cap. Only `request` and `request_stream` are counted (no history compaction or
   provider token counting is enabled by the executor).
 
-Requires `pydantic-ai >= 2.62` (the first release with `get_wrapper_model`); an older one
+Requires `pydantic-ai >= 2.64` (`get_wrapper_model` appeared in 2.62, `ModelFallback` in 2.64); an older one
 raises `ConfigError` at construction instead of silently running without the cap.
 
 ## Output guard

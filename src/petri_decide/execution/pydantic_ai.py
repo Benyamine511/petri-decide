@@ -16,7 +16,7 @@ Guarantees applied:
   deliberately does not count. A ``FallbackModel`` is refused (its internal attempts would
   be invisible): use the ``ModelFallback`` capability (``capabilities=[...]``). The *long
   decode* of Google stays inside the ``google-genai`` SDK and escapes the cap. Needs
-  ``pydantic-ai >= 2.62``. See :mod:`petri_decide.execution._wire_budget`;
+  ``pydantic-ai >= 2.64``. See :mod:`petri_decide.execution._wire_budget`;
 * an output that does not match ``output_type`` raises :class:`ExecutionError`.
 
 With a model object (or another provider), the executor does not control the client:

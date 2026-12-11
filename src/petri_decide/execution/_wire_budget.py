@@ -55,8 +55,9 @@ __all__ = [
     "wire_capability",
 ]
 
-MIN_PYDANTIC_AI = "2.62"
-"""First ``pydantic-ai`` release with ``AbstractCapability.get_wrapper_model``."""
+MIN_PYDANTIC_AI = "2.64"
+"""First ``pydantic-ai`` release with both ``AbstractCapability.get_wrapper_model`` (2.62) and
+the ``ModelFallback`` capability (2.64) that replaces ``FallbackModel``."""
 
 
 class WireBudget:

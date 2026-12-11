@@ -67,7 +67,7 @@ def test_pyproject_requires_a_pydantic_ai_that_has_get_wrapper_model():
     from pathlib import Path
 
     text = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
-    assert 'pydantic-ai = ["pydantic-ai-slim[openai]>=2.62"]' in text
+    assert 'pydantic-ai = ["pydantic-ai-slim[openai]>=2.64"]' in text
 
 
 def test_missing_extra_keeps_the_usual_module_not_found_error(monkeypatch):

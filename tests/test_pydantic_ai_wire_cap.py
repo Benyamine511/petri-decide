@@ -358,7 +358,7 @@ def test_without_a_budget_in_scope_the_capability_fails_closed():
     wire = _wire()
     agent = Agent(FunctionModel(segmented(0, [])), capabilities=[wire.wire_capability()])
     with pytest.raises(ConfigError, match="no wire budget"):
-        agent.run_sync("q")
+        asyncio.run(agent.run("q"))
 
 
 def test_capability_does_not_wrap_twice():
@@ -371,5 +371,5 @@ def test_capability_does_not_wrap_twice():
 
 def test_old_pydantic_ai_without_get_wrapper_model_is_refused(monkeypatch):
     monkeypatch.delattr(AbstractCapability, "get_wrapper_model")
-    with pytest.raises(ConfigError, match=r"pydantic-ai >= 2\.62"):
+    with pytest.raises(ConfigError, match=r"pydantic-ai >= 2\.64"):
         PydanticAIExecutor(_ok_model())
