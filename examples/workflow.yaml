@@ -53,9 +53,9 @@ routing:
   detectors: [pii]
   constraints:
     - {when: pii, forbid: [complexe], redirect: humain}   # no LLM on personal data
-  # description: read by GLiNER (the keyword router uses keywords). A short list of
-  # nouns, in the language of the requests, worked better than a sentence or English
-  # (measurements and method: docs/calibration.md).
+  # description: the text of each option for a model router (the keyword router uses
+  # keywords). A short list of nouns, in the language of the requests
+  # (method: docs/calibration.md).
   labels:
     simple:
       transition: route_simple
@@ -69,9 +69,9 @@ routing:
       transition: route_human
       description: "plainte, litige, urgence, sujet sensible ou hors périmètre"
       keywords: [plainte, avocat, urgent]
-  # Prototype without dependency; in production:
-  #   router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
-  # With GLiNER, the best label's probability rarely exceeds 0.6: recalibrate tau
+  # Prototype without dependency; in production, a local decision model:
+  #   router: {type: strands-decider}    # Strands Decider 2B, pinned by commit and sha256
+  # After changing the router, recalibrate tau on your own requests:
   #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
   router: {type: keyword, weight: 3.0, ambiguity: [soit, "ou bien"]}
   examples:

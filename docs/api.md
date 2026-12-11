@@ -707,6 +707,16 @@ Secret(value: str)
 
 Secret value whose representation is always masked.
 
+### `StrandsDeciderRouter`
+
+*class* — `petri_decide.StrandsDeciderRouter`
+
+```text
+StrandsDeciderRouter(model: str = 'StrandsAgents/strands-decider-2B-qwen3.5-v1-2610', *, revision: str | None = None, sha256: Mapping[str, str] | None = None, base_sha256: Mapping[str, str] | None = None, device: str = 'cpu', threads: int | None = None, default_instruction: str = 'Which of these options best describes the request?', shared: bool = True)
+```
+
+Strands Decider (a decision model) through `strands_decider.infer`.
+
 ### `SupplyChainWarning`
 
 *exception* — `petri_decide.SupplyChainWarning`

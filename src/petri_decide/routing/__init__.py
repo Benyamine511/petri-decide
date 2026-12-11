@@ -32,6 +32,7 @@ from .gliner import GlinerOnnxRouter, GlinerRouter, clear_shared_models
 from .keyword import KeywordRouter
 from .labels import LabelSpec, Router
 from .point import FALLBACK, Constraint, DecisionPoint, Example
+from .strands_decider import StrandsDeciderRouter
 from .token_pii import TokenPiiDetector
 
 __all__ = [
@@ -57,6 +58,7 @@ __all__ = [
     "Reason",
     "Router",
     "RoutingEvaluation",
+    "StrandsDeciderRouter",
     "TauRow",
     "TemperatureFit",
     "TokenPiiDetector",

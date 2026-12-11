@@ -84,7 +84,8 @@ def _parser() -> argparse.ArgumentParser:
     init.add_argument(
         "--template",
         choices=TEMPLATES + tuple(TEMPLATE_ALIASES),
-        help="no-llm (default), openai (OpenAI-compatible LLM) or gliner (GLiNER2 routing); "
+        help="no-llm (default), openai (OpenAI-compatible LLM), strands-decider (local Strands "
+        "Decider 2B routing) or gliner (GLiNER2 routing, legacy); "
         "sans-llm is the former name of no-llm",
     )
     init.add_argument(

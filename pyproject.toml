@@ -12,7 +12,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [{ name = "Benyamine Mazouni", email = "mazouni.benyamine0@gmail.com" }]
 maintainers = [{ name = "Benyamine Mazouni", email = "mazouni.benyamine0@gmail.com" }]
-keywords = ["agents", "llm", "petri-net", "orchestration", "verification", "gliner", "audit"]
+keywords = ["agents", "llm", "petri-net", "orchestration", "verification", "decision-model", "strands-decider", "audit"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Environment :: Console",
@@ -44,6 +44,10 @@ onnx = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26"]
 # Built-in token-pii detector (0.7.0): ONNX backend (default, no PyTorch), or transformers.
 token-pii = ["onnxruntime>=1.17", "tokenizers>=0.15", "numpy>=1.26", "huggingface_hub>=0.23"]
 token-pii-torch = ["transformers>=5.10,<6", "torch>=2.2", "huggingface_hub>=0.23"]
+# Strands Decider 2B router (0.8.0): the strands-decider package (PyTorch, transformers,
+# PEFT). Without GPU, install the CPU build of PyTorch first:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+strands-decider = ["strands-decider>=0.4,<0.5", "huggingface_hub>=1.5"]
 pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
 otel = ["opentelemetry-api>=1.20"]
 all = ["petri-decide[yaml,pydantic,pydantic-ai,otel]"]
@@ -101,7 +105,7 @@ mypy_path = "src"
 packages = ["petri_decide"]
 
 [[tool.mypy.overrides]]
-module = ["gliner2.*", "gliner_onnx", "torch", "onnxruntime", "huggingface_hub", "huggingface_hub.*"]
+module = ["gliner2.*", "gliner_onnx", "torch", "onnxruntime", "huggingface_hub", "huggingface_hub.*", "strands_decider", "strands_decider.*"]
 ignore_missing_imports = true
 
 [tool.ruff]

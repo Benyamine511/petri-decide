@@ -1,12 +1,14 @@
 """Starter project (``petri-decide init DIRECTORY``).
 
-Three variants, all proven by ``verify`` as soon as they are generated:
+Four variants, all proven by ``verify`` as soon as they are generated:
 
 * ``no-llm``: keyword router and ``echo`` executors, no dependency (``sans-llm``, the
   0.4 name, is still accepted);
 * ``openai``: the ``llm`` executor calls an OpenAI-compatible server (Scaleway, OpenAI,
   Mistral, Ollama: only ``base_url``, ``model`` and ``api_key_env`` change);
-* ``gliner``: routing by a local GLiNER2 (measured starting ``tau``), with or without LLM.
+* ``strands-decider``: routing by a local Strands Decider 2B (decision model, pinned by
+  commit and sha256), the recommended model router since 0.8.0;
+* ``gliner``: routing by a local GLiNER2 (legacy, kept for existing projects).
 
 No key is ever written: ``.env.example`` only contains variable names.
 """
@@ -31,7 +33,7 @@ __all__ = [
     "write_project",
 ]
 
-TEMPLATES = ("no-llm", "openai", "gliner")
+TEMPLATES = ("no-llm", "openai", "strands-decider", "gliner")
 TEMPLATE_ALIASES: Mapping[str, str] = {"sans-llm": "no-llm"}
 """Former template names, still accepted (``sans-llm`` was the 0.4 name of ``no-llm``)."""
 
@@ -81,9 +83,9 @@ PROVIDERS: Mapping[str, Provider] = {
     )
 }
 
-_ROUTER_BLOCK = """  # Prototype without dependency; in production:
-  #   router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide, threads: 4}
-  # With GLiNER, the best label's probability rarely exceeds 0.6: recalibrate tau
+_ROUTER_BLOCK = """  # Prototype without dependency; in production, a local decision model:
+  #   router: {type: strands-decider}    # Strands Decider 2B, pinned by commit and sha256
+  # After changing the router, recalibrate tau on your own requests:
   #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
   router: {type: keyword, weight: 3.0, ambiguity: [soit, "ou bien"]}
 """
@@ -151,10 +153,25 @@ def render_workflow(template: str = "no-llm", provider: str | None = None) -> st
             "# The llm executor calls a real model: set the key (see .env.example), then:\n"
             "#   petri-decide doctor workflow.yaml",
         )
+    if template == "strands-decider":
+        text = _replace(
+            text,
+            _ROUTER_BLOCK,
+            '  # Local Strands Decider 2B (pip install "petri-decide[strands-decider]"): a\n'
+            "  # decision model (Qwen3.5-2B torso + LoRA + pointer head, Apache-2.0); checkpoint\n"
+            "  # and base weights pinned by commit and sha256, downloaded once (about 4.8 GB).\n"
+            "  # Preload it with: petri-decide doctor workflow.yaml --load-models\n"
+            "  # Recalibrate tau on your own requests:\n"
+            "  #   petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9\n"
+            "  router: {type: strands-decider}\n",
+        )
     if template == "gliner":
         text = _replace(
             text,
             _ROUTER_BLOCK,
+            "  # Legacy since 0.8.0: GLiNER2 is kept for existing projects; the recommended\n"
+            "  # local model router is strands-decider (petri-decide init --template\n"
+            "  # strands-decider).\n"
             '  # Local GLiNER2 (pip install "petri-decide[gliner]"); model downloaded once,\n'
             "  # preload it with: petri-decide doctor workflow.yaml --load-models\n"
             "  router: {type: gliner, model: fastino/GLiNER2.5-multi-Decide}\n"
@@ -212,6 +229,8 @@ def _readme(template: str, provider: Provider | None) -> str:
     install = "petri-decide"
     if template == "gliner":
         install = "petri-decide[gliner]"
+    if template == "strands-decider":
+        install = "petri-decide[strands-decider]"
     key_step = ""
     if provider is not None and provider.api_key_env:
         key_step = (
@@ -223,11 +242,13 @@ def _readme(template: str, provider: Provider | None) -> str:
         if provider is not None
         else "The executors are `echo`: replace them with your functions or an LLM."
     )
-    router = (
-        "Routing uses a local GLiNER2 (starting `tau: 0.4`, to recalibrate)."
-        if template == "gliner"
-        else "Routing uses keywords (prototype without dependency)."
-    )
+    router = {
+        "gliner": "Routing uses a local GLiNER2 (legacy; starting `tau: 0.4`, to recalibrate).",
+        "strands-decider": (
+            "Routing uses a local Strands Decider 2B, a decision model pinned by commit and "
+            "sha256 (`tau: 0.6` is not measured for it: calibrate on your requests)."
+        ),
+    }.get(template, "Routing uses keywords (prototype without dependency).")
     return f"""# petri-decide project ({template})
 
 {router} {llm}

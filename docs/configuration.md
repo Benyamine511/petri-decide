@@ -79,7 +79,7 @@ are kept as returned (`verify` warns). See [Executors](executors.md#output-guard
 | `instruction` | `""` | question asked to the classifier |
 | `detectors` | `[pii]` | flags computed on the input: built-in `pii`, or a detector declared in the root key `detectors` |
 | `constraints` | `[]` | `{when, forbid, redirect}`; `redirect` may not target a label forbidden by a constraint of the point ([details](routing.md#constraints)) |
-| `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` or `python` + parameters |
+| `router` | `{type: keyword}` | `keyword`, `strands-decider` (0.8.0, recommended model router), `gliner` / `gliner-onnx` (legacy) or `python` + parameters |
 | `examples` | `[]` | `{text, expect}` (label or `fallback`): checks run by `verify`; GLiNER few-shot only with `router.few_shot: true` |
 | `whitespace_is_corruption` | `false` | multiple spaces = corrupted input (prose only) |
 | `max_chars` | `20000` (`2000` for a `gliner` / `gliner-onnx` point, 0.5.0) | beyond it, the input is malformed; `verify` warns when a GLiNER point accepts more than 2000 |
@@ -123,8 +123,9 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 | `type` | Parameters |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
-| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
-| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.6.0) |
+| `strands-decider` | 0.8.0, [details](routing.md#the-strands-decider-router-080): `model` (`StrandsAgents/strands-decider-2B-qwen3.5-v1-2610`, or a local checkpoint directory), `revision` (the default model: its pinned commit; a 40-character commit pins a Hub model, otherwise `SupplyChainWarning`), `sha256` (`{file: sha256}` checked before loading; the default model: the release's `MANIFEST.sha256`), `base_sha256` (`{file: sha256}` of the base model `Qwen/Qwen3.5-2B-Base` at the revision named by the checkpoint; the default model: pinned; `{}`: not checked), `device` (`cpu`, `cuda`, `mps`), `threads` (PyTorch default), `default_instruction` (sent when the point has no `instruction`) |
+| `gliner` | legacy since 0.8.0; `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
+| `gliner-onnx` | legacy since 0.8.0; `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.6.0) |
 | `python` | `class` (required, `"module:Class"`, outside the standard library), `options` (keyword arguments); the instance must have `probabilities(text, labels, instruction)` |
 
 ## `executors`

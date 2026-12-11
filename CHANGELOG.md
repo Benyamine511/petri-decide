@@ -9,6 +9,19 @@ French, as they were published; a French README is available in
 Development version, not published. Built on 0.7.1 (main) with the native
 `token-pii` detector of the former `feat/token-pii` branch (0.7.0.dev0) merged in.
 
+### Added
+
+- `strands-decider` router: Strands Decider 2B (Apache-2.0) as the local decision model,
+  default `StrandsAgents/strands-decider-2B-qwen3.5-v1-2610` pinned by commit and sha256
+  (model and `Qwen/Qwen3.5-2B-Base`), pickle files refused, extra
+  `petri-decide[strands-decider]`, `init --template strands-decider`, `doctor` checks.
+  See [docs/routing.md](docs/routing.md#the-strands-decider-router-080).
+
+### Deprecated
+
+- `gliner` and `gliner-onnx` routers: legacy, still supported (no runtime warning);
+  `strands-decider` is the recommended local router.
+
 ### Fixed (full-framework audit of the published 0.7.1)
 
 - **Async executors** (B1): an `async def` executor (function or `__call__`) is refused at

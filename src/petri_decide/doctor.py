@@ -59,9 +59,13 @@ EXTRAS: Mapping[str, tuple[tuple[str, ...], str]] = {
         ("transformers", "torch", "huggingface_hub"),
         "detector type: token-pii, backend: transformers",
     ),
+    "strands-decider": (
+        ("strands_decider", "torch", "transformers", "peft", "huggingface_hub"),
+        "router type: strands-decider (Strands Decider 2B)",
+    ),
     "otel": (("opentelemetry",), "OpenTelemetry traces"),
 }
-_ROUTER_EXTRAS = {"gliner": "gliner", "gliner-onnx": "onnx"}
+_ROUTER_EXTRAS = {"strands-decider": "strands-decider", "gliner": "gliner", "gliner-onnx": "onnx"}
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "0.0.0.0"}
 SAFE_TRANSFORMERS = (5, 10, 0)
 """First transformers without the advisories known for 4.x (PYSEC-2026-2288, -2289, -2290,
@@ -228,6 +232,34 @@ def _local_model(model: str, base_dir: Path) -> bool:
     return path.is_absolute() or model.startswith(".") or (base_dir / path).exists()
 
 
+def _check_strands_decider_pin(report: DoctorReport, name: str, router: Any) -> None:
+    """Pin of a ``strands-decider`` router: commit and sha256 (0.8.0)."""
+    from .routing.gliner import is_pinned_revision
+    from .routing.strands_decider import DEFAULT_MODEL, DEFAULT_REVISION
+
+    where = f"router {name}"
+    model = str(router.get("model", DEFAULT_MODEL))
+    revision = router.get("revision") or (DEFAULT_REVISION if model == DEFAULT_MODEL else None)
+    hashes = "sha256" in router or (model == DEFAULT_MODEL and revision == DEFAULT_REVISION)
+    if Path(model).expanduser().is_dir():
+        status: Status = "ok" if router.get("sha256") else "warn"
+        detail = "files pinned by sha256" if status == "ok" else "local files without sha256"
+        report.add(_SUPPLY, status, f"{where}: strands-decider {model}: {detail}")
+    elif is_pinned_revision(revision):
+        extra = " and sha256 of its files" if hashes else ""
+        commit = str(revision)[:12]
+        report.add(
+            _SUPPLY, "ok", f"{where}: strands-decider {model} pinned (commit {commit}{extra})"
+        )
+    else:
+        report.add(
+            _SUPPLY,
+            "warn",
+            f"{where}: strands-decider {model} not pinned by a commit; pin it: "
+            "revision: <40-character commit>",
+        )
+
+
 def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
     """GLiNER models without pinned revision, ONNX exports without SHA-256 (0.6.0, E3)."""
     from .routing.gliner import DEFAULT_MODEL, RUNTIME_FILE, is_pinned_revision
@@ -244,6 +276,8 @@ def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
                     router.get("revision"),
                 )
             )
+        elif kind == "strands-decider":
+            _check_strands_decider_pin(report, point.name, router)
         elif kind == "gliner-onnx":
             where = f"router {point.name}"
             if RUNTIME_FILE in (router.get("sha256") or {}):
@@ -581,6 +615,8 @@ def _check_gliner(
 
 def _check_examples(report: DoctorReport, point: Any, router_type: str, orchestrator: Any) -> None:
     """Examples of a GLiNER point: few-shot passed to the model, or checks only."""
+    if router_type == "strands-decider":  # no few-shot: the examples are checks only
+        return
     where = f"router {point.name}"
     count = sum(1 for ex in point.examples if ex.expect in point.label_names)
     sent = len(getattr(orchestrator.gates[point.name].router, "examples", ()) or ())

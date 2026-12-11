@@ -426,11 +426,13 @@ Python.
 
 - `keyword`: no dependency, to prototype and test. Keywords are case-insensitive word
   prefixes (`compar` matches "comparer", "comparaison").
-- `gliner`: GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
+- `strands-decider` (recommended since 0.8.0): Strands Decider 2B, run locally, see
+  [below](#the-strands-decider-router-080).
+- `gliner` (legacy since 0.8.0, still supported): GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
   (`pip install "petri-decide[gliner]"`, which installs `gliner2[local]`: PyTorch,
   `transformers` ≥ 5.10, `peft`). Pin the model with `revision:` (a 40-character
   commit, see [Supply chain](#supply-chain-pinning-models-and-exports)).
-- `gliner-onnx`: ONNX export, onnxruntime without PyTorch (`pip install
+- `gliner-onnx` (legacy since 0.8.0, still supported): ONNX export, onnxruntime without PyTorch (`pip install
   "petri-decide[onnx]"`). Stay on the **fp32** model (`model.onnx`, default): see
   [INT8](#int8-avoid-with-the-multilingual-export).
 - `python`: your router, declared in the YAML (see [Custom detectors](#custom-detectors))
@@ -470,6 +472,42 @@ from petri_decide import GlinerRouter, Orchestrator
 
 Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MyScoring()})
 ```
+
+### The `strands-decider` router (0.8.0)
+
+[Strands Decider](https://github.com/strands-labs/strands-decider) (Apache-2.0) is a
+2B decision model: the Qwen3.5-2B torso without its LM head, a LoRA adapter and a pointer
+head that scores the options of a question. `petri-decide` asks it one `choice` question
+per text: the options are the labels of the point (their `description` is the
+criterion), the question is the `instruction` of the point.
+
+```bash
+pip install "petri-decide[strands-decider]"   # strands-decider 0.4.x, PyTorch, transformers 5
+```
+
+```yaml
+router: {type: strands-decider}   # pinned default: strands-decider-2B-qwen3.5-v1-2610
+```
+
+Options: `model` (Hugging Face repository or local checkpoint), `revision` (40-character
+commit), `sha256` (files of the checkpoint), `base_sha256` (files of the base model),
+`device` (`cpu` by default), `threads`, `default_instruction`.
+
+**Supply chain.** The default model, its revision, the sha256 of its 8 files (those of
+the official `MANIFEST.sha256`) and the base `Qwen/Qwen3.5-2B-Base` (commit and sha256 of
+its weights and configuration) are pinned. Every hash is checked **before** any load;
+pickle files (`.pt`, `.bin`, `.pkl`, …) are never downloaded and are refused in a local
+checkpoint (`head.safetensors` and `lora/adapter_model.safetensors` are required);
+`trust_remote_code` is never used. An unpinned revision raises a `SupplyChainWarning`
+(a `ConfigError` with `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`).
+
+**Measured on this repository** (CPU, 8 threads, Python 3.13, torch 2.15 CPU, default
+pinned model, scaffold workflow `simple` / `complexe` / `humain`): load with the sha256
+checks 18.4 s (files already in the cache), peak memory 9.6 GB (the weights are upcast to
+fp32 on CPU), latency p50 707 ms, p95 841 ms per text, top-1 label correct on 41/45 texts
+of the scaffold labeled sets (27/30 `labeled.jsonl`, 14/15 `labeled_eval.jsonl`). Plan
+for that memory; calibrate `tau` on your own labeled set (`petri-decide calibrate`), the
+`tau: 0.6` of the template is not measured for this model.
 
 ### Supply chain: pinning models and exports
 

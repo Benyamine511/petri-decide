@@ -64,7 +64,9 @@ class FakeEngine:
             probabilities = {o: self.scores.get(o, 0.0) for o in options}
         else:  # the option whose name appears in the text wins
             hits = [o for o in options if o in str(state)]
-            probabilities = {o: (0.9 if o in hits[:1] else 0.1 / (len(options) - 1)) for o in options}
+            probabilities = {
+                o: (0.9 if o in hits[:1] else 0.1 / (len(options) - 1)) for o in options
+            }
             if not hits:
                 probabilities = {o: 1 / len(options) for o in options}
         best = max(probabilities, key=probabilities.__getitem__)
@@ -258,6 +260,15 @@ def test_rounding_above_one_is_normalized(fakes, tmp_path):
     assert probabilities["auto"] == pytest.approx(0.6)
 
 
+def test_four_decimal_rounding_is_normalized(fakes, tmp_path):
+    # strands-decider 0.4.0 rounds each probability to 4 decimals: sums of 1.0001 measured
+    fakes.scores = {"auto": 0.33335, "manuel": 0.33335, "x": 0.33335}
+    labels = [*LABELS, LabelSpec("x", "go", "")]
+    router = strands_decider.StrandsDeciderRouter(str(checkpoint(tmp_path / "ck")), base_sha256={})
+    probabilities = router.probabilities("x", labels, "q")
+    assert sum(probabilities.values()) <= 1.0 + 1e-12
+
+
 def test_a_single_label_is_a_clear_error(fakes, tmp_path):
     router = strands_decider.StrandsDeciderRouter(str(checkpoint(tmp_path / "ck")), base_sha256={})
     with pytest.raises(ConfigError, match="at least 2 labels"):
@@ -328,9 +339,7 @@ def test_sha256_checked_before_any_load(fakes, tmp_path):
     assert len(fakes.loads) == 1  # nothing loaded the second time
 
 
-@pytest.mark.parametrize(
-    "pickle", ["slot_head.pt", "lora/adapter_model.bin", "lora/weights.pkl"]
-)
+@pytest.mark.parametrize("pickle", ["slot_head.pt", "lora/adapter_model.bin", "lora/weights.pkl"])
 def test_pickle_files_are_refused(fakes, tmp_path, pickle):
     directory = checkpoint(tmp_path / "ck")
     (directory / pickle).write_bytes(b"pickle")
@@ -394,9 +403,7 @@ def test_conformal_calibration_on_the_decider(fakes, tmp_path):
     rows += [{"text": f"demande manuel {i}", "label": "manuel"} for i in range(30)]
     labeled.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
     out = tmp_path / "conformal.json"
-    code, text, err = call(
-        "calibrate", path, labeled, "--conformal", "--alpha", "0.2", "--out", out
-    )
+    code, _, err = call("calibrate", path, labeled, "--conformal", "--alpha", "0.2", "--out", out)
     assert code == 0, err
     assert json.loads(out.read_text(encoding="utf-8"))
     assert len(fakes.loads) == 1
@@ -408,7 +415,7 @@ def test_doctor_reports_the_extra_and_the_pin(fakes, tmp_path, monkeypatch):
     path.write_text(yaml.safe_dump(cfg, allow_unicode=True), encoding="utf-8")
     monkeypatch.setattr(
         "petri_decide.doctor._missing_modules",
-        lambda extra: [] if extra == "strands-decider" else [],
+        lambda extra: [],  # every extra reported installed (the fakes stand in)
     )
     report = diagnose(path)
     lines = [(c.name, c.status, c.message) for c in report.checks]
@@ -431,7 +438,7 @@ def test_doctor_names_the_missing_extra(tmp_path, monkeypatch):
 def test_pyproject_extra_and_mypy_override():
     data = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     extra = [Requirement(r) for r in data["project"]["optional-dependencies"]["strands-decider"]]
-    by_name = {r.name: r for r in extra}
+    by_name = {r.name.lower().replace("_", "-"): r for r in extra}
     assert "strands-decider" in by_name and "huggingface-hub" in by_name
     assert by_name["strands-decider"].specifier.contains("0.4.0")
     assert not by_name["strands-decider"].specifier.contains("0.5.0")
