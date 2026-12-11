@@ -50,8 +50,10 @@ custom code without declaring it escapes the bound.
   exceed the bound. For an OpenAI or compatible model given by its name (`base_url`,
   `openai:` prefix), each HTTP request sent is counted, **even when it fails**, and the
   OpenAI SDK no longer has hidden retries (`max_retries=0`). With a model object or
-  another provider, the requests that reach the model wrapper are counted (below); the
-  internal retries of that provider's SDK are neither disabled nor counted. `max_calls`
+  another provider, the requests that reach the model wrapper are counted (below). Since
+  0.8.1 `max_retries: 0` is sent with every request, which also disables the SDK retries
+  of the providers that honor the setting (OpenAI, Anthropic, Groq, Google, Mistral,
+  Cohere...); `settings={"max_retries": N}` with `N > 0` raises `ConfigError`. `max_calls`
   is also a **hard cap on the wire requests** (since 0.8.0, `pydantic-ai >= 2.64`): see
   [Wire-request cap](#pydantic-ai-wire-request-cap);
 - custom executor: call `task.charge()` before each model call, the bound is then
@@ -69,6 +71,17 @@ up to 10 generation continuations or 1 000 polls) are deliberately not counted t
 `request` / `request_stream`. Pydantic AI calls them once per segment, after
 `prepare_model_request`, and cancels the server-side job when the exception is raised.
 The count is exact: 1 per request on the wire (a vetoed request is not counted).
+
+**What is capped, exactly.** The cap counts the calls to the model's `request` /
+`request_stream`, i.e. what Pydantic AI hands to the provider adapter. Anything that
+retries **below** that level (the provider SDK, an HTTP transport with retries, a
+`WrapperModel` of your own placed after the cap) sends requests the cap does not see. The
+SDK retries are therefore disabled: the executor sends `max_retries: 0` with every request
+(0.8.1), and refuses an explicit `settings={"max_retries": N}` with `N > 0` at construction
+(`ConfigError`; in 0.8.0, `max_retries: 3` with `max_calls: 1` sent 4 requests). Retry
+through the net instead (`on_failure`, a budgeted retry transition), where `verify` proves
+the bound. A provider that ignores the `max_retries` setting (Pydantic AI then warns with
+`UnsupportedSettingWarning`) keeps its own retries: build its client without retries.
 
 Two caveats:
 

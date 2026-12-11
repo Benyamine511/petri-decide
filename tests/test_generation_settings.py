@@ -84,10 +84,12 @@ def test_pydantic_ai_settings_are_passed_to_the_model():
         FunctionModel(model), temperature=0.2, max_tokens=64, timeout=30, settings={"seed": 3}
     )
     assert executor(view()) == "ok"
-    assert not seen[0]  # default: no setting passed
+    # default: no setting passed but max_retries 0 (0.8.1: no hidden SDK retry under the
+    # wire-request cap, see test_audit_081_pydantic_ai_retries)
+    assert seen[0] == {"max_retries": 0}
     # 0.4: timeout is the total deadline of the call (like OpenAICompatible), plus a
     # per-request setting passed to the model (see test_pydantic_ai_total_deadline).
-    assert seen[1] == {"temperature": 0.2, "max_tokens": 64, "seed": 3}
+    assert seen[1] == {"temperature": 0.2, "max_tokens": 64, "seed": 3, "max_retries": 0}
     assert executor.timeout == 30.0
 
 

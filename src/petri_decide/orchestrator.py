@@ -43,7 +43,7 @@ from ._run.assembly import (
     output_guard_warnings,
     supply_chain_warnings,
 )
-from ._run.batch import BatchRunner
+from ._run.batch import BatchRunner, check_data
 from ._run.checkpoints import CheckpointManager, legacy_force
 from ._run.emitter import AuditEmitter
 from ._run.state import Counters, Execution, RunState
@@ -480,7 +480,7 @@ class Orchestrator:
         if self._checkpointing.exists(run_id):
             raise CheckpointError(f"run {run_id!r} already saved: use resume()")
         state = RunState(
-            task=Task(run_id=run_id, text=text, data=dict(data or {})),
+            task=Task(run_id=run_id, text=text, data=check_data(data or {})),  # depth, 0.8.1
             marking=self.net.initial_marking(),
             input_hash=self._hasher.text(text) if self._hasher.keyed else UNKEYED,
         )

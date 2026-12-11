@@ -38,9 +38,7 @@ def _view(max_calls=1):
 @pytest.mark.parametrize("retries", [1, 3, True, "2", None, -1, 1.0])
 def test_explicit_max_retries_other_than_zero_is_refused(retries):
     with pytest.raises(ConfigError, match="max_retries"):
-        PydanticAIExecutor(
-            "m", base_url="http://127.0.0.1:9/v1", settings={"max_retries": retries}
-        )
+        PydanticAIExecutor("m", base_url="http://127.0.0.1:9/v1", settings={"max_retries": retries})
 
 
 def test_max_retries_three_no_longer_sends_more_than_max_calls():
@@ -74,7 +72,7 @@ def test_a_model_object_with_sdk_retries_makes_no_hidden_retry():
         assert client.max_retries == 2  # the SDK default the audit relied on
         model = OpenAIChatModel("m", provider=OpenAIProvider(openai_client=client))
         view, counter = _view(max_calls=1)
-        with pytest.raises(ExecutionError):
+        with pytest.raises(ExecutionError, match="HTTP 500"):
             PydanticAIExecutor(model)(view)
     assert len(server.requests) == 1
     assert counter.used == 1

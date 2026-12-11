@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
+import dataclasses
 import inspect
+import itertools
 import logging
 import math
 import threading
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
-from ..audit.hashing import canonical
+from ..audit.hashing import MAX_NESTING, NestedTooDeep, canonical
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
 from ..execution.egress import EgressGuard, egress_flags
@@ -415,18 +417,23 @@ class BatchRunner:
 
 
 def _check_output(output: Any) -> None:
-    """Refuse an awaitable or a non-finite float in an output (``on_failure``, 0.8.0).
+    """Refuse an awaitable, a non-finite float or a too deep output (``on_failure``).
 
     An awaitable (an ``async def`` called synchronously) was kept as a successful output
-    and its coroutine never ran. Since the 0.8.0 reviews (R8-3), the whole output is
-    walked: an awaitable nested in a dict (key or value), a list, a tuple or a set is
-    refused too, and every coroutine found is closed (no "never awaited" warning). A
-    ``NaN`` or an infinity, even nested, has no JSON form: it raised a raw ``ValueError``
-    out of ``run()`` when the output was fingerprinted. A value without canonical form
-    (cyclic, opaque object) is not concerned: it is kept and reported unhashable, as
-    before.
+    and its coroutine never ran (0.8.0, B1). Since the 0.8.0 reviews (R8-3), the whole
+    output is walked: an awaitable nested in a dict (key or value), a list, a tuple or a
+    set is refused too, and every coroutine found is closed (no "never awaited" warning);
+    since 0.8.1 (external audit of 0.8.0), also inside the fields of a dataclass or a
+    Pydantic model. A ``NaN`` or an infinity, even nested, **dict keys included** (0.8.1),
+    has no JSON form: it raised a raw ``ValueError`` out of ``run()`` when the output was
+    fingerprinted. An output nested deeper than :data:`MAX_NESTING` levels (0.8.1) has no
+    fingerprint nor checkpoint form: it raised a raw ``TypeError`` or ``RecursionError``
+    out of ``run()``. A value without canonical form for another reason (cyclic, opaque
+    object) is not concerned: it is kept and reported unhashable, as before.
+
+    The walk is iterative (no recursion limit) and visits each container once.
     """
-    found = _awaitables(output)
+    found, non_finite = _inspect_output(output)
     if found:
         for value in found:
             if inspect.iscoroutine(value):
@@ -437,37 +444,88 @@ def _check_output(output: Any) -> None:
             f"executor returned an awaitable ({kinds}){where}: executors are "
             "synchronous, it was not awaited (async def executor?)"
         )
+    if non_finite:
+        raise ExecutionError(_NON_FINITE)
     try:
         form = canonical(output)
+    except NestedTooDeep:
+        raise ExecutionError(
+            f"output nested deeper than {MAX_NESTING} levels: it has no fingerprint nor "
+            "checkpoint form"
+        ) from None
     except TypeError:
         return
     if _non_finite(form):
-        raise ExecutionError("output holds a non-finite float (NaN or infinity): no JSON form")
+        raise ExecutionError(_NON_FINITE)
 
 
-def _awaitables(output: Any) -> list[Any]:
-    """Awaitables (coroutines, futures, async generators) in ``output``, nested included.
+_NON_FINITE = "output holds a non-finite float (NaN or infinity, value or key): no JSON form"
 
-    Dict keys and values, lists, tuples, sets and frozensets are walked; a cycle is
-    visited once.
+
+def check_data(data: Mapping[str, Any]) -> dict[str, Any]:
+    """A copy of the run ``data``; refused if nested deeper than :data:`MAX_NESTING` (0.8.1).
+
+    It raised a raw ``RecursionError`` (or ``TypeError`` with a checkpoint store) out of
+    ``run()``; it is now a clear ``TypeError`` before anything starts. A ``data`` without
+    canonical form for another reason (an opaque object) is left to the usual checks.
+
+    Raises:
+        TypeError: ``data`` nested deeper than :data:`MAX_NESTING` levels.
+    """
+    try:
+        canonical(data)
+    except NestedTooDeep:
+        raise TypeError(
+            f"data nested deeper than {MAX_NESTING} levels: it has no fingerprint nor "
+            "checkpoint form"
+        ) from None
+    except (TypeError, ValueError):
+        pass
+    return dict(data)
+
+
+def _children(value: Any) -> Iterator[Any] | None:
+    """The values held by a container (dict keys and values, items, fields), or ``None``."""
+    if isinstance(value, Mapping):
+        return itertools.chain(value.keys(), value.values())
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return iter(value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return (getattr(value, f.name, None) for f in dataclasses.fields(value))
+    fields = getattr(type(value), "__pydantic_fields__", None)  # Pydantic v2 model
+    if isinstance(fields, Mapping) and not isinstance(value, type):
+        return (getattr(value, name, None) for name in fields)
+    return None
+
+
+def _inspect_output(output: Any) -> tuple[list[Any], bool]:
+    """Awaitables in ``output`` and whether it holds a non-finite float, nested included.
+
+    Awaitables: coroutines, futures, async generators. Non-finite: a ``NaN`` or an
+    infinity, as a value or as a dict key. Dict keys and values, lists, tuples, sets,
+    frozensets and the fields of dataclasses and Pydantic models are walked, iteratively;
+    a cycle is visited once.
     """
     found: list[Any] = []
+    non_finite = False
     seen: set[int] = set()
     stack = [output]
     while stack:
         value = stack.pop()
+        if isinstance(value, float):
+            non_finite = non_finite or not math.isfinite(value)
+            continue
         if inspect.isawaitable(value) or inspect.isasyncgen(value):
             found.append(value)
             continue
-        if not isinstance(value, (Mapping, list, tuple, set, frozenset)) or id(value) in seen:
+        if isinstance(value, (str, bytes, int)) or value is None or id(value) in seen:
+            continue
+        children = _children(value)
+        if children is None:
             continue
         seen.add(id(value))
-        if isinstance(value, Mapping):
-            stack.extend(value.keys())
-            stack.extend(value.values())
-        else:
-            stack.extend(value)
-    return found
+        stack.extend(children)
+    return found, non_finite
 
 
 def _non_finite(form: Any) -> bool:
