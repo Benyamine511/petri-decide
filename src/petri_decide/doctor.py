@@ -28,7 +28,7 @@ from .audit.chain import (
     RECOMMENDED_KEY_BITS,
     estimated_key_bits,
 )
-from .errors import PetriDecideError
+from .errors import ConfigError, PetriDecideError
 
 __all__ = [
     "EXTRAS",
@@ -232,16 +232,27 @@ def _local_model(model: str, base_dir: Path) -> bool:
     return path.is_absolute() or model.startswith(".") or (base_dir / path).exists()
 
 
-def _check_strands_decider_pin(report: DoctorReport, name: str, router: Any) -> None:
-    """Pin of a ``strands-decider`` router: commit and sha256 (0.8.0)."""
+def _check_strands_decider_pin(
+    report: DoctorReport, name: str, router: Any, base_dir: Path
+) -> None:
+    """Pin of a ``strands-decider`` router: commit and sha256 (0.8.0).
+
+    A local ``model`` is resolved as the router does: from the configuration folder
+    (0.8.0 review RC-02), never from the current directory.
+    """
     from .routing.gliner import is_pinned_revision
-    from .routing.strands_decider import DEFAULT_MODEL, DEFAULT_REVISION
+    from .routing.strands_decider import DEFAULT_MODEL, DEFAULT_REVISION, resolve_local_model
 
     where = f"router {name}"
     model = str(router.get("model", DEFAULT_MODEL))
     revision = router.get("revision") or (DEFAULT_REVISION if model == DEFAULT_MODEL else None)
     hashes = "sha256" in router or (model == DEFAULT_MODEL and revision == DEFAULT_REVISION)
-    if Path(model).expanduser().is_dir():
+    try:
+        local = resolve_local_model(model, base_dir)
+    except ConfigError as exc:
+        report.add(_SUPPLY, "error", f"{where}: {exc}")
+        return
+    if local is not None:
         status: Status = "ok" if router.get("sha256") else "warn"
         detail = "files pinned by sha256" if status == "ok" else "local files without sha256"
         report.add(_SUPPLY, status, f"{where}: strands-decider {model}: {detail}")
@@ -277,7 +288,7 @@ def _check_supply_chain(report: DoctorReport, cfg: Any) -> None:
                 )
             )
         elif kind == "strands-decider":
-            _check_strands_decider_pin(report, point.name, router)
+            _check_strands_decider_pin(report, point.name, router, cfg.base_dir)
         elif kind == "gliner-onnx":
             where = f"router {point.name}"
             if RUNTIME_FILE in (router.get("sha256") or {}):

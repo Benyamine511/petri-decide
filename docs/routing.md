@@ -463,7 +463,9 @@ first routed text, or right away with `router.load()`. Routers that designate th
 model (same export and same `model_file`, or same repository and same `device`) share a
 single instance in the process, including between several `Orchestrator` objects built on
 the same configuration. `shared=False` gives a private instance;
-`petri_decide.routing.clear_shared_models()` frees the memory.
+`petri_decide.routing.clear_shared_models()` frees the memory: it forgets the GLiNER,
+`gliner-entities` and `token-pii` models and, since 0.8.0, the Strands Decider engines of
+the `strands-decider` router (dropped even if a router still holds them).
 
 A router passed in Python replaces the one of the configuration, for one point or for
 all:
@@ -501,7 +503,27 @@ its weights and configuration) are pinned. Every hash is checked **before** any 
 pickle files (`.pt`, `.bin`, `.pkl`, …) are never downloaded and are refused in a local
 checkpoint (`head.safetensors` and `lora/adapter_model.safetensors` are required);
 `trust_remote_code` is never used. An unpinned revision raises a `SupplyChainWarning`
-(a `ConfigError` with `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`).
+(a `ConfigError` with `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`), and so, since the 0.8.0
+reviews, do weights or a base model without sha256: a checkpoint whose `sha256` does not
+list `head.safetensors` and `lora/adapter_model.safetensors` (an empty `sha256: {}`,
+another commit of the default model, a local directory), or an empty `base_sha256`. The
+strict mode therefore requires the hashes, not only the commit.
+
+**Local checkpoint.** In a configuration, a relative `model` path is resolved from the
+configuration folder (`models/sd` or `./models/sd`), never from the current directory; in
+Python, write it `./…`, `../…`, `~/…` or absolute. A path written that way that is not a
+directory is a `ConfigError` ("local directory not found"): it never falls back on a
+download of a Hub repository of the same name, and a directory of the current folder
+named like a repository does not replace it. `describe()` reports the base model named by
+the files of a local checkpoint, `Qwen/Qwen3.5-2B-Base` at its pinned commit for the
+default model, and `null` for another Hub checkpoint (its base is fixed by `model` and
+`revision`).
+
+**Probabilities.** Each probability returned by the package must be a number between 0
+and 1: a string (`"0.9"`), a boolean, `null`, `NaN` or an infinity is a
+`ContractViolation`, and the gate falls back. A sum above 1 by at most half a unit of the
+4th decimal per label (the package rounds to 4 decimals) is renormalized, proportions
+kept; any other sum is left to the gate (`sum > 1`: fallback).
 
 **Measured on this repository** (CPU, 8 threads, Python 3.13, torch 2.15 CPU, default
 pinned model, scaffold workflow `simple` / `complexe` / `humain`): load with the sha256

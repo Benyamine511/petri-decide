@@ -712,7 +712,7 @@ Secret value whose representation is always masked.
 *class* — `petri_decide.StrandsDeciderRouter`
 
 ```text
-StrandsDeciderRouter(model: str = 'StrandsAgents/strands-decider-2B-qwen3.5-v1-2610', *, revision: str | None = None, sha256: Mapping[str, str] | None = None, base_sha256: Mapping[str, str] | None = None, device: str = 'cpu', threads: int | None = None, default_instruction: str = 'Which of these options best describes the request?', shared: bool = True)
+StrandsDeciderRouter(model: str = 'StrandsAgents/strands-decider-2B-qwen3.5-v1-2610', *, revision: str | None = None, sha256: Mapping[str, str] | None = None, base_sha256: Mapping[str, str] | None = None, device: str = 'cpu', threads: int | None = None, default_instruction: str = 'Which of these options best describes the request?', shared: bool = True, base_dir: Path | None = None)
 ```
 
 Strands Decider (a decision model) through `strands_decider.infer`.
@@ -1261,7 +1261,7 @@ Keys: `pii`, `secret`
 clear_shared_models() -> None
 ```
 
-Forget the shared GLiNER models (they are reloaded on next use).
+Forget every shared model of the routing package (reloaded on next use).
 
 ### `conformal_quantile`
 

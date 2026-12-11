@@ -74,6 +74,34 @@ Development version, not published. Built on 0.7.1 (main) with the native
   template, the examples, `docs/configuration.md` and `docs/migration-0.7.0.md` state
   this one contract (no more "0.8.0 will refuse it").
 
+### Fixed (reviews of 0.8.0.dev0: Tests, RevueCode, SecOps)
+
+- **`strands-decider` probabilities** (R8-1): a value that is not a real number in [0, 1]
+  (`"0.9"`, a boolean, `None`, `NaN`, an infinity, a negative value) is a
+  `ContractViolation` (the run falls back), instead of being converted by `float()` and
+  routed. The 4-decimal renormalization is tested at its bounds (2 and 3 labels, inside
+  and outside the band, proportions kept).
+- **`strands-decider` local `model`** (RC-02, S8-2): a relative path is resolved from the
+  configuration folder (router and `doctor`), not from the current directory; a path
+  written `./`, `../`, `~` or absolute that is not a directory is a `ConfigError` instead
+  of a Hub download of a same-named repository; a directory of the current folder no
+  longer shadows a Hub repository or the default model. In Python, a relative local path
+  is written `./…`.
+- **`strands-decider` provenance** (RC-03, S8-5): `describe()` gives the base model named
+  by the files of a local checkpoint, the pinned Qwen base for the default model only, and
+  `None` for another Hub checkpoint (no more Qwen `b1485b2` for every checkpoint); the value
+  does not change after loading.
+- **`petri_decide.routing.clear_shared_models()`** (RC-08) also drops the Strands Decider
+  engines (about 10 GB on CPU), even while a router holds them.
+- **Strict supply chain mode requires the hashes for `strands-decider`** (S8-2): weights
+  (`head.safetensors`, `lora/adapter_model.safetensors`) or a base model without sha256
+  (`sha256: {}`, `base_sha256: {}`, another commit of the default model, a local
+  directory) emit a `SupplyChainWarning`, a `ConfigError` with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`. `SECURITY.md` has a `strands-decider` supply chain
+  section (S8-8).
+- **`token-pii` at its default commit written explicitly** (S8-3): `revision:
+  0ed0242d…` keeps the default sha256 of the files (they were silently dropped).
+
 ### From feat/token-pii (0.7.0.dev0)
 
 

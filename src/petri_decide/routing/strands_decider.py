@@ -37,13 +37,15 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
+import numbers
 import re
 import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, ClassVar
 
-from ..errors import ConfigError
+from ..errors import ConfigError, ContractViolation
 from .gliner import (
     check_revision,
     is_pinned_revision,
@@ -65,6 +67,7 @@ __all__ = [
     "ROUTER_TYPE",
     "StrandsDeciderRouter",
     "clear_shared_models",
+    "resolve_local_model",
 ]
 
 ROUTER_TYPE = "strands-decider"
@@ -139,9 +142,74 @@ _SHARED_LOCK = threading.Lock()
 
 
 def clear_shared_models() -> None:
-    """Forget the shared Strands Decider engines (they are reloaded on next use)."""
+    """Forget the shared Strands Decider engines (they are reloaded on next use).
+
+    The engines are dropped even if a router still holds its shared slot (0.8.0 review
+    RC-08: the 2B model weighs about 10 GB of RAM), so the memory is freed once the calls
+    in progress end.
+    """
     with _SHARED_LOCK:
+        entries = list(_SHARED.values())
         _SHARED.clear()
+    for entry in entries:
+        with entry.load_lock:
+            entry.value = None
+
+
+def _explicit_local(model: str) -> bool:
+    """``model`` is written as a path (``./``, ``../``, ``~``, absolute), never a repo id."""
+    return (
+        model in (".", "..")
+        or model.startswith(("./", "../", "~", ".\\", "..\\"))
+        or Path(model).is_absolute()
+    )
+
+
+def resolve_local_model(model: str, base_dir: Path | None = None) -> Path | None:
+    """Local checkpoint directory designated by ``model``; ``None``: a Hub repository.
+
+    0.8.0 reviews (RevueCode RC-02, SecOps S8-2): a relative path is resolved from the
+    configuration folder ``base_dir`` (as ``export_dir`` of ``gliner-onnx``), never from
+    the current directory, unless written ``./`` or ``../`` in Python (``base_dir=None``).
+    A path written explicitly (``./``, ``../``, ``~``, absolute) that is not a directory
+    is a :class:`ConfigError`: no fallback on a Hub repository of the same name. The
+    default model is always the Hub one.
+    """
+    if model == DEFAULT_MODEL:
+        return None
+    explicit = _explicit_local(model)
+    path = Path(model).expanduser()
+    if not path.is_absolute():
+        if base_dir is None and not explicit:
+            return None
+        path = (base_dir if base_dir is not None else Path.cwd()) / path
+    if path.is_dir():
+        return path.resolve()
+    if explicit:
+        raise ConfigError(
+            f"{ROUTER_TYPE}.model: local directory not found: {model} (looked for {path}); "
+            "a path written ./, ../, ~ or absolute is never downloaded from the Hub"
+        )
+    return None
+
+
+def _hub_pin_warning(model: str, revision: str | None, where: str) -> str | None:
+    """Warning for an unpinned Hub model.
+
+    The check of ``unpinned_model_warning`` without its look in the current directory:
+    a directory there does not stand for the repository (0.8.0 review S8-2).
+    """
+    if is_pinned_revision(revision):
+        return None
+    if revision is None:
+        return (
+            f"{where}: model {model} without revision: a new upload of the repository "
+            "changes the model silently; pin it: revision: <40-character commit>"
+        )
+    return unpinned_model_warning(model, revision, where) or (
+        f"{where}: model {model} at revision {revision!r}, a branch or tag that can move; "
+        "pin it: revision: <40-character commit>"
+    )
 
 
 def _hashes(value: Any, where: str) -> dict[str, str]:
@@ -184,6 +252,12 @@ class StrandsDeciderRouter:
             unchanged.
         default_instruction: question sent when the point has no instruction.
         shared: share the loaded engine with the routers of the same checkpoint.
+        base_dir: folder a relative ``model`` path is resolved from (the configuration
+            folder; see :func:`resolve_local_model`).
+
+    Without the sha256 of the weights (``head.safetensors``, the adapter) or of the base
+    model, a :class:`~petri_decide.errors.SupplyChainWarning` is emitted (``ConfigError``
+    in strict mode, 0.8.0 reviews S8-2).
     """
 
     thread_safe: ClassVar[bool] = True
@@ -200,9 +274,12 @@ class StrandsDeciderRouter:
         threads: int | None = None,
         default_instruction: str = DEFAULT_INSTRUCTION,
         shared: bool = True,
+        base_dir: Path | None = None,
     ) -> None:
         where = ROUTER_TYPE
         self.model = _text(model, f"{where}.model")
+        self.local_directory = resolve_local_model(self.model, base_dir)
+        """Resolved local checkpoint directory, ``None`` for a Hub repository."""
         default = model == DEFAULT_MODEL
         self.revision = check_revision(revision, where) or (DEFAULT_REVISION if default else None)
         pristine = default and self.revision == DEFAULT_REVISION
@@ -225,12 +302,13 @@ class StrandsDeciderRouter:
         self.device = device
         self.threads = threads
         self.default_instruction = _text(default_instruction, f"{where}.default_instruction")
-        self.supply_chain_warning = warn_supply_chain(
-            unpinned_model_warning(self.model, self.revision, where)
-        )
-        """Unpinned model warning, listed by ``verify()``."""
+        pin = None if self.local_directory else _hub_pin_warning(self.model, self.revision, where)
+        messages = [warn_supply_chain(pin), warn_supply_chain(self._hash_warning(where))]
+        self.supply_chain_warning = "; ".join(m for m in messages if m) or None
+        """Supply chain warning (unpinned model, files without sha256), listed by
+        ``verify()``."""
         key = (
-            self.model,
+            str(self.local_directory or self.model),
             str(self.revision),
             device,
             repr(sorted(self.sha256.items())),
@@ -241,6 +319,22 @@ class StrandsDeciderRouter:
                 self._shared = _SHARED.setdefault(key, _Shared())
         else:
             self._shared = _Shared()
+
+    def _hash_warning(self, where: str) -> str | None:
+        """Weights or base model not pinned by sha256 (0.8.0 reviews S8-2)."""
+        problems = []
+        unpinned = [name for name in _REQUIRED if name not in self.sha256]
+        if unpinned:
+            problems.append(f"{', '.join(unpinned)} without sha256")
+        if not self.base_sha256:
+            problems.append("base model files without sha256 (base_sha256)")
+        if not problems:
+            return None
+        origin = f"local directory {self.local_directory}" if self.local_directory else "model"
+        return (
+            f"{where}: {origin} {self.model}: {'; '.join(problems)}: the files loaded are "
+            "not verified; pin them: sha256: {file: <sha256>}, base_sha256: {file: <sha256>}"
+        )
 
     # -- loading ------------------------------------------------------------------------
 
@@ -283,9 +377,8 @@ class StrandsDeciderRouter:
         return modules["infer"].load_engine(str(directory), device=self.device)
 
     def _checkpoint(self, hub: Any) -> Path:
-        local = Path(self.model).expanduser()
-        if local.is_dir():
-            return local
+        if self.local_directory is not None:
+            return self.local_directory
         return _download(hub, self.model, revision=self.revision, ignore_patterns=list(_IGNORED))
 
     def load(self) -> StrandsDeciderRouter:
@@ -316,25 +409,60 @@ class StrandsDeciderRouter:
         with self._shared.lock:
             response = engine.ask(text, {_QUESTION: question})
         raw = response.answers[_QUESTION].probabilities
-        probabilities = {str(name): float(value) for name, value in dict(raw).items()}
+        probabilities = {str(name): _probability(name, value) for name, value in dict(raw).items()}
         total = sum(probabilities.values())
         if 1.0 < total <= 1.0 + _ROUNDING * len(probabilities) + 1e-9:  # 4-decimal rounding
             probabilities = {name: value / total for name, value in probabilities.items()}
         return probabilities
 
+    def _described_base(self) -> tuple[str | None, str | None]:
+        """Base model named by the checkpoint, without loading anything (RC-03, S8-5).
+
+        A local checkpoint: read from its files (as the package reads them); the default
+        model at its pinned commit: :data:`BASE_MODEL` at :data:`BASE_REVISION`; another
+        Hub checkpoint: ``None`` (its base is fixed by its ``model`` and ``revision``).
+        """
+        if self.local_directory is not None:
+            try:
+                return _base(self.local_directory)
+            except ConfigError:
+                return None, None
+        if self.model == DEFAULT_MODEL and self.revision == DEFAULT_REVISION:
+            return BASE_MODEL, BASE_REVISION
+        return None, None
+
     def describe(self) -> dict[str, Any]:
         """Description for the provenance: everything that changes the probabilities."""
+        base_model, base_revision = self._described_base()
         return {
             "type": ROUTER_TYPE,
             "model": self.model,
             "revision": self.revision,
             "sha256": dict(self.sha256),
-            "base_model": BASE_MODEL,
-            "base_revision": BASE_REVISION,
+            "base_model": base_model,
+            "base_revision": base_revision,
             "base_sha256": dict(self.base_sha256),
             "device": self.device,
             "default_instruction": self.default_instruction,
         }
+
+
+def _probability(name: Any, value: Any) -> float:
+    """A probability of the package: a real number in [0, 1] (0.8.0 review R8-1).
+
+    A string (``"0.9"``), a boolean, ``None``, ``NaN``, an infinity or a value outside
+    [0, 1] breaks the router contract: :class:`ContractViolation` (the gate falls back).
+    """
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        raise ContractViolation(
+            f"{ROUTER_TYPE}: probability of {name!r} is a {type(value).__name__}, a number expected"
+        )
+    number = float(value)
+    if not math.isfinite(number) or not 0.0 <= number <= 1.0:
+        raise ContractViolation(
+            f"{ROUTER_TYPE}: probability of {name!r} is {number!r}, between 0 and 1 expected"
+        )
+    return number
 
 
 def _import_extra() -> dict[str, Any]:
@@ -412,8 +540,13 @@ def _json(path: Path) -> dict[str, Any]:
     return value
 
 
-def build_strands_decider_router(spec: Mapping[str, Any], where: str) -> StrandsDeciderRouter:
-    """Router of a ``router: {type: strands-decider, ...}`` block (keys already checked)."""
+def build_strands_decider_router(
+    spec: Mapping[str, Any], where: str, base_dir: Path | None = None
+) -> StrandsDeciderRouter:
+    """Router of a ``router: {type: strands-decider, ...}`` block (keys already checked).
+
+    A relative ``model`` path is resolved from ``base_dir``, the configuration folder.
+    """
     try:
         return StrandsDeciderRouter(
             str(spec.get("model", DEFAULT_MODEL)),
@@ -423,6 +556,7 @@ def build_strands_decider_router(spec: Mapping[str, Any], where: str) -> Strands
             device=spec.get("device", "cpu"),
             threads=spec.get("threads"),
             default_instruction=spec.get("default_instruction", DEFAULT_INSTRUCTION),
+            base_dir=base_dir,
         )
     except ConfigError as exc:
         message = str(exc)

@@ -131,7 +131,7 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             ambiguity_temperature=float(spec.get("ambiguity_temperature", 2.0)),
         )
     if kind == STRANDS_DECIDER:
-        return build_strands_decider_router(spec, where)
+        return build_strands_decider_router(spec, where, base_dir)
     examples = few_shot_examples(point)
     options = _prompt_options(spec, where)
     if kind == "gliner":

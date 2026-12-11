@@ -286,6 +286,28 @@ see reaches the model, and is **not** treated as a vulnerability:
   send personal-data routes to a human or a local executor, and measure recall on your
   own traffic. Routing accuracy and detection recall are measured, never guaranteed.
 
+### Supply chain of `strands-decider`
+
+- **Pinned by default**: the checkpoint `StrandsAgents/strands-decider-2B-qwen3.5-v1-2610`
+  at a full commit with the sha256 of its 8 files, and its base `Qwen/Qwen3.5-2B-Base` at
+  the commit named by its `provenance.json` with the sha256 of the 3 files the torso loads
+  (`base_sha256`). Every hash is checked before anything is loaded; no pickle file is
+  downloaded or accepted in a checkpoint, and `trust_remote_code` is never passed.
+- **What loosens it**: another `model` or `revision` (no default hashes), `sha256: {}` or
+  `base_sha256: {}`, a local directory. Each emits a `SupplyChainWarning` (weights or base
+  without sha256, unpinned commit), listed by `verify` and `doctor`; with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` it is a `ConfigError`, so the strict mode requires
+  the hashes of `head.safetensors`, `lora/adapter_model.safetensors` and of the base, not
+  only a commit (0.8.0 reviews, SecOps S8-2). A relative `model` path is resolved from the
+  configuration folder, and a path written `./`, `../`, `~` or absolute never falls back
+  on the Hub.
+- **Limits**: the base commit is the one the checkpoint's `provenance.json` infers ("Hub
+  main at training time"), not one certified by its publisher. The tokenizer
+  (`AutoTokenizer`) also reads files of the checkpoint folder that are not pinned
+  (`added_tokens.json`, `special_tokens_map.json`, `config.json`): they cannot run code
+  (no remote code) but can change the vocabulary; pin or check the folder you load.
+  Loading the 2B model on CPU takes about 10 GB of RAM.
+
 ### Hexadecimal text (0.8.0)
 
 The `pii` detector, hence the egress guard, decodes hexadecimal runs **before** the

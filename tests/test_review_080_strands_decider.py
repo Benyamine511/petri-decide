@@ -15,10 +15,12 @@
   default hashes silently.
 """
 
+# ruff: noqa: F811 (the fakes fixture of test_strands_decider, imported, is a parameter)
 from __future__ import annotations
 
 import json
 import math
+import types
 import warnings
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ import pytest
 import yaml
 
 import petri_decide
+import test_strands_decider
 from petri_decide import ConfigError, Orchestrator, SupplyChainWarning
 from petri_decide.doctor import diagnose
 from petri_decide.errors import ContractViolation
@@ -47,6 +50,25 @@ OTHER_COMMIT = "a" * 40
 LABELS3 = [*LABELS, LabelSpec("x", "go", "")]
 
 
+@pytest.fixture(autouse=True)
+def _raw_answers(monkeypatch):
+    """The fake engine of test_strands_decider picks its answer with max(), which cannot
+    compare a string with a float: return the scores as given (what is under test is the
+    router's reading of them)."""
+    original = test_strands_decider.FakeEngine.ask
+
+    def ask(self: Any, state: Any, questions: dict[str, Any]) -> Any:
+        if self.scores is None:
+            return original(self, state, questions)
+        self.asked.append((state, questions))
+        (name, question), *_ = questions.items()
+        probabilities = {o: self.scores.get(o, 0.0) for o in question.criteria}
+        answer = types.SimpleNamespace(type="choice", probabilities=probabilities)
+        return types.SimpleNamespace(model="fake", answers={name: answer})
+
+    monkeypatch.setattr(test_strands_decider.FakeEngine, "ask", ask)
+
+
 def _router(tmp_path: Path, **options: Any) -> strands_decider.StrandsDeciderRouter:
     return strands_decider.StrandsDeciderRouter(
         str(checkpoint(tmp_path / "ck")), base_sha256={}, **options
@@ -65,7 +87,9 @@ def _router(tmp_path: Path, **options: Any) -> strands_decider.StrandsDeciderRou
     ],
     ids=["1.0001-two-labels", "1.00015-three-labels", "1.0000002"],
 )
-def test_rounding_inside_the_band_is_normalized_with_proportions_kept(fakes, tmp_path, scores, labels):
+def test_rounding_inside_the_band_is_normalized_with_proportions_kept(
+    fakes, tmp_path, scores, labels
+):
     fakes.scores = scores
     probabilities = _router(tmp_path).probabilities("x", labels, "q")
     total = sum(probabilities.values())
@@ -106,8 +130,12 @@ def test_a_string_probability_routes_to_the_fallback(fakes, tmp_path):
     cfg = config(
         {"type": "strands-decider", "model": str(checkpoint(tmp_path / "ck")), "base_sha256": {}}
     )
-    decision = Orchestrator(cfg).gates["tri"].decide("demande auto")
-    assert decision.transition == "to_review"
+    orchestrator = Orchestrator(cfg)
+    with pytest.raises(ContractViolation, match="is a str"):
+        orchestrator.gates["tri"].decide("demande auto")
+    result = orchestrator.run("demande auto")  # fail-closed: never the automatic route
+    assert "go" not in result.path, (result.path, result.errors)
+    assert any("ContractViolation" in error for error in result.errors), result.errors
 
 
 def test_integer_probabilities_are_accepted(fakes, tmp_path):
@@ -126,7 +154,9 @@ def _write(tmp_path: Path, router: dict[str, Any]) -> Path:
 
 
 @pytest.mark.parametrize("model", ["models/sd", "./models/sd"])
-def test_relative_model_is_resolved_from_the_configuration_folder(fakes, tmp_path, monkeypatch, model):
+def test_relative_model_is_resolved_from_the_configuration_folder(
+    fakes, tmp_path, monkeypatch, model
+):
     directory = checkpoint(tmp_path / "proj" / "models" / "sd")
     path = _write(tmp_path, {"type": "strands-decider", "model": model, "base_sha256": {}})
     elsewhere = tmp_path / "elsewhere"
@@ -272,11 +302,14 @@ def test_the_default_model_passes_the_strict_mode(fakes, monkeypatch):
 
 @pytest.mark.parametrize("backend", ["onnx", "transformers"])
 def test_token_pii_explicit_default_revision_keeps_the_default_hashes(backend):
-    from petri_decide.routing.token_pii import DEFAULT_REVISION, DEFAULT_SHA256, TokenPiiDetector
+    from petri_decide.routing import token_pii
 
-    explicit = TokenPiiDetector(backend=backend, revision=DEFAULT_REVISION)
-    assert explicit.sha256 == DEFAULT_SHA256[backend]
-    assert explicit.sha256 == TokenPiiDetector(backend=backend).sha256
+    explicit = token_pii._validated("t", backend=backend, revision=token_pii.DEFAULT_REVISION)
+    assert explicit["sha256"] == token_pii.DEFAULT_SHA256[backend]
+    assert explicit["sha256"] == token_pii._validated("t", backend=backend)["sha256"]
+    if backend == "onnx":  # the detector itself (the transformers one needs the extra)
+        detector = token_pii.TokenPiiDetector(revision=token_pii.DEFAULT_REVISION)
+        assert detector.sha256 == token_pii.DEFAULT_SHA256["onnx"]
 
 
 def test_security_md_has_a_strands_decider_supply_chain_section():

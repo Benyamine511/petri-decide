@@ -609,7 +609,14 @@ def _validated(where: str, **options: Any) -> dict[str, Any]:
     revision = check_revision(options.get("revision"), at)
     subfolder = options.get("subfolder")
     model_file = options.get("model_file")
-    preset = default and revision is None and subfolder is None and model_file is None
+    # The default hashes also apply to the default commit written explicitly (0.8.0
+    # review S8-3: they were silently dropped).
+    preset = (
+        default
+        and revision in (None, DEFAULT_REVISION)
+        and subfolder is None
+        and model_file is None
+    )
     if subfolder is None:
         subfolder = "int8" if default and backend == "onnx" else ""
     _subfolder(subfolder, at)
