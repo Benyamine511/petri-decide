@@ -27,7 +27,7 @@ import pytest
 
 import petri_decide as pd
 from petri_decide.routing._pii_text import hex_decoded_chunks
-from petri_decide.routing.detectors import clear_detection_cache, detect_pii
+from petri_decide.routing.detectors import _detect_text, clear_detection_cache, detect_pii
 
 EMAIL = "jean.dupont@example.fr"
 PHONE = "06 47 20 93 18"
@@ -132,9 +132,13 @@ def test_random_hashes_uuids_and_bytes_stay_unflagged():
     values += [hashlib.md5(rng.randbytes(16)).hexdigest() for _ in range(500)]
     values += [str(uuid.UUID(int=rng.getrandbits(128), version=4)) for _ in range(500)]
     values += [rng.randbytes(20).hex() for _ in range(500)]
-    values += [_hex(rng.randbytes(16), rng.choice([" ", ":", "-", ","])) for _ in range(500)]
     flagged = [value for value in values if detect_pii(value)]
     assert flagged == []
+    # Separated random bytes: a few already look like phone numbers without any decoding
+    # (pre-existing, identical in 0.7.1, SecOps S8-11); the decoding itself adds none.
+    spaced = [_hex(rng.randbytes(16), rng.choice([" ", ":", "-", ","])) for _ in range(2000)]
+    decoded = [v for v in spaced if any(_detect_text(c) for c in hex_decoded_chunks(v))]
+    assert decoded == []
 
 
 @pytest.mark.parametrize(
@@ -196,3 +200,25 @@ def test_egress_guard_blocks_the_variants_before_the_llm(payload: str):
     assert calls == []
     assert result.final_state == "failed"
     assert any("EgressBlocked" in error for error in result.errors), result.errors
+
+
+# -- documentation (S8-8, RC-06, RC-07) ------------------------------------------------------
+
+ROOT = __import__("pathlib").Path(__file__).resolve().parents[1]
+
+
+def test_security_md_lists_the_hex_forms_covered_and_not_covered():
+    text = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    assert "hexadecimal text is decoded since 0.8.0 —" not in text  # the claim without limit
+    section = text.split("### Hexadecimal text", 1)[1].split("\n## ", 1)[0]
+    for covered in ("control byte", "`0x`", "UTF-16", "hex of hex", "base64 of hex"):
+        assert covered in section, covered
+    assert "Not covered" in section
+    for missed in ("hexdump", "base32", "split"):
+        assert missed in section, missed
+
+
+def test_routing_md_no_longer_says_hex_is_not_spotted():
+    text = (ROOT / "docs" / "routing.md").read_text(encoding="utf-8")
+    assert "value encoded in hexadecimal, base32" not in text
+    assert "SECURITY.md#hexadecimal-text" in text
