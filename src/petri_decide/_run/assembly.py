@@ -6,6 +6,7 @@ plus the ``verify`` warnings on the paths to LLM executors.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import warnings
 from collections.abc import Callable, Iterable, Mapping
@@ -107,7 +108,22 @@ def build_executors(
             built[name] = build_executor(name, config.executors[name], config.base_dir)
         else:
             raise ConfigError(f"executors.{name}: referenced by the net but not defined")
+        if _is_async(built[name]):
+            raise ConfigError(
+                f"executors.{name}: an async executor (async def) is not supported: executors "
+                "are called synchronously and its coroutine would never run; wrap it, e.g. "
+                "lambda task: asyncio.run(fn(task))"
+            )
     return built
+
+
+def _is_async(executor: object) -> bool:
+    """``async def`` function, async generator, or object whose ``__call__`` is one (0.8.0)."""
+    call = getattr(type(executor), "__call__", None)  # noqa: B004 (the method, not callable())
+    return any(
+        inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn)
+        for fn in (executor, call)
+    )
 
 
 def build_humans(

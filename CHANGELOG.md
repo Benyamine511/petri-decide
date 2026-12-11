@@ -9,6 +9,16 @@ French, as they were published; a French README is available in
 Development version, not published. Built on 0.7.1 (main) with the native
 `token-pii` detector of the former `feat/token-pii` branch (0.7.0.dev0) merged in.
 
+### Fixed (full-framework audit of the published 0.7.1)
+
+- **Async executors** (B1): an `async def` executor (function or `__call__`) is refused at
+  construction (`ConfigError`); a coroutine or other awaitable returned by a synchronous
+  executor takes `on_failure` (`ExecutionError`) and the coroutine is closed. In 0.7.1 the
+  run ended `done` with the coroutine object as output, even with `output_guard: block`.
+- **Non-finite floats** (B2): an output holding `NaN` or an infinity, even nested (or in a
+  dataclass or Pydantic model), takes `on_failure` (`ExecutionError`). In 0.7.1 a raw
+  `ValueError` of the JSON encoder escaped `run()`.
+
 ### From feat/token-pii (0.7.0.dev0)
 
 

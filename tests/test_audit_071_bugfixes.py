@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 
 import petri_decide as pd
-from petri_decide.errors import ConfigError
+from petri_decide.errors import ConfigError, RunError
 
 
 def _cfg(**extra: Any) -> dict[str, Any]:
@@ -114,10 +114,11 @@ def test_non_finite_output_without_on_failure_stops_cleanly():
     cfg = _cfg()
     del cfg["net"]["transitions"]["s0"]["on_failure"]
     del cfg["net"]["transitions"]["f0"]
+    # The documented stop of a failure without on_failure (RunError naming the error
+    # type), no longer the raw ValueError of the JSON encoder.
     with pd.Orchestrator(cfg, executors={"e0": _local(lambda task: math.nan)}) as orchestrator:
-        result = orchestrator.run("hello")
-    assert result.final_state != "done"
-    assert any("non-finite" in error for error in result.errors), result.errors
+        with pytest.raises(RunError, match=r"s0: failure without on_failure \(ExecutionError\)"):
+            orchestrator.run("hello")
 
 
 def test_finite_floats_and_cycles_are_kept():

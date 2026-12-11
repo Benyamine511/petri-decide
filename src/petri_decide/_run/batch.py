@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import inspect
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from ..audit.hashing import canonical
 from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
 from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
 from ..execution.builtin import Executor
@@ -245,14 +248,16 @@ class BatchRunner:
         started = time.perf_counter()
         try:
             output = executor(view)
+            outcome = isinstance(output, Outcome)
             if isinstance(output, Outcome):
                 if output.name not in transition.outcomes:
                     raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
                 chosen, output = transition.outcomes[output.name], output.output
             else:
                 chosen = transition.name
-                if transition.require_output and _empty(output):
-                    raise ExecutionError("empty output (require_output: true)")
+            _check_output(output)
+            if not outcome and transition.require_output and _empty(output):
+                raise ExecutionError("empty output (require_output: true)")
             if self._output_guard is not None:
                 chosen, output, action = self._output_guard.apply(transition, chosen, output)
                 if action != "kept":
@@ -407,6 +412,46 @@ class BatchRunner:
                 error_hash=self._hasher.fingerprint_text(str(exc)),
                 extra={"hook": hook},
             )
+
+
+def _check_output(output: Any) -> None:
+    """Refuse an awaitable or a non-finite float in an output (``on_failure``, 0.8.0).
+
+    An awaitable (an ``async def`` called synchronously) was kept as a successful output
+    and its coroutine never ran; it is closed (no "never awaited" warning). A ``NaN`` or
+    an infinity, even nested, has no JSON form: it raised a raw ``ValueError`` out of
+    ``run()`` when the output was fingerprinted. A value without canonical form (cyclic,
+    opaque object) is not concerned: it is kept and reported unhashable, as before.
+    """
+    if inspect.isawaitable(output) or inspect.isasyncgen(output):
+        close = getattr(output, "aclose" if inspect.isasyncgen(output) else "close", None)
+        if inspect.iscoroutine(output) and callable(close):
+            close()
+        raise ExecutionError(
+            f"executor returned an awaitable ({type(output).__name__}): executors are "
+            "synchronous, it was not awaited (async def executor?)"
+        )
+    try:
+        form = canonical(output)
+    except TypeError:
+        return
+    if _non_finite(form):
+        raise ExecutionError("output holds a non-finite float (NaN or infinity): no JSON form")
+
+
+def _non_finite(form: Any) -> bool:
+    """A canonical (JSON, acyclic) form holds a ``NaN`` or an infinity."""
+    stack = [form]
+    while stack:
+        value = stack.pop()
+        if isinstance(value, float):
+            if not math.isfinite(value):
+                return True
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, list):
+            stack.extend(value)
+    return False
 
 
 def _empty(output: Any) -> bool:
