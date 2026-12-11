@@ -3,8 +3,8 @@
 [Version française](https://github.com/Benyamine511/petri-decide/blob/main/README.fr.md)
 
 **Verifiable agent orchestration.** Control flow is a Petri net **proven before
-execution**; routing is decided by a local, non-generative classifier (GLiNER2) behind a
-safe decision gate; every step is audited in a chained trail, without request text or
+execution**; routing is decided by a local, non-generative classifier (Strands Decider 2B, or
+GLiNER2) behind a safe decision gate; every step is audited in a chained trail, without request text or
 model output.
 
 You cannot prove what a model will say. You can prove what the system will do
@@ -17,9 +17,19 @@ pip install petri-decide                 # core (single dependency: PyYAML), Pyt
 pip install -e .                         # or from a copy of the sources
 ```
 
-Extras: `[gliner]` (local GLiNER2, PyTorch), `[onnx]` (GLiNER2 exported to ONNX, without
-PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]`; `[all]` combines them, except the two
-GLiNER routers (heavy): add `[gliner]` or `[onnx]` explicitly.
+Extras (the local-model ones are heavy and never in `[all]`, which combines `[pydantic]`,
+`[pydantic-ai]` and `[otel]`):
+
+- `[strands-decider]`: the `strands-decider` router (Strands Decider 2B, PyTorch), the
+  recommended local router since 0.8.0. **Heavy on CPU**: fp32 weights, measured 9.64 GB
+  peak memory and 707 ms (p50) per decision (8 threads, Python 3.13): plan for it or use a GPU,
+  and [calibrate `tau`](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md#the-strands-decider-router-080).
+- `[gliner]` (GLiNER2, PyTorch) and `[onnx]` (GLiNER2 exported to ONNX, without PyTorch): the
+  legacy routers, still supported; the fp32 ONNX export is the lighter one (about 399 ms per
+  message, ~1.5 GB model file, measured).
+- `[token-pii]` (ONNX int8, no PyTorch) and `[token-pii-torch]` (transformers): the
+  `token-pii` detector for names and entities.
+- `[pydantic-ai]` (`pydantic-ai-slim[openai] >= 2.64`), `[pydantic]`, `[otel]`.
 
 ## Hello world (no key, no model)
 
@@ -107,7 +117,7 @@ output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_
 |---|---|
 | [Getting started](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | from hello world to a project with an LLM, step by step |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
-| [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
+| [Migration 0.8](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.8.0.md) · [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
 | [FAQ and troubleshooting](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | common error messages and fixes |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |
@@ -132,4 +142,5 @@ Code of conduct: [CODE_OF_CONDUCT](https://github.com/Benyamine511/petri-decide/
 
 ## License
 
-Apache-2.0. GLiNER2.5-Decide is a model by Fastino distributed under Apache-2.0.
+Apache-2.0. Strands Decider 2B (Strands Agents) and GLiNER2.5-Decide (Fastino) are models
+distributed under Apache-2.0.

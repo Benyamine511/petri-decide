@@ -4,8 +4,8 @@
 (`docs/`), les messages et la sortie de la ligne de commande sont en anglais depuis 0.5.0.
 
 **Orchestration d'agents vérifiable.** Le contrôle est un réseau de Petri **prouvé avant
-exécution** ; le routage est décidé par un classifieur local non génératif (GLiNER2)
-derrière une porte de décision sûre ; chaque pas est audité dans une trace chaînée, sans
+exécution** ; le routage est décidé par un classifieur local non génératif (Strands Decider 2B, ou
+GLiNER2) derrière une porte de décision sûre ; chaque pas est audité dans une trace chaînée, sans
 texte de demande ni sortie de modèle.
 
 On ne peut pas prouver ce que dira un modèle. On peut prouver ce que le système fera
@@ -18,9 +18,19 @@ pip install petri-decide                 # cœur (seule dépendance : PyYAML), P
 pip install -e .                         # ou depuis une copie des sources
 ```
 
-Extras : `[gliner]` (GLiNER2 local, PyTorch), `[onnx]` (GLiNER2 exporté ONNX, sans
-PyTorch), `[pydantic-ai]`, `[pydantic]`, `[otel]` ; `[all]` les réunit, sauf les deux
-routeurs GLiNER (lourds) : ajoutez `[gliner]` ou `[onnx]` explicitement.
+Extras (ceux des modèles locaux sont lourds et absents de `[all]`, qui réunit `[pydantic]`,
+`[pydantic-ai]` et `[otel]`) :
+
+- `[strands-decider]` : le routeur `strands-decider` (Strands Decider 2B, PyTorch), routeur
+  local recommandé depuis 0.8.0. **Lourd sur CPU** : poids en fp32, mesuré 9,64 Go de
+  mémoire au pic et 707 ms (médiane) par décision (8 threads, Python 3.13) ; prévoyez-le ou
+  utilisez un GPU.
+- `[gliner]` (GLiNER2, PyTorch) et `[onnx]` (GLiNER2 exporté ONNX, sans PyTorch) : les
+  routeurs historiques, toujours pris en charge ; l'export ONNX fp32 est le plus léger
+  (environ 399 ms par message, fichier de modèle d'environ 1,5 Go, mesurés).
+- `[token-pii]` (ONNX int8, sans PyTorch) et `[token-pii-torch]` (transformers) : le
+  détecteur `token-pii` pour les noms et entités.
+- `[pydantic-ai]` (`pydantic-ai-slim[openai] >= 2.64`), `[pydantic]`, `[otel]`.
 
 ## Hello world (sans clé ni modèle)
 
@@ -108,7 +118,7 @@ vérifiable (`petri-decide audit-verify`, HMAC avec `PETRI_AUDIT_KEY`).
 |---|---|
 | [Premiers pas](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | du hello world à un projet avec LLM, pas à pas |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | clés, audit signé, verrous, rétention, calibration, supervision, limites |
-| [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | changements de comportement et comment s'adapter |
+| [Migration 0.8](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.8.0.md) · [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | changements de comportement et comment s'adapter |
 | [FAQ et dépannage](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | messages d'erreur courants et solutions |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, rôles des transitions, règle d'un pas |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | référence complète des clés |
@@ -133,4 +143,5 @@ Code de conduite : [CODE_OF_CONDUCT](https://github.com/Benyamine511/petri-decid
 
 ## Licence
 
-Apache-2.0. GLiNER2.5-Decide est un modèle de Fastino distribué sous Apache-2.0.
+Apache-2.0. Strands Decider 2B (Strands Agents) et GLiNER2.5-Decide (Fastino) sont des
+modèles distribués sous Apache-2.0.
