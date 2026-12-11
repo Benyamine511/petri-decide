@@ -149,6 +149,6 @@ jobs:
           "$BIN/petri-decide" init my-project
           "$BIN/petri-decide" doctor my-project/workflow.yaml
           "$BIN/petri-decide" verify my-project/workflow.yaml
-          "$BIN/petri-decide" run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl
+          "$BIN/petri-decide" run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl --allow-approve-all
           "$BIN/petri-decide" init llm-project --template openai --provider ollama
           "$BIN/petri-decide" verify llm-project/workflow.yaml --no-smoke

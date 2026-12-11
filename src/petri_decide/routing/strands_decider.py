@@ -157,10 +157,14 @@ def clear_shared_models() -> None:
 
 
 def _explicit_local(model: str) -> bool:
-    """``model`` is written as a path (``./``, ``../``, ``~``, absolute), never a repo id."""
+    """``model`` is written as a path (``./``, ``../``, ``~``, absolute), never a repo id.
+
+    A leading slash or backslash is a path on every OS (on Windows ``/x`` is not
+    ``is_absolute()``, it is relative to the current drive); a Hub repo id never starts so.
+    """
     return (
         model in (".", "..")
-        or model.startswith(("./", "../", "~", ".\\", "..\\"))
+        or model.startswith(("./", "../", "~", ".\\", "..\\", "/", "\\"))
         or Path(model).is_absolute()
     )
 

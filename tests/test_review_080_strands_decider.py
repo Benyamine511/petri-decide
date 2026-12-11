@@ -18,6 +18,7 @@
 # ruff: noqa: F811 (the fakes fixture of test_strands_decider, imported, is a parameter)
 from __future__ import annotations
 
+import importlib.util
 import json
 import math
 import types
@@ -307,7 +308,8 @@ def test_token_pii_explicit_default_revision_keeps_the_default_hashes(backend):
     explicit = token_pii._validated("t", backend=backend, revision=token_pii.DEFAULT_REVISION)
     assert explicit["sha256"] == token_pii.DEFAULT_SHA256[backend]
     assert explicit["sha256"] == token_pii._validated("t", backend=backend)["sha256"]
-    if backend == "onnx":  # the detector itself (the transformers one needs the extra)
+    # the detector itself (needs the [token-pii] extra; the transformers one needs torch)
+    if backend == "onnx" and importlib.util.find_spec("onnxruntime") is not None:
         detector = token_pii.TokenPiiDetector(revision=token_pii.DEFAULT_REVISION)
         assert detector.sha256 == token_pii.DEFAULT_SHA256["onnx"]
 
