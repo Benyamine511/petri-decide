@@ -582,7 +582,7 @@ Root of all the framework's errors.
 *class* — `petri_decide.PydanticAIExecutor`
 
 ```text
-PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True, allow_insecure_http: bool = False)
+PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True, allow_insecure_http: bool = False, capabilities: Sequence[Any] = ())
 ```
 
 Run a `pydantic_ai.Agent` with the guarantees described in the module.

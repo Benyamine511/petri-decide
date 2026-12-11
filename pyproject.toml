@@ -48,7 +48,7 @@ token-pii-torch = ["transformers>=5.10,<6", "torch>=2.2", "huggingface_hub>=0.23
 # PEFT). Without GPU, install the CPU build of PyTorch first:
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 strands-decider = ["strands-decider>=0.4,<0.5", "huggingface_hub>=1.5"]
-pydantic-ai = ["pydantic-ai-slim[openai]>=1.0"]
+pydantic-ai = ["pydantic-ai-slim[openai]>=2.64"]
 otel = ["opentelemetry-api>=1.20"]
 all = ["petri-decide[yaml,pydantic,pydantic-ai,otel]"]
 dev = [

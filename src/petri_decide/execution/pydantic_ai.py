@@ -9,12 +9,20 @@ Guarantees applied:
   retry) and **every HTTP request sent is counted**, even if it fails;
 * the transition's ``max_calls`` becomes ``UsageLimits(request_limit=...)``: an agent
   with tools cannot make more model requests than the proven bound;
+* ``max_calls`` is also a **hard cap on the wire requests** (next release): a capability wraps the
+  model (``get_wrapper_model``) and counts, then vetoes **before sending**, each
+  ``request`` / ``request_stream``. Pydantic AI calls them once per *continuation segment*
+  (Anthropic ``pause_turn``, OpenAI background polling), which ``request_limit``
+  deliberately does not count. A ``FallbackModel`` is refused (its internal attempts would
+  be invisible): use the ``ModelFallback`` capability (``capabilities=[...]``). The *long
+  decode* of Google stays inside the ``google-genai`` SDK and escapes the cap. Needs
+  ``pydantic-ai >= 2.64``. See :mod:`petri_decide.execution._wire_budget`;
 * an output that does not match ``output_type`` raises :class:`ExecutionError`.
 
 With a model object (or another provider), the executor does not control the client:
-it counts the requests reported by Pydantic AI (completed requests, including when the
-run fails afterwards); the internal retries of that provider's SDK are neither disabled
-nor counted.
+it counts the requests that reach the model wrapper (each continuation segment, also a
+request that fails, counted before it is sent); the internal retries of that provider's
+SDK are neither disabled nor counted.
 
 ``timeout`` (60 s by default, ``None`` = none) is a **total deadline** for the whole
 call (all model requests and tools), as for ``OpenAICompatible``; when exceeded, it
@@ -37,6 +45,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from ..errors import BudgetExceeded, ConfigError, ExecutionError
+from . import _wire_budget
 from .feedback import summarize_errors
 from .http_errors import explain_http_error
 from .secrets import Secret, missing_key_error
@@ -116,6 +125,10 @@ class PydanticAIExecutor:
             prompt; the results of the agent's own tools are not checked.
         allow_insecure_http: accept a plain ``http`` ``base_url`` to a host other than
             the loopback (0.6.0).
+        capabilities: other Pydantic AI capabilities of the agent (next release), e.g.
+            ``ModelFallback("provider:model")`` to try other models: each attempt is
+            counted by the wire-request cap, which is always placed first. A
+            ``FallbackModel`` given as ``model`` raises :class:`ConfigError`.
     """
 
     sends_to_llm = True
@@ -139,6 +152,7 @@ class PydanticAIExecutor:
         output_model: Any = None,
         egress_guard: bool = True,
         allow_insecure_http: bool = False,
+        capabilities: Sequence[Any] = (),
     ) -> None:
         if base_url is not None:
             check_base_url(base_url, allow_insecure_http)
@@ -150,6 +164,9 @@ class PydanticAIExecutor:
         self.timeout = check_timeout(timeout)
         self.instructions = instructions
         self.model_settings = _model_settings(temperature, max_tokens, settings)
+        _wire_budget.require_wrapper_api()
+        if not isinstance(model, str):
+            _wire_budget.reject_fallback_model(model)
         pydantic_ai: Any = importlib.import_module("pydantic_ai")
         self._usage_limits = pydantic_ai.UsageLimits
         self._run_usage = importlib.import_module("pydantic_ai.usage").RunUsage
@@ -200,6 +217,7 @@ class PydanticAIExecutor:
             instructions=instructions,
             retries=0,
             tools=list(tools),
+            capabilities=[_wire_budget.wire_capability(), *capabilities],
         )
 
     def __repr__(self) -> str:
@@ -248,19 +266,20 @@ class PydanticAIExecutor:
         limits = self._usage_limits(request_limit=task.max_calls)
         usage = self._run_usage()
         sent = _Sent()
+        budget = _wire_budget.WireBudget(max(task.max_calls - task.calls_used, 0))
         try:
-            result = asyncio.run(self._within_deadline(prompt, limits, usage, sent))
+            result = asyncio.run(self._within_deadline(prompt, limits, usage, sent, budget))
         except TimeoutError:
-            self._record(task, usage, sent, failing=True)
+            self._record(task, budget, sent, failing=True)
             raise ExecutionError(
                 f"total deadline exceeded ({self.timeout:g} s) waiting for the model "
                 f"{self.model_name!r}"
             ) from None
         except self._limit_error as exc:
-            self._record(task, usage, sent, failing=True)
+            self._record(task, budget, sent, failing=True)
             raise BudgetExceeded(f"request limit reached: {exc}") from None
         except self._agent_errors as exc:
-            self._record(task, usage, sent, failing=True)
+            self._record(task, budget, sent, failing=True)
             status = getattr(exc, "status_code", None)
             if isinstance(exc, self._http_error) and isinstance(status, int):
                 key_env = self._api_key_env or ("api_key" if self._api_key is not None else None)
@@ -271,27 +290,38 @@ class PydanticAIExecutor:
                 ) from None
             raise ExecutionError(f"{type(exc).__name__}: {exc}") from None
         except BaseException:
-            self._record(task, usage, sent, failing=True)
+            self._record(task, budget, sent, failing=True)
             raise
-        self._record(task, usage, sent, failing=False)
+        self._record(task, budget, sent, failing=False)
         return result.output
 
-    def _record(self, task: TaskView, usage: Any, sent: _Sent, *, failing: bool) -> None:
-        """Count the requests actually sent (HTTP) or, failing that, reported."""
-        n = sent.count if self._openai_name is not None else int(usage.requests)
+    def _record(
+        self, task: TaskView, budget: _wire_budget.WireBudget, sent: _Sent, *, failing: bool
+    ) -> None:
+        """Count the requests actually sent: HTTP (client built by us), else the wire cap."""
+        n = sent.count if self._openai_name is not None else budget.used
         try:
             task.record(n)
         except BudgetExceeded:
             if not failing:
                 raise
 
-    async def _within_deadline(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
+    async def _within_deadline(
+        self, prompt: str, limits: Any, usage: Any, sent: _Sent, budget: _wire_budget.WireBudget
+    ) -> Any:
         """Full call (all requests and tools included) within the ``timeout`` deadline."""
         if self.timeout is None:
-            return await self._call(prompt, limits, usage, sent)
-        return await asyncio.wait_for(self._call(prompt, limits, usage, sent), self.timeout)
+            return await self._call(prompt, limits, usage, sent, budget)
+        return await asyncio.wait_for(self._call(prompt, limits, usage, sent, budget), self.timeout)
 
-    async def _call(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
+    async def _call(
+        self, prompt: str, limits: Any, usage: Any, sent: _Sent, budget: _wire_budget.WireBudget
+    ) -> Any:
+        """Run the agent with ``budget`` as the wire-request budget of this call."""
+        with _wire_budget.wire_budget_scope(budget):
+            return await self._send(prompt, limits, usage, sent)
+
+    async def _send(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
         if self._openai_name is None:
             return await self._agent.run(
                 prompt, usage_limits=limits, usage=usage, model_settings=self.model_settings
