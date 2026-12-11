@@ -418,17 +418,23 @@ def _check_output(output: Any) -> None:
     """Refuse an awaitable or a non-finite float in an output (``on_failure``, 0.8.0).
 
     An awaitable (an ``async def`` called synchronously) was kept as a successful output
-    and its coroutine never ran; it is closed (no "never awaited" warning). A ``NaN`` or
-    an infinity, even nested, has no JSON form: it raised a raw ``ValueError`` out of
-    ``run()`` when the output was fingerprinted. A value without canonical form (cyclic,
-    opaque object) is not concerned: it is kept and reported unhashable, as before.
+    and its coroutine never ran. Since the 0.8.0 reviews (R8-3), the whole output is
+    walked: an awaitable nested in a dict (key or value), a list, a tuple or a set is
+    refused too, and every coroutine found is closed (no "never awaited" warning). A
+    ``NaN`` or an infinity, even nested, has no JSON form: it raised a raw ``ValueError``
+    out of ``run()`` when the output was fingerprinted. A value without canonical form
+    (cyclic, opaque object) is not concerned: it is kept and reported unhashable, as
+    before.
     """
-    if inspect.isawaitable(output) or inspect.isasyncgen(output):
-        close = getattr(output, "aclose" if inspect.isasyncgen(output) else "close", None)
-        if inspect.iscoroutine(output) and callable(close):
-            close()
+    found = _awaitables(output)
+    if found:
+        for value in found:
+            if inspect.iscoroutine(value):
+                value.close()
+        kinds = ", ".join(sorted({type(value).__name__ for value in found}))
+        where = "" if found[0] is output else " nested in its output"
         raise ExecutionError(
-            f"executor returned an awaitable ({type(output).__name__}): executors are "
+            f"executor returned an awaitable ({kinds}){where}: executors are "
             "synchronous, it was not awaited (async def executor?)"
         )
     try:
@@ -437,6 +443,31 @@ def _check_output(output: Any) -> None:
         return
     if _non_finite(form):
         raise ExecutionError("output holds a non-finite float (NaN or infinity): no JSON form")
+
+
+def _awaitables(output: Any) -> list[Any]:
+    """Awaitables (coroutines, futures, async generators) in ``output``, nested included.
+
+    Dict keys and values, lists, tuples, sets and frozensets are walked; a cycle is
+    visited once.
+    """
+    found: list[Any] = []
+    seen: set[int] = set()
+    stack = [output]
+    while stack:
+        value = stack.pop()
+        if inspect.isawaitable(value) or inspect.isasyncgen(value):
+            found.append(value)
+            continue
+        if not isinstance(value, (Mapping, list, tuple, set, frozenset)) or id(value) in seen:
+            continue
+        seen.add(id(value))
+        if isinstance(value, Mapping):
+            stack.extend(value.keys())
+            stack.extend(value.values())
+        else:
+            stack.extend(value)
+    return found
 
 
 def _non_finite(form: Any) -> bool:

@@ -66,7 +66,7 @@ def _shapes() -> list[tuple[str, Any]]:
         ("two", lambda: [_work(), _work()]),
         ("future", lambda: future),
         ("nested-future", lambda: {"f": future}),
-        ("async-generator", lambda: _agen()),
+        ("async-generator", _agen),
         ("nested-async-generator", lambda: [_agen()]),
         ("outcome-dict", lambda: pd.Outcome("s0_ok", {"c": _work()})),
     ]
@@ -81,6 +81,7 @@ def test_nested_awaitable_takes_on_failure_and_is_closed(name: str, make: Any):
     if name.startswith("outcome"):
         cfg["net"]["transitions"]["s0"]["outcomes"] = {"s0_ok": "s0_ok"}
         cfg["net"]["transitions"]["s0_ok"] = {"pre": {"p0": 1}, "post": {"done": 1}}
+        cfg["net"]["success"] = {"done": ["s0", "s0_ok"]}
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         with pd.Orchestrator(cfg, executors={"e0": _local(lambda task: make())}) as orchestrator:
@@ -125,4 +126,7 @@ def test_a_cyclic_output_holding_a_coroutine_is_refused():
 )
 def test_async_generator_function_is_refused_at_construction(executor: Any):
     with pytest.raises(ConfigError, match=r"executors\.e0: .*async"):
-        pd.Orchestrator(_cfg(), executors={"e0": _local(executor) if hasattr(executor, "__dict__") else executor})
+        pd.Orchestrator(
+            _cfg(),
+            executors={"e0": _local(executor) if hasattr(executor, "__dict__") else executor},
+        )

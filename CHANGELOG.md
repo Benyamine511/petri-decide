@@ -28,6 +28,10 @@ Development version, not published. Built on 0.7.1 (main) with the native
   construction (`ConfigError`); a coroutine or other awaitable returned by a synchronous
   executor takes `on_failure` (`ExecutionError`) and the coroutine is closed. In 0.7.1 the
   run ended `done` with the coroutine object as output, even with `output_guard: block`.
+  Since the 0.8.0 reviews (Tests R8-3), the whole output is walked: an awaitable nested
+  in a dict (key or value), a list, a tuple or a set (`{"c": coroutine}`), an
+  `asyncio.Future` or an async generator object takes `on_failure` too, and every
+  coroutine found is closed (no "never awaited" warning).
 - **Non-finite floats** (B2): an output holding `NaN` or an infinity, even nested (or in a
   dataclass or Pydantic model), takes `on_failure` (`ExecutionError`). In 0.7.1 a raw
   `ValueError` of the JSON encoder escaped `run()`.
