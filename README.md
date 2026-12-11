@@ -91,7 +91,7 @@ input without an `error` transition (`MalformedInput`) or an executor failure wi
 
 At run time: local routing without an LLM; routes forbidden when a detector fires
 (`pii`: e-mails, phones, IBANs, NIR, cards, addresses, birth dates, by regular
-expressions and checksums, **not names**: add `gliner-entities`); an **egress guard** on
+expressions and checksums, **not names**: add [`token-pii`](https://github.com/Benyamine511/petri-decide/blob/main/docs/routing.md#the-built-in-token-pii-detector-070)); an **egress guard** on
 every executor, functions included, checks the text, data and outputs about to be sent
 (a flag sends nothing; local code declares `sends_to_llm = False`); resumption after a
 crash (*at least once*); one active run per `run_id`; an audit without text or model

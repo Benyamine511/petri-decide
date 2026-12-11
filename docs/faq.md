@@ -19,7 +19,7 @@ with `pip install "petri-decide[onnx]"` and `router: {type: gliner-onnx, export_
 (for example `model_int8.onnx`).
 
 **`routing.tri.detectors: unknown detector(s) ['pii_gliner']`**
-The built-in detectors are `pii` and the `gliner-entities` type. A custom detector passed
+The built-in detectors are `pii` and the `gliner-entities` and `token-pii` types. A custom detector passed
 in Python (`Orchestrator(detectors=…)`) does not exist for the CLI: declare it in the
 root key `detectors` (`pii_gliner: {class: "my_module:MyDetector", options: {…}}`), see
 [Custom detectors](routing.md#custom-detectors).

@@ -18,7 +18,7 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `routing` | one decision point (object) or several (list) |
 | `executors` | `name: {type, ...}` |
 | `humans` | `reviewer: {type, ...}`; `human` (a single object) = reviewer `default` |
-| `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in type (0.5.0): `name: {type: gliner-entities, options: {...}}` ([details](routing.md#the-built-in-gliner-entities-detector-050)); each must be used by a point ([details](routing.md#custom-detectors)) |
+| `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in types: `name: {type: gliner-entities, options: {...}}` (0.5.0, [details](routing.md#the-built-in-gliner-entities-detector-050)) and `name: {type: token-pii, options: {...}}` (0.7.0, [details](routing.md#the-built-in-token-pii-detector-070)); each must be used by a point ([details](routing.md#custom-detectors)) |
 
 ## `net`
 
@@ -142,7 +142,7 @@ configuration. An executor that is passed but not referenced is an error (typo).
 **Egress guard (0.6.0).** Before each call of **any executor** (built-in `openai` and
 `pydantic-ai`, and since the second round of 0.6.0 Python functions and objects too, which
 may call a model themselves), the orchestrator runs the protective detectors of the
-workflow (`pii`, `gliner-entities` and every detector used by a constraint; the
+workflow (`pii`, every `gliner-entities` and `token-pii` detector whatever its name, and every detector used by a constraint; the
 built-in `pii` detector when the workflow declares none, for instance without any
 routing point) on the exact content about to be sent: request text, the summary of the
 previous failures, and the task `data`, `output` and `outputs` (serialized in full and
