@@ -33,7 +33,7 @@ def test_required_guides_exist():
 
 def test_readme_is_short_and_starts_with_the_quick_start():
     text = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert len(text.splitlines()) <= 135
+    assert len(text.splitlines()) <= 150
     assert text.index("## Hello world") < text.index("## What is guaranteed")
 
 

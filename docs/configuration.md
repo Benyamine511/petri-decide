@@ -148,7 +148,7 @@ built-in `pii` detector when the workflow declares none, for instance without an
 routing point) on the exact content about to be sent: request text, the summary of the
 previous failures, and the task `data`, `output` and `outputs` (serialized in full and
 value by value; the attributes of Python objects are read, and an object the guard cannot
-read, such as an iterator, blocks with the flag `uninspectable`: round 3b), for every executor, built-in LLM executors included (third round of
+read, such as an iterator, blocks with the flag `uninspectable`: round 3b; a content longer than `EGRESS_MAX_CHARS` = 200 000 characters, `data` included, blocks with the flag `too_long` without running the detectors: 0.8.1, the `max_chars` of a point only bounds the routed text), for every executor, built-in LLM executors included (third round of
 0.6.0: a built-in LLM executor that only sends the text is over-blocked rather than
 trusted; exempt it if its data may contain personal data on purpose). If a flag is raised, nothing is sent: the execution fails with
 `EgressBlocked` and the net follows `on_failure` (without `on_failure`, the run stops

@@ -44,7 +44,7 @@ from .gliner import (
     _shared_model,
     check_hashes,
     check_revision,
-    unpinned_model_warning,
+    is_pinned_revision,
     verify_hashes,
     warn_supply_chain,
 )
@@ -68,6 +68,7 @@ __all__ = [
     "aggregate_simple",
     "build_token_pii_detector",
     "check_options",
+    "resolve_local_model",
     "resolved_options",
 ]
 
@@ -247,7 +248,9 @@ class TokenPiiDetector:
 
     Args:
         model: Hugging Face repository or local directory (default
-            :data:`DEFAULT_MODEL`).
+            :data:`DEFAULT_MODEL`). A Hub id ``org/model`` is never shadowed by a directory
+            of the current directory (0.8.1, contract S8-2): see
+            :func:`resolve_local_model`.
         revision: Hugging Face revision; a full commit pins the files, otherwise
             ``doctor`` warns. Default: :data:`DEFAULT_REVISION` for the default model.
         backend: ``"onnx"`` (default: onnxruntime, no PyTorch) or ``"transformers"``.
@@ -271,6 +274,8 @@ class TokenPiiDetector:
             (process-wide); ``None``: library default.
         shared: share the loaded model with the other detectors of the same model.
         name: detector name, used in error messages.
+        base_dir: folder a relative ``model`` path is resolved from (the configuration
+            folder, 0.8.1).
     """
 
     thread_safe: ClassVar[bool] = True
@@ -293,6 +298,7 @@ class TokenPiiDetector:
         threads: int | None = None,
         shared: bool = True,
         name: str = "",
+        base_dir: Path | None = None,
     ) -> None:
         where = _where(name)
         settings = _validated(
@@ -323,17 +329,19 @@ class TokenPiiDetector:
         self.person_label: str | None = settings["person_label"]
         self.threads: int | None = settings["threads"]
         self._where = where
+        self.local_directory = resolve_local_model(self.model, base_dir, where)
+        """Resolved local model directory, ``None`` for a Hub repository (0.8.1)."""
+        local = self.local_directory is not None
         self.supply_chain_warning = warn_supply_chain(
-            unpinned_model_warning(self.model, self.revision, where)
+            None if local else _hub_pin_warning(self.model, self.revision, where)
         )
         """Unpinned model warning, listed by ``verify()`` (strict mode: ``ConfigError``)."""
-        local = Path(self.model).is_dir()
         modules = _import_extra(self.backend, where, hub=not local)
         self._shared = _shared_model(
             (
                 DETECTOR_TYPE,
                 self.backend,
-                self.model,
+                str(self.local_directory or self.model),
                 self.revision or "",
                 self.subfolder,
                 self.model_file,
@@ -352,8 +360,8 @@ class TokenPiiDetector:
 
     def _load(self, modules: Mapping[str, Any], local: bool) -> _Model:
         directory = (
-            _local_files(self.model, self.subfolder, self._files(), self._where)
-            if local
+            _local_files(self.local_directory, self.subfolder, self._files(), self._where)
+            if local and self.local_directory is not None
             else _hub_files(modules["huggingface_hub"], self, self._where)
         )
         verify_hashes(directory, self.sha256, f"{self._where}.sha256")
@@ -476,8 +484,66 @@ def _import_extra(backend: str, where: str, *, hub: bool) -> dict[str, Any]:
     return modules
 
 
-def _local_files(model: str, subfolder: str, files: Sequence[str], where: str) -> Path:
-    directory = Path(model) / subfolder
+def _explicit_local(model: str) -> bool:
+    """``model`` is written as a path (``./``, ``../``, ``~``, absolute), never a repo id.
+
+    A leading slash or backslash is a path on every OS (on Windows ``/x`` is relative to
+    the current drive, not ``is_absolute()``); a Hub repo id never starts so.
+    """
+    return (
+        model in (".", "..")
+        or model.startswith(("./", "../", "~", ".\\", "..\\", "/", "\\"))
+        or Path(model).is_absolute()
+    )
+
+
+def resolve_local_model(model: str, base_dir: Path | None = None, where: str = "") -> Path | None:
+    r"""Local model directory designated by ``model``; ``None``: a Hub repository.
+
+    0.8.1 (external audit of 0.8.0, the contract S8-2 of ``strands-decider``): the model
+    was looked for in the current directory, so a folder ``./org/model`` replaced the Hub
+    repository ``org/model`` silently, also in strict mode. Now a relative path is resolved
+    from the configuration folder ``base_dir``, never from the current directory, unless
+    written ``./`` or ``../`` in Python (``base_dir=None``). A path written explicitly
+    (``./``, ``../``, ``~``, absolute, ``\``) that is not a directory is a
+    :class:`ConfigError`: no fallback on a Hub repository of the same name. The default
+    model is always the Hub one.
+    """
+    if model == DEFAULT_MODEL:
+        return None
+    explicit = _explicit_local(model)
+    path = Path(model).expanduser()
+    if not path.is_absolute():
+        if base_dir is None and not explicit:
+            return None
+        path = (base_dir if base_dir is not None else Path.cwd()) / path
+    if path.is_dir():
+        return path.resolve()
+    if explicit:
+        raise ConfigError(
+            f"{where or DETECTOR_TYPE}.model: local directory not found: {model} (looked for "
+            f"{path}); a path written ./, ../, ~ or absolute is never downloaded from the Hub"
+        )
+    return None
+
+
+def _hub_pin_warning(model: str, revision: str | None, where: str) -> str | None:
+    """Warning for a Hub model not pinned by a full commit (no look in the cwd, 0.8.1)."""
+    if is_pinned_revision(revision):
+        return None
+    if revision is None:
+        return (
+            f"{where}: model {model} without revision: a new upload of the repository "
+            "changes the model silently; pin it: revision: <40-character commit>"
+        )
+    return (
+        f"{where}: model {model} at revision {revision!r}, a branch or tag that can move; "
+        "pin it: revision: <40-character commit>"
+    )
+
+
+def _local_files(directory: Path, subfolder: str, files: Sequence[str], where: str) -> Path:
+    directory = directory / subfolder
     missing = [name for name in files if not (directory / name).is_file()]
     if missing:
         raise ConfigError(
@@ -741,7 +807,12 @@ def resolved_options(name: str, options: Mapping[str, Any]) -> dict[str, Any]:
     return _validated(_where(name), **dict(options))
 
 
-def build_token_pii_detector(name: str, options: Mapping[str, Any]) -> TokenPiiDetector:
-    """Detector declared as ``{type: token-pii, options: {...}}``."""
+def build_token_pii_detector(
+    name: str, options: Mapping[str, Any], base_dir: Path | None = None
+) -> TokenPiiDetector:
+    """Detector declared as ``{type: token-pii, options: {...}}``.
+
+    A relative ``model`` path is resolved from ``base_dir``, the configuration folder.
+    """
     check_options(name, options)
-    return TokenPiiDetector(name=name, **dict(options))
+    return TokenPiiDetector(name=name, base_dir=base_dir, **dict(options))

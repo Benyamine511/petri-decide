@@ -13,8 +13,10 @@ to another. :func:`canonical` therefore reduces a value to pure JSON before hash
   collision, for example ``{1: ..., "1": ...}``, is refused);
 * any other value raises ``TypeError`` (in 0.3.0: ``repr``, which often contains a
   memory address, hence a different fingerprint at every execution);
-* ``NaN`` and infinities raise ``ValueError`` (0.6.0: they are not JSON);
-* a cyclic value, or one nested deeper than 200 levels, raises ``TypeError`` (round 3b).
+* ``NaN`` and infinities raise ``ValueError`` (0.6.0: they are not JSON), also as a dict
+  key (0.8.1: a ``NaN`` key became the text ``"NaN"`` and slipped through);
+* a cyclic value, or one nested deeper than 200 levels, raises ``TypeError`` (round 3b;
+  :class:`NestedTooDeep` for the depth, 0.8.1).
 
 :func:`canonical_json` is the **single** serialization behind every fingerprint of the
 package (0.6.0, RevueCode m2): configuration and value fingerprints (spaced separators,
@@ -28,11 +30,14 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import math
 import os
 from collections.abc import Mapping
 from typing import Any
 
 __all__ = [
+    "MAX_NESTING",
+    "NestedTooDeep",
     "canonical",
     "canonical_json",
     "canonical_payload",
@@ -57,6 +62,10 @@ def sha256_text(text: str) -> str:
 def _key(key: Any) -> str:
     if isinstance(key, str):
         return key
+    if isinstance(key, float) and not math.isfinite(key):
+        # 0.8.1 (external audit of 0.8.0, B2): json.dumps(nan) is the text "NaN", so a
+        # non-finite key used to pass the non-finite check of the values.
+        raise ValueError(f"non-finite float key ({key!r}) has no JSON form")
     if key is None or isinstance(key, bool | int | float):
         return json.dumps(key)  # same conversion as json.dumps: 1 → "1", True → "true"
     if isinstance(key, tuple | frozenset):
@@ -65,6 +74,12 @@ def _key(key: Any) -> str:
 
 
 _MAX_DEPTH = 200
+MAX_NESTING = _MAX_DEPTH
+"""Deepest nesting with a canonical form (levels of containers): beyond, ``NestedTooDeep``."""
+
+
+class NestedTooDeep(TypeError):
+    """A value nested deeper than :data:`MAX_NESTING` levels has no canonical form (0.8.1)."""
 
 
 def canonical(value: Any) -> Any:
@@ -75,15 +90,17 @@ def canonical(value: Any) -> Any:
     """
     try:
         return _canonical(value, 0, set())
-    except RecursionError:  # a cyclic dataclass (``asdict``) or model
-        raise TypeError("value nested too deep for a fingerprint") from None
+    except RecursionError:  # a cyclic or very deep dataclass (``asdict``) or model
+        raise NestedTooDeep(
+            f"value nested too deep for a fingerprint (more than {_MAX_DEPTH})"
+        ) from None
 
 
 def _canonical(value: Any, depth: int, active: set[int]) -> Any:
     if value is None or isinstance(value, str | bool | int | float):
         return value
     if depth > _MAX_DEPTH:
-        raise TypeError(f"value nested too deep for a fingerprint (more than {_MAX_DEPTH})")
+        raise NestedTooDeep(f"value nested too deep for a fingerprint (more than {_MAX_DEPTH})")
     if id(value) in active:
         raise TypeError("cyclic value cannot be canonicalized for a fingerprint")
     active.add(id(value))

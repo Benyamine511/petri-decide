@@ -248,7 +248,7 @@ than 2,000 characters is read in overlapping windows (200 characters), never tru
 
 | Option | Default | Meaning |
 |---|---|---|
-| `model` | `Wismut/nym-pii-multilingual` | Hugging Face repository or local directory |
+| `model` | `Wismut/nym-pii-multilingual` | Hugging Face repository or local directory. Since 0.8.1 (contract S8-2, as `strands-decider`): a relative path is resolved from the configuration folder, never from the current directory, so `./org/model` in the cwd never shadows the Hub repository `org/model`; a path written `./`, `../`, `~` or absolute that is not a directory raises `ConfigError` (no Hub fallback) |
 | `revision` | `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca` (default model) | 40-character commit; without it, `SupplyChainWarning` (`ConfigError` in strict mode) |
 | `backend` | `onnx` | `onnx` (int8, extra `token-pii`) or `transformers` (safetensors only, no remote code, extra `token-pii-torch`) |
 | `subfolder`, `model_file` | `int8`, `model_int8.onnx` (onnx) | where the ONNX file is in the repository |

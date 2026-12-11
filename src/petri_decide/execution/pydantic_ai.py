@@ -17,12 +17,19 @@ Guarantees applied:
   be invisible): use the ``ModelFallback`` capability (``capabilities=[...]``). The *long
   decode* of Google stays inside the ``google-genai`` SDK and escapes the cap. Needs
   ``pydantic-ai >= 2.64``. See :mod:`petri_decide.execution._wire_budget`;
+* ``max_retries: 0`` is sent with every model request (0.8.1, external audit of 0.8.0):
+  Pydantic AI forwards ``ModelSettings["max_retries"]`` to the provider SDK, whose retries
+  happen **under** the wire-request cap, so ``settings={"max_retries": 3}`` sent 4
+  requests where ``max_calls=1`` allowed one. An explicit ``max_retries`` other than ``0``
+  raises :class:`ConfigError` at construction; retries go through the net;
 * an output that does not match ``output_type`` raises :class:`ExecutionError`.
 
 With a model object (or another provider), the executor does not control the client:
 it counts the requests that reach the model wrapper (each continuation segment, also a
-request that fails, counted before it is sent); the internal retries of that provider's
-SDK are neither disabled nor counted.
+request that fails, counted before it is sent). Since 0.8.1 the ``max_retries: 0`` setting
+also disables the SDK retries of the providers that honor it (OpenAI, Anthropic, Groq,
+Google, Mistral, Cohere...); a provider that ignores the setting (Pydantic AI then warns
+with ``UnsupportedSettingWarning``) keeps its own retries, neither disabled nor counted.
 
 ``timeout`` (60 s by default, ``None`` = none) is a **total deadline** for the whole
 call (all model requests and tools), as for ``OpenAICompatible``; when exceeded, it
@@ -83,6 +90,14 @@ def _model_settings(
     if settings is not None and not isinstance(settings, Mapping):
         raise TypeError("settings must be a dictionary of Pydantic AI settings")
     merged = dict(settings or {})
+    if "max_retries" in merged:
+        retries = merged["max_retries"]
+        if isinstance(retries, bool) or not isinstance(retries, int) or retries != 0:
+            raise ConfigError(
+                f"settings.max_retries = {retries!r}: the retries of the provider SDK happen "
+                "under the wire-request cap (max_calls) and would not be bounded; only 0 is "
+                "accepted (0 is the default): retry through the net (on_failure)"
+            )
     dedicated = {"temperature": temperature, "max_tokens": max_tokens}
     for name, value in dedicated.items():
         if value is None:
@@ -117,7 +132,8 @@ class PydanticAIExecutor:
         timeout: **total** deadline of the execution in seconds (default 60; ``None``:
             none).
         settings: other Pydantic AI ``ModelSettings`` (``top_p``, ``seed``…); a setting
-            also given as a parameter raises ``ValueError``.
+            also given as a parameter raises ``ValueError``. ``max_retries`` other than
+            ``0`` raises :class:`ConfigError` (0.8.1): ``max_retries: 0`` is always sent.
         system: former name of ``instructions`` (alias).
         output_model: former name of ``output_type`` (alias).
         egress_guard: ``False`` exempts this executor from the orchestrator's egress
@@ -164,6 +180,9 @@ class PydanticAIExecutor:
         self.timeout = check_timeout(timeout)
         self.instructions = instructions
         self.model_settings = _model_settings(temperature, max_tokens, settings)
+        """Settings declared (``temperature``, ``max_tokens``, ``settings``); ``None`` if none."""
+        # Sent with every request: no hidden SDK retry under the wire-request cap (0.8.1).
+        self._sent_settings: dict[str, Any] = {**(self.model_settings or {}), "max_retries": 0}
         _wire_budget.require_wrapper_api()
         if not isinstance(model, str):
             _wire_budget.reject_fallback_model(model)
@@ -324,7 +343,7 @@ class PydanticAIExecutor:
     async def _send(self, prompt: str, limits: Any, usage: Any, sent: _Sent) -> Any:
         if self._openai_name is None:
             return await self._agent.run(
-                prompt, usage_limits=limits, usage=usage, model_settings=self.model_settings
+                prompt, usage_limits=limits, usage=usage, model_settings=self._sent_settings
             )
         key = self._current_key()
 
@@ -343,7 +362,7 @@ class PydanticAIExecutor:
                     model=self._build_model(client),
                     usage_limits=limits,
                     usage=usage,
-                    model_settings=self.model_settings,
+                    model_settings=self._sent_settings,
                 )
             except Exception as exc:
                 network = self._network_error(exc)

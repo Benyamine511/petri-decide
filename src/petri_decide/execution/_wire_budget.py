@@ -117,17 +117,24 @@ def _reserve() -> None:
 
 
 def require_wrapper_api() -> None:
-    """Refuse a ``pydantic-ai`` without ``get_wrapper_model`` (the cap would not apply)."""
+    """Refuse a ``pydantic-ai`` older than ``MIN_PYDANTIC_AI`` (the cap would not apply).
+
+    ``get_wrapper_model`` exists since 2.62 and the ``ModelFallback`` capability (the
+    replacement of ``FallbackModel``) since 2.64: both are required.
+    """
     message = (
         f"the wire-request cap needs pydantic-ai >= {MIN_PYDANTIC_AI} "
-        "(AbstractCapability.get_wrapper_model): pip install -U 'petri-decide[pydantic-ai]'"
+        "(AbstractCapability.get_wrapper_model and ModelFallback): "
+        "pip install -U 'petri-decide[pydantic-ai]'"
     )
     importlib.import_module("pydantic_ai")  # extra missing: the usual ModuleNotFoundError
     try:
         capabilities: Any = importlib.import_module("pydantic_ai.capabilities")
     except ImportError:
         raise ConfigError(message) from None
-    if not hasattr(capabilities.AbstractCapability, "get_wrapper_model"):
+    if not hasattr(capabilities.AbstractCapability, "get_wrapper_model") or not hasattr(
+        capabilities, "ModelFallback"
+    ):
         raise ConfigError(message)
 
 

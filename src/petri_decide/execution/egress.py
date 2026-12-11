@@ -28,6 +28,12 @@ whatever their ``__str__`` shows, and what cannot be read in full blocks with th
 sends only the text and the failure summary, but its call is blocked too when the task
 holds personal data elsewhere: fail-safe, opt out with ``egress_guard: false``.
 
+The content checked is bounded (0.8.1, external audit of 0.8.0): beyond
+:data:`EGRESS_MAX_CHARS` characters (text, failure summary, ``data``, ``output`` and
+``outputs`` serialized), the flag :data:`TOO_LONG` blocks without running the detectors
+(fail-closed). The ``max_chars`` of a decision point only bounds the routed text: a large
+``data`` used to hold the guard's CPU for as long as the detectors took.
+
 When the workflow declares no protective detector (no routing point, no ``pii``), the
 built-in ``pii`` detector guards the executors.
 
@@ -55,7 +61,9 @@ from .feedback import summarize_errors
 from .task import TaskView
 
 __all__ = [
+    "EGRESS_MAX_CHARS",
     "PROTECTIVE_DETECTORS",
+    "TOO_LONG",
     "UNINSPECTABLE",
     "EgressGuard",
     "Uninspectable",
@@ -132,6 +140,14 @@ def outgoing_text(executor: object, view: TaskView) -> str:
         text += "\n\n" + serialize_data(readable)
     return text
 
+
+EGRESS_MAX_CHARS = 200_000
+"""Longest content the egress guard inspects (0.8.1): 10 times the default ``max_chars``
+of a decision point. The ``pii`` detector reads about 4 µs per character (measured on
+2026-12-11, 0.8.1, one CPU core), so at most about one second per detector."""
+
+TOO_LONG = "too_long"
+"""Flag of a content longer than :data:`EGRESS_MAX_CHARS` (0.8.1): nothing is sent."""
 
 UNINSPECTABLE = "uninspectable"
 """Flag of a content the guard cannot read in full (round 3b): nothing is sent."""
@@ -311,16 +327,23 @@ class EgressGuard:
     Args:
         detectors: ``{name: detector}``; a detector that raises or returns something else
             than ``False`` raises its flag.
+        max_chars: longest content inspected; beyond, the flag :data:`TOO_LONG` is raised
+            without running the detectors (0.8.1).
     """
 
-    def __init__(self, detectors: Mapping[str, Detector]) -> None:
+    def __init__(
+        self, detectors: Mapping[str, Detector], *, max_chars: int = EGRESS_MAX_CHARS
+    ) -> None:
         self.detectors = dict(detectors)
+        self.max_chars = max_chars
 
     def __bool__(self) -> bool:
         return bool(self.detectors)
 
     def __call__(self, text: str) -> tuple[str, ...]:
-        """Names of the detectors that object to sending ``text``."""
+        """Names of the detectors that object to sending ``text`` (or :data:`TOO_LONG`)."""
+        if len(text) > self.max_chars:
+            return (TOO_LONG,)
         raised: list[str] = []
         for name, detector in self.detectors.items():
             try:

@@ -57,6 +57,7 @@ from .routing.calibration import (
 )
 from .routing.evaluation import evaluate_routing, load_evaluation
 from .routing.evaluation import render as render_evaluation
+from .routing.gate import ROUTER_ERROR
 from .routing.point import FALLBACK
 from .scaffold import PROVIDERS, TEMPLATE_ALIASES, TEMPLATES, render_workflow, write_project
 
@@ -471,6 +472,31 @@ def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> No
             print(f"warning: {warning}", file=args.err)
 
 
+def _warn_router_errors(results: Sequence[Any], err: TextIO) -> None:
+    """Warn on stderr when requests ended on ``router_error`` (0.8.1).
+
+    A router that fails (a local model that cannot be loaded...) sends every request to the
+    fallback, usually a human review: the runs finish, the exit code stays 0, and without
+    this line nothing says that the router decided nothing. The first error is quoted
+    (one line, as traced in the run; never the request text).
+    """
+    hit = [
+        result
+        for result in results
+        if isinstance(result, Result) and any(d.reason == ROUTER_ERROR for d in result.decisions)
+    ]
+    if not hit:
+        return
+    first = next((e for e in hit[0].errors if ": router: " in e), "")
+    detail = f"; first error: {first.splitlines()[0][:200]}" if first else ""
+    print(
+        f"warning: {len(hit)}/{len(results)} request(s) ended on router_error: the router "
+        "failed and the fallback (usually a human review) decided instead of it"
+        f"{detail}. Diagnose with: petri-decide doctor --load-models",
+        file=err,
+    )
+
+
 def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     if args.concurrency < 1:  # 0.7.1 accepted 0 and negative values (audit B5)
         raise PetriDecideError(f"--concurrency: at least 1 expected, got {args.concurrency}")
@@ -509,6 +535,7 @@ def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
     _write_results(rows, args.out, out)
     if args.out:
         print(f"{len(rows) - failures}/{len(rows)} runs finished → {args.out}", file=out)
+    _warn_router_errors(results, args.err)
     return 0 if failures == 0 else 1
 
 

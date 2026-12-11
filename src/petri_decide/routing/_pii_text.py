@@ -17,6 +17,7 @@ from collections.abc import Iterator
 __all__ = [
     "detection_variants",
     "hex_decoded_chunks",
+    "join_letter_gaps",
     "normalize_for_detection",
     "without_hex_ids",
     "words_to_digits",
@@ -53,7 +54,14 @@ _LETTER_O_FOR_ZERO = re.compile(r"(?<![^\W\d_])[Oo](?=\d)")
 # letter gaps at least (third round); "16h45" or "A1B2" alone are left alone.
 _GAP_SYMBOLS = r"[\s\-.|/_]{0,2}"
 _LETTER_GAP = re.compile(rf"{_GAP_SYMBOLS}[^\W\d_]{_GAP_SYMBOLS}")
-_LETTER_GAPS = re.compile(rf"(?<!\w)\d{{1,4}}(?:{_LETTER_GAP.pattern}\d{{1,4}}){{3,}}(?!\w)")
+# 0.8.1 (external audit of 0.8.0): the former regex
+# ``(?<!\w)\d{1,4}(?:GAP\d{1,4}){3,}(?!\w)`` rescanned the rest of a run from every digit
+# group when the run ended on a letter ("6a 6a ... 6a"): quadratic (~19 s on 60 000
+# characters). :func:`join_letter_gaps` gives the same result with one linear scan.
+_DIGIT_RUN = re.compile(r"\d+")
+_WORD_CHAR = re.compile(r"\w")
+_MIN_LETTER_GAPS = 3
+_MAX_GROUP_DIGITS = 4
 # Hexadecimal identifiers (round 3b): a UUID (8-4-4-4-12) or a hash of 32 hexadecimal
 # characters or more is ignored; 1 % of random UUIDs and hashes held a "phone", an IBAN
 # or a "card" (digits glued to the letters a-f). A German IBAN (22 characters) is not one.
@@ -406,6 +414,60 @@ def _without_markup(text: str, joiner: str) -> str:
     return _ADDRESS_COMMENT.sub("", text)
 
 
+def _word_at(text: str, index: int) -> bool:
+    return 0 <= index < len(text) and _WORD_CHAR.match(text, index) is not None
+
+
+def join_letter_gaps(text: str) -> str:
+    r"""Digit groups separated by single letters joined by spaces (``07x45y23z11w90``).
+
+    Same result as ``re.sub`` of ``(?<!\w)\d{1,4}(?:GAP\d{1,4}){3,}(?!\w)`` (GAP: one
+    letter between up to two of ``\s-.|/_`` on each side), each match having its gaps
+    replaced by a space; but **linear** (0.8.1). The text is cut into maximal digit
+    runs; a *chain* is a maximal sequence of runs of 1 to 4 digits whose separators are
+    all gaps. The regex, leftmost then greedy, matches in a chain from its first run not
+    preceded by a word character to its last run not followed by one, provided at least
+    three gaps lie between them; nothing else in the chain can match.
+    """
+    runs = [(m.start(), m.end()) for m in _DIGIT_RUN.finditer(text)]
+    pieces: list[str] = []
+    done = 0  # text[:done] is already in pieces
+    index = 0
+    while index < len(runs):
+        start, end = runs[index]
+        if end - start > _MAX_GROUP_DIGITS:
+            index += 1
+            continue
+        last = index  # extend the chain
+        while (
+            last + 1 < len(runs)
+            and runs[last + 1][1] - runs[last + 1][0] <= _MAX_GROUP_DIGITS
+            and _LETTER_GAP.fullmatch(text, runs[last][1], runs[last + 1][0]) is not None
+        ):
+            last += 1
+        ends = [k for k in range(index, last + 1) if not _word_at(text, runs[k][1])]
+        if ends:
+            final = ends[-1]
+            first = next(
+                (
+                    k
+                    for k in range(index, final - _MIN_LETTER_GAPS + 1)
+                    if not _word_at(text, runs[k][0] - 1)
+                ),
+                None,
+            )
+            if first is not None:
+                begin, finish = runs[first][0], runs[final][1]
+                pieces.append(text[done:begin])
+                pieces.append(_LETTER_GAP.sub(" ", text[begin:finish]))
+                done = finish
+        index = last + 1
+    if not pieces:
+        return text
+    pieces.append(text[done:])
+    return "".join(pieces)
+
+
 def _separated(normalized: str) -> str:
     """Runs of spaces collapsed, ``.``/``_``/``/`` between letters or digits made spaces."""
     return _SPACES.sub(" ", _SEPARATORS.sub(" ", _SPACES.sub(" ", normalized)))
@@ -421,7 +483,7 @@ def _variants_of(normalized: str) -> Iterator[str]:
     yield _LETTER_O_FOR_ZERO.sub("0", separated)
     yield _SPACES.sub(" ", _spelled_numbers(separated))
     yield _SPACES.sub(" ", _spelled_numbers(separated, " "))
-    yield _LETTER_GAPS.sub(lambda m: _LETTER_GAP.sub(" ", m.group()), collapsed)
+    yield join_letter_gaps(collapsed)
 
 
 def _rewritten(normalized: str) -> Iterator[str]:
