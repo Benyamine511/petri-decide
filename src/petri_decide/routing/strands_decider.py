@@ -35,11 +35,13 @@ the CPU build of PyTorch first to avoid the CUDA wheels).
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import math
 import numbers
 import re
+import sys
 import threading
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -129,10 +131,17 @@ _ROUNDING = 5e-5  # strands-decider rounds each probability to 4 decimals (half 
 
 
 class _Shared:
-    """An engine loaded once, on demand, and serialized (thread-safe)."""
+    """An engine loaded once, on demand, and serialized (thread-safe).
+
+    A failed load is remembered (0.8.1): ``failure`` holds the type and the message of the
+    error (not the exception: its traceback would keep frames alive), so the next requests
+    fail at once instead of downloading or hashing the model again. The slot is dropped by
+    :func:`clear_shared_models`, which forgets the failure with it.
+    """
 
     def __init__(self) -> None:
         self.value: Any = None
+        self.failure: tuple[type[Exception], str] | None = None
         self.load_lock = threading.Lock()
         self.lock = threading.Lock()
 
@@ -144,9 +153,13 @@ _SHARED_LOCK = threading.Lock()
 def clear_shared_models() -> None:
     """Forget the shared Strands Decider engines (they are reloaded on next use).
 
-    The engines are dropped even if a router still holds its shared slot (0.8.0 review
-    RC-08: the 2B model weighs about 10 GB of RAM), so the memory is freed once the calls
-    in progress end.
+    The engines are dropped even if a router still uses them (0.8.0 review RC-08: the 2B
+    model weighs about 10 GB of RAM), so the memory is freed once the calls in progress end.
+    Remembered load failures are forgotten too. A router never keeps a slot of its own:
+    it looks its slot up in the shared cache on each use (0.8.1), so a router created
+    before a clear and used after it reloads into the cache, where the next clear (the
+    second, the Nth) finds and frees that copy. ``shared=False`` routers keep their own
+    engine, which this function does not touch.
     """
     with _SHARED_LOCK:
         entries = list(_SHARED.values())
@@ -154,6 +167,31 @@ def clear_shared_models() -> None:
     for entry in entries:
         with entry.load_lock:
             entry.value = None
+            entry.failure = None
+
+
+_TOKEN = re.compile(r"\b(?:hf|sk|ghp|gho)_[A-Za-z0-9_\-]{8,}")
+
+
+def _one_line(exc: BaseException, limit: int = 200) -> str:
+    """First line of an error message, without anything that looks like an access token."""
+    text = str(exc).strip().splitlines()[0] if str(exc).strip() else ""
+    return _TOKEN.sub("<token>", text)[:limit]
+
+
+def _announce_failure(model: str, exc: Exception) -> None:
+    """One line on stderr when the model cannot be loaded (0.8.1; once per failed slot)."""
+    stream = sys.stderr
+    if stream is None:  # pythonw, closed standard streams
+        return
+    message = (
+        f"petri-decide: warning: {ROUTER_TYPE}: the model {model} could not be loaded "
+        f"({type(exc).__name__}: {_one_line(exc)}); every request routed by it ends on "
+        "router_error (fallback, human review) and the load is not retried; diagnose with "
+        "'petri-decide doctor --load-models'"
+    )
+    with contextlib.suppress(OSError, ValueError):  # closed stream: the error is raised anyway
+        print(message, file=stream, flush=True)
 
 
 def _explicit_local(model: str) -> bool:
@@ -311,18 +349,16 @@ class StrandsDeciderRouter:
         self.supply_chain_warning = "; ".join(m for m in messages if m) or None
         """Supply chain warning (unpinned model, files without sha256), listed by
         ``verify()``."""
-        key = (
+        self._key: tuple[str, ...] = (
             str(self.local_directory or self.model),
             str(self.revision),
             device,
             repr(sorted(self.sha256.items())),
             repr(sorted(self.base_sha256.items())),
         )
-        if shared:
-            with _SHARED_LOCK:
-                self._shared = _SHARED.setdefault(key, _Shared())
-        else:
-            self._shared = _Shared()
+        self._own: _Shared | None = None
+        if not shared:
+            self._own = _Shared()
 
     def _hash_warning(self, where: str) -> str | None:
         """Weights or base model not pinned by sha256 (0.8.0 reviews S8-2)."""
@@ -342,13 +378,40 @@ class StrandsDeciderRouter:
 
     # -- loading ------------------------------------------------------------------------
 
-    def _engine(self) -> Any:
-        shared = self._shared
-        if shared.value is None:
-            with shared.load_lock:
-                if shared.value is None:
-                    shared.value = self._load()
-        return shared.value
+    @property
+    def _shared(self) -> _Shared:
+        """Slot of the engine: the router's own, or the one of the shared cache.
+
+        The shared slot is looked up on each use, so a :func:`clear_shared_models` is never
+        bypassed by a stale reference (0.8.1).
+        """
+        if self._own is not None:
+            return self._own
+        with _SHARED_LOCK:
+            return _SHARED.setdefault(self._key, _Shared())
+
+    def _engine(self) -> tuple[_Shared, Any]:
+        """Slot and engine, loading the model if needed (one slot for the whole call)."""
+        slot = self._shared
+        if slot.value is None:
+            with slot.load_lock:
+                if slot.value is None:
+                    if slot.failure is not None:  # a failed load is not retried (0.8.1)
+                        kind, message = slot.failure
+                        raise ConfigError(
+                            message
+                            if issubclass(kind, ConfigError)
+                            else f"{ROUTER_TYPE}: model loading failed earlier "
+                            f"({kind.__name__}: {message}); not retried until "
+                            "clear_shared_models()"
+                        ) from None
+                    try:
+                        slot.value = self._load()
+                    except Exception as exc:
+                        slot.failure = (type(exc), _one_line(exc, 500))
+                        _announce_failure(self.model, exc)
+                        raise
+        return slot, slot.value
 
     def _load(self) -> Any:
         modules = _import_extra()
@@ -393,7 +456,11 @@ class StrandsDeciderRouter:
     @property
     def loaded(self) -> bool:
         """True if the model is already in memory."""
-        return self._shared.value is not None
+        if self._own is not None:
+            return self._own.value is not None
+        with _SHARED_LOCK:
+            slot = _SHARED.get(self._key)
+        return slot is not None and slot.value is not None
 
     # -- routing ------------------------------------------------------------------------
 
@@ -405,12 +472,12 @@ class StrandsDeciderRouter:
             raise ConfigError(
                 f"{ROUTER_TYPE}: at least 2 labels expected (a choice question), got {len(labels)}"
             )
-        engine = self._engine()
+        slot, engine = self._engine()
         question = _import_extra()["schema"].ChoiceQuestion(
             instructions=instruction or self.default_instruction,
             criteria={label.name: label.description or None for label in labels},
         )
-        with self._shared.lock:
+        with slot.lock:
             response = engine.ask(text, {_QUESTION: question})
         raw = response.answers[_QUESTION].probabilities
         probabilities = {str(name): _probability(name, value) for name, value in dict(raw).items()}

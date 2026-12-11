@@ -117,14 +117,14 @@ def test_failed_load_is_not_retried_on_each_request(fakes):
 def test_failed_load_is_remembered_by_every_router_of_the_checkpoint(fakes):
     one, two = _broken_hub_router(fakes), _broken_hub_router(fakes)
     for router in (one, two, one):
-        with pytest.raises(ConfigError):
+        with pytest.raises(ConfigError, match="someone/decider"):
             _ask(router)
     assert len(fakes.downloads) == 1
 
 
 def test_clear_shared_models_forgets_the_failure(fakes, tmp_path):
     router = _broken_hub_router(fakes)
-    with pytest.raises(ConfigError):
+    with pytest.raises(ConfigError, match="someone/decider"):
         _ask(router)
     clear_shared_models()
     fakes.snapshots["someone/decider"] = checkpoint(tmp_path / "now-available")
@@ -138,7 +138,7 @@ def test_failed_load_warns_once_on_stderr_without_secrets(fakes, capsys, monkeyp
     monkeypatch.setenv("HF_TOKEN", "hf_secret_token_value")
     router = _broken_hub_router(fakes)
     for _ in range(3):
-        with pytest.raises(ConfigError):
+        with pytest.raises(ConfigError, match="someone/decider"):
             _ask(router)
     err = capsys.readouterr().err
     assert err.count("strands-decider") >= 1
