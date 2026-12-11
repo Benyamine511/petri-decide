@@ -42,10 +42,23 @@ def _timed(function, *args) -> float:
     return time.perf_counter() - started
 
 
+def _best(function, *args) -> float:
+    """Fastest of 3 runs: shared CI runners add noise to a single wall-clock measure."""
+    return min(_timed(function, *args) for _ in range(3))
+
+
 @pytest.mark.parametrize("suffix", ["", "g"])
 def test_letter_gaps_is_linear_on_the_audit_input(suffix):
-    text = "6a " * 20000 + suffix  # 60 000 characters
-    assert _timed(_pii_text.join_letter_gaps, text) < 0.05
+    """No absolute wall-clock bound (it depends on the machine: 14 ms locally, 53 to
+    58 ms on some CI runners): the scan must scale linearly, and the 0.8.0 regex, run on
+    a quarter of the input, must be far slower (measured locally: 14 ms for the scan on
+    60 k characters, 1.18 s for the 0.8.0 regex on 15 k)."""
+    small = _best(_pii_text.join_letter_gaps, "6a " * 5000 + suffix)  # 15 000 characters
+    large = _best(_pii_text.join_letter_gaps, "6a " * 20000 + suffix)  # 60 000 characters
+    # 4x the input: ~4x the time when linear, ~16x when quadratic (0.8.0).
+    assert large < 8 * small + 0.05, (small, large)
+    old_small = _timed(_old, "6a " * 5000 + suffix)
+    assert large < old_small / 4, (large, old_small)
 
 
 @pytest.mark.parametrize("suffix", ["", "g"])
