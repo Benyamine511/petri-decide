@@ -123,5 +123,6 @@ def test_cli_retention(tmp_path):
         tmp_path,
         "--retention",
         "0",
+        "--allow-approve-all",
     )
     assert code == 0 and list(tmp_path.glob("*.json")) == []

@@ -239,7 +239,7 @@ pip install "{install}"
 {key_step}petri-decide doctor workflow.yaml     # diagnosis: extras, keys, workflow proof
 petri-decide verify workflow.yaml     # formal proof + check examples
 petri-decide try workflow.yaml "Compare les offres A et B"
-petri-decide run workflow.yaml requests.jsonl --out results.jsonl
+petri-decide run workflow.yaml requests.jsonl --out results.jsonl --allow-approve-all  # trial
 petri-decide calibrate workflow.yaml labeled.jsonl --target-accuracy 0.9
 ```
 
@@ -259,7 +259,9 @@ print(workflow.run("Compare les offres A et B et recommande la meilleure.").fina
 | `labeled.jsonl`, `labeled_eval.jsonl` | disjoint labeled sets for `calibrate` |
 | `.env.example` | names of the variables to set (no value) |
 
-Before production: replace `approve_all` (humans) with a real review policy, set
+`--allow-approve-all` acknowledges the automatic approval of the trial (`approve_all` in
+`humans`): `run` refuses it without the flag. Before production: replace `approve_all`
+(humans) with a real review policy, set
 `PETRI_AUDIT_KEY`, and calibrate `tau` on your own requests.
 """
 

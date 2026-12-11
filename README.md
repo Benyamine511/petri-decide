@@ -45,7 +45,7 @@ petri-decide init my-project                       # commented starter project
 petri-decide doctor my-project/workflow.yaml       # diagnosis: extras, keys, proof
 petri-decide verify my-project/workflow.yaml       # formal proof + control examples
 petri-decide try my-project/workflow.yaml "Compare A et B"
-petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl
+petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl --allow-approve-all
 ```
 
 With a real OpenAI-compatible LLM (Scaleway, OpenAI, Mistral or Ollama: only

@@ -19,6 +19,21 @@ Development version, not published. Built on 0.7.1 (main) with the native
   dataclass or Pydantic model), takes `on_failure` (`ExecutionError`). In 0.7.1 a raw
   `ValueError` of the JSON encoder escaped `run()`.
 
+- **`evaluate --router` on a single-mapping `routing:`** (B3), the form `petri-decide init`
+  writes: it crashed with a `TypeError` traceback; the mapping is now read as a one-point
+  list, as the loader does, and an unknown `--point` is an error (exit code 2).
+- **`run --concurrency`** (B5): `0` and negative values are refused (exit code 2).
+
+### Changed (command line, breaking for trials without the flag)
+
+- **`--allow-approve-all` now covers every automatic approval** (B6): `run`/`resume` refuse
+  (exit code 2) a reviewer declared `type: approve_all` in the configuration, even
+  `trial_only` (the starter project and the reference workflow), unless
+  `--allow-approve-all`, as they already did for a reviewer missing from `humans`. In 0.7.1
+  such a run approved every review with a warning and exit code 0, and the flag had no
+  effect. The commands printed by `init`, the starter README and the docs pass the flag.
+  The Python API is unchanged.
+
 ### From feat/token-pii (0.7.0.dev0)
 
 

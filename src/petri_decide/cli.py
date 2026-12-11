@@ -28,7 +28,7 @@ import json
 import math
 import os
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -39,6 +39,7 @@ from .config.loader import load_config
 from .config.reading import read_config_file
 from .doctor import diagnose, render
 from .errors import CheckpointError, PetriDecideError
+from .human.policies import ApproveAll
 from .orchestrator import Orchestrator, Result
 from .persistence.store import FileCheckpointStore, check_run_id, parse_duration
 from .routing.calibration import (
@@ -317,7 +318,8 @@ def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
     if key_env:
         steps.append(f"cp .env.example .env, fill in {key_env}, then load it")
     steps += [f"petri-decide doctor {workflow}", f"petri-decide verify {workflow}"]
-    steps.append(f"petri-decide run {workflow} {requests}")
+    # The starter project approves reviews automatically (trial): the flag acknowledges it.
+    steps.append(f"petri-decide run {workflow} {requests} --allow-approve-all")
     print("Next steps:", file=out)
     for number, step in enumerate(steps, 1):
         print(f"  {number}. {step}", file=out)
@@ -433,21 +435,34 @@ def _retention(args: argparse.Namespace) -> float | None:
 
 
 def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> None:
-    """No *implicit* automatic approval in a real execution (``run``/``resume``).
+    """No automatic approval in a real execution (``run``/``resume``) without the flag.
 
-    A reviewer absent from ``humans`` would silently approve everything: refused, unless
-    ``--allow-approve-all``. A ``type: approve_all`` written in the configuration is an
-    explicit, versioned choice: just a warning on the error output.
+    A reviewer absent from ``humans`` (implicit) or configured as ``approve_all`` (even
+    ``trial_only``) would approve every review: refused (exit code 2) unless
+    ``--allow-approve-all``, the per-execution acknowledgement of a trial (0.8.0; in 0.7.1
+    a configured ``approve_all`` only warned and the flag had no effect on it).
     """
     implicit = sorted(orchestrator.implicit_reviewers)
+    configured = sorted(
+        name
+        for name, policy in orchestrator.humans.items()
+        if isinstance(policy, ApproveAll) and name not in orchestrator.implicit_reviewers
+    )
     if implicit and not args.allow_approve_all:
         names = ", ".join(implicit)
         raise PetriDecideError(
             f"reviewer(s) {names} without a policy in humans: the reviews would be approved "
             "automatically. Configure humans."
             f"{implicit[0]} (interactive, reject_if_matches, reject_all...), or, for a "
-            "trial, run again with --allow-approve-all or declare "
-            f"humans.{implicit[0]}: {{type: approve_all}}"
+            "trial, run again with --allow-approve-all"
+        )
+    if configured and not args.allow_approve_all:
+        names = ", ".join(configured)
+        raise PetriDecideError(
+            f"reviewer(s) {names} configured as approve_all: every review would be approved "
+            "automatically, this is not a human review. For a trial, run again with "
+            f"--allow-approve-all; in production, configure humans.{configured[0]} "
+            "(interactive, reject_if_matches, reject_all...)"
         )
     for warning in orchestrator.verify(smoke=False).warnings:
         if warning.startswith(("reviewer ", "audit without audit key")):
@@ -455,6 +470,8 @@ def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> No
 
 
 def _cmd_run(args: argparse.Namespace, out: TextIO) -> int:
+    if args.concurrency < 1:  # 0.7.1 accepted 0 and negative values (audit B5)
+        raise PetriDecideError(f"--concurrency: at least 1 expected, got {args.concurrency}")
     orchestrator = Orchestrator(
         args.config,
         audit=[JsonlAuditSink(args.audit)] if args.audit else [],
@@ -540,10 +557,16 @@ def _evaluate_with(
     model) is reported unavailable instead of stopping the comparison.
     """
     if router is not None:
-        for spec in raw.get("routing") or []:
-            if point is None or spec.get("name") == point:
+        routing = raw.get("routing") or []
+        # A single mapping is the form written by ``init`` (and accepted by the loader):
+        # it crashed with a TypeError in 0.7.1 (audit B3).
+        specs = [routing] if isinstance(routing, Mapping) else list(routing)
+        for spec in specs:
+            if isinstance(spec, dict) and (point is None or spec.get("name") == point):
                 spec["router"] = router
                 break
+        else:
+            raise PetriDecideError(f"unknown decision point: {point!r}")
     try:
         orchestrator = Orchestrator(load_config(raw, base_dir=base), require_verified=False)
         name = point or next(iter(orchestrator.gates), None)

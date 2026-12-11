@@ -198,11 +198,12 @@ does. 0.8.0 will refuse it without `trial_only`. An automatic approval never tur
 failure into a success when the net declares `success` (proven by `verify`). In production, choose `interactive`, `reject_if_matches` or your own
 policy (`Orchestrator(human=...)`).
 
-**On the command line (`petri-decide run` / `resume`)**, *implicit* automatic approval is
-refused (exit code 2): a reviewer missing from `humans` requires `--allow-approve-all`. A
-`type: approve_all` written in the configuration is still accepted — it is an explicit,
-versioned choice — with a warning on the error output at each run. The Python API does
-not change (only `verify()` warns).
+**On the command line (`petri-decide run` / `resume`)**, any automatic approval is
+refused (exit code 2) without `--allow-approve-all`: a reviewer missing from `humans`, and
+since 0.8.0 a reviewer declared `type: approve_all` in the configuration too (even
+`trial_only`, as in the starter project; in 0.7.1 it was accepted with a warning and the
+flag had no effect). With the flag, a warning is printed on the error output at each run.
+The Python API does not change (`AutoApprovalWarning`, `verify()` warns).
 
 **Abandonment after failure.** A run can reach a terminal place although the last
 execution of an executor failed (for example `give_up` after the retries, then automatic

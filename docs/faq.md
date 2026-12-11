@@ -81,7 +81,9 @@ rarely exceeds 0.6: `petri-decide calibrate workflow.yaml labeled.jsonl
 **`reviewer(s) default without a policy in humans: the reviews would be approved
 automatically …`** (exit code 2)
 `petri-decide run` refuses to approve silently. Configure `humans.default`
-(`interactive`, `reject_if_matches`…), or for a trial `--allow-approve-all`.
+(`interactive`, `reject_if_matches`…), or for a trial `--allow-approve-all`. Since 0.8.0
+the same refusal applies to a reviewer declared `approve_all` (`reviewer(s) default
+configured as approve_all …`), the starter project included.
 
 **`run 'r1' already running (process 4242 on host …)`**
 Another process is running this `run_id`. Wait for it to finish; if it was killed, the

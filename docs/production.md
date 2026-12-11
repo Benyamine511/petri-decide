@@ -36,8 +36,8 @@ Authentication errors explained: `HTTP 401` (key missing or refused), `HTTP 403`
 ## Human reviews
 
 `approve_all` approves everything: it is not a review. `verify` and `doctor` warn about
-it; `petri-decide run` refuses **implicit** approval (reviewer missing from `humans`)
-without `--allow-approve-all`. In production: `interactive` (terminal),
+it; `petri-decide run` refuses any automatic approval (reviewer missing from `humans`, or
+declared `approve_all`, since 0.8.0) without `--allow-approve-all`. In production: `interactive` (terminal),
 `reject_if_matches`, or your own policy (`Orchestrator(human={"default": my_policy})`,
 any function `my_policy(task) -> bool`, for example backed by a validation queue). See
 [Governance](governance.md).
