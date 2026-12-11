@@ -20,6 +20,9 @@ from .keyword import KeywordRouter
 from .labels import Router
 from .plugins import ROUTER_KEYS, build_python_router
 from .point import DecisionPoint
+from .strands_decider import OPTIONS as STRANDS_DECIDER_OPTIONS
+from .strands_decider import ROUTER_TYPE as STRANDS_DECIDER
+from .strands_decider import build_strands_decider_router
 
 __all__ = [
     "ROUTER_TYPES",
@@ -27,7 +30,7 @@ __all__ = [
     "few_shot_examples",
 ]
 
-ROUTER_TYPES = ("keyword", "gliner", "gliner-onnx", "python")
+ROUTER_TYPES = ("keyword", STRANDS_DECIDER, "gliner", "gliner-onnx", "python")
 
 _ALLOWED: dict[str, set[str]] = {
     "keyword": {"type", "prior", "weight", "ambiguity", "ambiguity_temperature"},
@@ -52,6 +55,7 @@ _ALLOWED: dict[str, set[str]] = {
         "sha256",
         "serialize",
     },
+    STRANDS_DECIDER: set(STRANDS_DECIDER_OPTIONS),
     "python": set(ROUTER_KEYS),
 }
 
@@ -126,6 +130,8 @@ def build_router(point: DecisionPoint, base_dir: Path) -> Router:
             ambiguity=tuple(spec.get("ambiguity", ())),
             ambiguity_temperature=float(spec.get("ambiguity_temperature", 2.0)),
         )
+    if kind == STRANDS_DECIDER:
+        return build_strands_decider_router(spec, where, base_dir)
     examples = few_shot_examples(point)
     options = _prompt_options(spec, where)
     if kind == "gliner":

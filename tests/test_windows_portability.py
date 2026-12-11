@@ -212,6 +212,7 @@ def test_text_files_are_written_with_lf_and_utf8(tmp_path, monkeypatch):
                 str(out),
                 "--audit",
                 str(tmp_path / "audit.jsonl"),
+                "--allow-approve-all",
             ]
         )
         == 0
@@ -251,7 +252,7 @@ def test_no_default_encoding_anywhere(tmp_path):
         assert main(["init", d + "/p", "--template", "openai"]) == 0
         assert main(["run", tpl, "Résume ce texte.", "--out", d + "/r.jsonl",
                      "--audit", d + "/a.jsonl", "--checkpoints", d + "/ck",
-                     "--retention", "0"]) == 0
+                     "--retention", "0", "--allow-approve-all"]) == 0
         assert main(["calibrate", tpl, lab, "--conformal", "--alpha", "0.2",
                      "--out", d + "/c.json"]) == 0
         ConformalCalibration.load(d + "/c.json")

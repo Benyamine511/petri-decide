@@ -582,7 +582,7 @@ Root of all the framework's errors.
 *class* — `petri_decide.PydanticAIExecutor`
 
 ```text
-PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True, allow_insecure_http: bool = False)
+PydanticAIExecutor(model: Any, *, base_url: str | None = None, api_key: str | Secret | None = None, api_key_env: str | None = None, output_type: Any = None, instructions: str | None = None, tools: Sequence[Any] = (), temperature: float | None = None, max_tokens: int | None = None, timeout: float | None = 60.0, settings: Mapping[str, Any] | None = None, system: str | None = None, output_model: Any = None, egress_guard: bool = True, allow_insecure_http: bool = False, capabilities: Sequence[Any] = ())
 ```
 
 Run a `pydantic_ai.Agent` with the guarantees described in the module.
@@ -707,6 +707,16 @@ Secret(value: str)
 
 Secret value whose representation is always masked.
 
+### `StrandsDeciderRouter`
+
+*class* — `petri_decide.StrandsDeciderRouter`
+
+```text
+StrandsDeciderRouter(model: str = 'StrandsAgents/strands-decider-2B-qwen3.5-v1-2610', *, revision: str | None = None, sha256: Mapping[str, str] | None = None, base_sha256: Mapping[str, str] | None = None, device: str = 'cpu', threads: int | None = None, default_instruction: str = 'Which of these options best describes the request?', shared: bool = True, base_dir: Path | None = None)
+```
+
+Strands Decider (a decision model) through `strands_decider.infer`.
+
 ### `SupplyChainWarning`
 
 *exception* — `petri_decide.SupplyChainWarning`
@@ -742,6 +752,16 @@ TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], outpu
 ```
 
 Read-only view of a run, given to an executor or a human policy.
+
+### `TokenPiiDetector`
+
+*class* — `petri_decide.TokenPiiDetector`
+
+```text
+TokenPiiDetector(*, model: str = 'Wismut/nym-pii-multilingual', revision: str | None = None, backend: str = 'onnx', subfolder: str | None = None, model_file: str | None = None, sha256: Mapping[str, str] | None = None, threshold: float = 0.5, min_person_words: int = 1, flag: Sequence[str] = ('personne',), labels: Mapping[str, str] | None = None, person_label: str | None = 'personne', threads: int | None = None, shared: bool = True, name: str = '')
+```
+
+`text -> bool`: the built-in `pii` rules OR a token-classification model.
 
 ### `VerificationError`
 
@@ -1241,7 +1261,7 @@ Keys: `pii`, `secret`
 clear_shared_models() -> None
 ```
 
-Forget the shared GLiNER models (they are reloaded on next use).
+Forget every shared model of the routing package (reloaded on next use).
 
 ### `conformal_quantile`
 

@@ -6,6 +6,7 @@ plus the ``verify`` warnings on the paths to LLM executors.
 
 from __future__ import annotations
 
+import inspect
 import logging
 import warnings
 from collections.abc import Callable, Iterable, Mapping
@@ -18,6 +19,7 @@ from ..execution.egress import (
     EgressGuard,
     declared_local,
     guard_wanted,
+    protective_instance,
     sends_to_llm,
 )
 from ..execution.factory import build_executor
@@ -106,7 +108,21 @@ def build_executors(
             built[name] = build_executor(name, config.executors[name], config.base_dir)
         else:
             raise ConfigError(f"executors.{name}: referenced by the net but not defined")
+        if _is_async(built[name]):
+            raise ConfigError(
+                f"executors.{name}: an async executor (async def) is not supported: executors "
+                "are called synchronously and its coroutine would never run; wrap it, e.g. "
+                "lambda task: asyncio.run(fn(task))"
+            )
     return built
+
+
+def _is_async(executor: object) -> bool:
+    """``async def`` function, async generator, or object whose ``__call__`` is one (0.8.0)."""
+    call = getattr(type(executor), "__call__", None)  # noqa: B004 (the method, not callable())
+    return any(
+        inspect.iscoroutinefunction(fn) or inspect.isasyncgenfunction(fn) for fn in (executor, call)
+    )
 
 
 def build_humans(
@@ -154,7 +170,9 @@ def _warn_auto_approval(humans: Mapping[str, HumanPolicy], implicit: set[str]) -
             f"reviewer {name!r} approves every review automatically ({origin}): this is "
             f"not a human review. For a trial, declare humans.{name}: "
             "{type: approve_all, trial_only: true}; in production, use interactive, "
-            "reject_if_matches or Orchestrator(human=...). 0.8.0 will refuse it."
+            "reject_if_matches or Orchestrator(human=...). The Python API only warns; the "
+            "command line (run, resume) refuses it without --allow-approve-all, even "
+            "trial_only."
         )
         _LOG.warning(message)
         warnings.warn(message, AutoApprovalWarning, stacklevel=4)
@@ -184,8 +202,9 @@ def build_egress_guard(
 ) -> tuple[EgressGuard, frozenset[str]]:
     """Egress guard (0.6.0): protective detectors and guarded executors.
 
-    Protective detectors: those used by a constraint of their point, plus ``pii`` and
-    ``gliner-entities`` wherever they are declared; the built-in ``pii`` detector when
+    Protective detectors: those used by a constraint of their point, plus ``pii`` and the
+    built-in model detectors (``gliner-entities``, ``token-pii``) wherever they are
+    declared, whatever their name (0.7.0); the built-in ``pii`` detector when
     there is none. Guarded executors: all of them, except those declaring
     ``sends_to_llm = False`` and the explicit exemptions (see :mod:`.execution.egress`).
     """
@@ -197,7 +216,7 @@ def build_egress_guard(
     for gate in gates.values():
         protective = {c.when for c in gate.point.constraints} | PROTECTIVE_DETECTORS
         for name, detector in gate.detectors.items():
-            if name in protective:
+            if name in protective or protective_instance(detector):
                 detectors.setdefault(name, detector)
     guarded = frozenset(
         name
@@ -249,7 +268,7 @@ def egress_warnings(
         and not any(BUILTIN_GUARD in gate.detectors for gate in gates.values())
     ):
         warnings.append(
-            "egress guard: no protective detector declared (pii, gliner-entities or a "
+            "egress guard: no protective detector declared (pii, gliner-entities, token-pii or a "
             "detector used by a constraint): the built-in pii detector guards the executors"
         )
     for gate in gates.values():

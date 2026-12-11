@@ -50,13 +50,45 @@ custom code without declaring it escapes the bound.
   exceed the bound. For an OpenAI or compatible model given by its name (`base_url`,
   `openai:` prefix), each HTTP request sent is counted, **even when it fails**, and the
   OpenAI SDK no longer has hidden retries (`max_retries=0`). With a model object or
-  another provider, the requests reported by Pydantic AI are counted (completed
-  requests); the internal retries of that provider's SDK are neither disabled nor
-  counted;
+  another provider, the requests that reach the model wrapper are counted (below); the
+  internal retries of that provider's SDK are neither disabled nor counted. `max_calls`
+  is also a **hard cap on the wire requests** (since 0.8.0, `pydantic-ai >= 2.64`): see
+  [Wire-request cap](#pydantic-ai-wire-request-cap);
 - custom executor: call `task.charge()` before each model call, the bound is then
   enforced (`BudgetExceeded` beyond it); if you can only count afterwards,
   `task.record(n)` records `n` calls already made (even beyond the limit) then raises
   `BudgetExceeded` if it is exceeded. Set `max_calls: 0` for pure code.
+
+### Pydantic AI wire-request cap
+
+Pydantic AI's `request_limit` bounds the **steps** of the agent, not the network requests:
+the continuation segments of one step (Anthropic `pause_turn`, OpenAI background polling:
+up to 10 generation continuations or 1 000 polls) are deliberately not counted there. Since
+0.8.0, `PydanticAIExecutor` adds a capability whose `get_wrapper_model` returns a
+`WrapperModel` that **counts, then raises `BudgetExceeded` before sending**, at each
+`request` / `request_stream`. Pydantic AI calls them once per segment, after
+`prepare_model_request`, and cancels the server-side job when the exception is raised.
+The count is exact: 1 per request on the wire (a vetoed request is not counted).
+
+Two caveats:
+
+- **`ModelFallback`, not `FallbackModel`.** The wrapper sees a `FallbackModel` as a single
+  model: its internal attempts would be invisible, so `PydanticAIExecutor(FallbackModel(...))`
+  raises `ConfigError`. Use the capability instead, each attempt is then counted:
+
+  ```python
+  from pydantic_ai.capabilities import ModelFallback
+
+  PydanticAIExecutor("openai:gpt-4o", capabilities=[ModelFallback("anthropic:claude-sonnet-4-5")])
+  ```
+
+- **Google long decode.** The *long decode* of Google models continues **inside the
+  `google-genai` SDK**: those requests do not go through the model's `request` and escape
+  the cap. Only `request` and `request_stream` are counted (no history compaction or
+  provider token counting is enabled by the executor).
+
+Requires `pydantic-ai >= 2.64` (`get_wrapper_model` appeared in 2.62, `ModelFallback` in 2.64); an older one
+raises `ConfigError` at construction instead of silently running without the cap.
 
 ## Output guard
 

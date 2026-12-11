@@ -33,6 +33,7 @@ from __future__ import annotations
 import importlib
 import math
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any, ClassVar
 
 from ..errors import ConfigError
@@ -173,7 +174,7 @@ class GlinerEntitiesDetector:
         hub = _hub_options(self.revision)
         self._shared = _shared_model(
             ("entities", model, device_name, *([f"revision={revision}"] if revision else [])),
-            lambda: _eval(extractor_cls.from_pretrained(model, **hub), device_name),
+            lambda: _eval(_from_pretrained(extractor_cls, model, hub, where), device_name),
             shared,
         )
 
@@ -271,6 +272,33 @@ def check_options(name: str, options: Mapping[str, Any]) -> None:
             f"detectors.{name}.options: unknown key(s) {unknown} (allowed: {sorted(OPTIONS)})"
         )
     _validated(_where(name), **dict(options))
+
+
+def _from_pretrained(extractor_cls: Any, model: str, hub: Mapping[str, Any], where: str) -> Any:
+    """Load a GLiNER2 model; a model in another format gets a clear ConfigError (0.7.0).
+
+    gliner2 reports a GLiNER v1 model (``gliner_config.json``, e.g. nvidia/gliner-PII) as a
+    raw ``FileNotFoundError`` on ``config.json`` or a Hub ``EntryNotFound`` 404.
+    """
+    try:
+        return extractor_cls.from_pretrained(model, **hub)
+    except Exception as exc:
+        if (Path(model) / "gliner_config.json").is_file():
+            raise ConfigError(
+                f"{where}: {model} is a GLiNER (v1) model (gliner_config.json): "
+                f"{DETECTOR_TYPE} loads GLiNER2 models (config.json + model.safetensors, "
+                "gliner2 library); use a custom detector (class: 'module:Class') with the "
+                "gliner package, or type: token-pii for a token-classification model"
+            ) from exc
+        if isinstance(exc, FileNotFoundError) or "EntryNotFound" in type(exc).__name__:
+            raise ConfigError(
+                f"{where}: cannot load {model} as a GLiNER2 model ({type(exc).__name__}: "
+                f"{str(exc).splitlines()[0][:200] if str(exc) else ''}): a file of the GLiNER2 "
+                "format is missing (config.json, model.safetensors); GLiNER v1 models "
+                "(gliner_config.json) are not supported by gliner-entities, use a custom "
+                "detector or type: token-pii for a token-classification model"
+            ) from exc
+        raise
 
 
 def _eval(extractor: Any, device: str) -> Any:

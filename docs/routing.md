@@ -113,8 +113,10 @@ birth).
 nor a date of birth without one of the keywords above, nor IP addresses, licence
 plates, passports, driving licences, tax numbers and other identifiers without checksum
 or fixed format; an IBAN, a NIR or a card with a wrong key (typo) is not spotted, nor a
-value encoded in hexadecimal, base32 or ROT13, reversed, or reworded in a way that needs
-understanding the sentence. It is a safety net, not a guarantee (see
+value encoded in base32 or ROT13, reversed, or reworded in a way that needs understanding
+the sentence. Hexadecimal text is decoded since 0.8.0 (control bytes, separators, `0x`
+per byte, UTF-16, hex of hex included), within the limits listed in
+[SECURITY.md](../SECURITY.md#hexadecimal-text-080). It is a safety net, not a guarantee (see
 [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
 
 Measured with the second round of 0.6.0: the 33 variants of the 0.5.0 security audit
@@ -215,6 +217,83 @@ is strictly stronger (the rules always run first):
 detectors:
   pii: {type: gliner-entities, options: {threshold: 0.15}}
 ```
+
+### The built-in `token-pii` detector (0.7.0)
+
+A token-classification PII model (one label per token, no span head), read in-process:
+by default [`Wismut/nym-pii-multilingual`](https://huggingface.co/Wismut/nym-pii-multilingual)
+(MIT, mmBERT-base), its **int8 ONNX** export run by onnxruntime (no PyTorch), pinned to a
+commit and to the sha256 of its files. It keeps the `pii` rules and adds the model, like
+`gliner-entities`, and protects the gate and the egress guard the same way:
+
+```bash
+pip install "petri-decide[token-pii]"         # onnxruntime, tokenizers, numpy, huggingface_hub
+pip install "petri-decide[token-pii-torch]"   # backend: transformers (PyTorch)
+```
+
+```yaml
+detectors:
+  pii_tok: {type: token-pii}                   # measured defaults, pinned model
+routing:
+  detectors: [pii, pii_tok]
+  constraints:
+    - {when: pii_tok, forbid: [simple, complexe], redirect: humain}
+```
+
+A text is flagged when the `pii` rules match (then the model is not called) **or** when
+the model finds an entity whose category is listed in `flag`, with a score ≥ `threshold`;
+person entities need at least `min_person_words` words **in total** (the model tags first
+and last names separately). The model reads `normalize_for_detection(text)`; a text longer
+than 2,000 characters is read in overlapping windows (200 characters), never truncated.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `model` | `Wismut/nym-pii-multilingual` | Hugging Face repository or local directory |
+| `revision` | `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca` (default model) | 40-character commit; without it, `SupplyChainWarning` (`ConfigError` in strict mode) |
+| `backend` | `onnx` | `onnx` (int8, extra `token-pii`) or `transformers` (safetensors only, no remote code, extra `token-pii-torch`) |
+| `subfolder`, `model_file` | `int8`, `model_int8.onnx` (onnx) | where the ONNX file is in the repository |
+| `sha256` | the default model's files | `{file: digest}` checked **before** anything is loaded; a mismatch raises `ConfigError`. `{}` disables the check |
+| `threshold` | `0.5` | minimum entity score, in ]0, 1] |
+| `min_person_words` | `1` | words required, over all the person spans of the text |
+| `flag` | `[personne]` | categories that raise the flag; the others are only reported by `entities()` |
+| `labels` | 22 model types → 8 categories | `{MODEL_TYPE: category}`; **required** for another model |
+| `person_label` | `personne` | category counted by `min_person_words` |
+| `threads` | onnxruntime/PyTorch default | intra-op threads |
+
+The categories are the ones of `gliner-entities`: personne, email, telephone, adresse,
+iban, numero_securite_sociale, carte_bancaire, numero_identite. The default flag is
+persons only: in the study, letting addresses or ID numbers raise the flag added recall
+but 15 to 30 false alarms on the 265 SecOps texts; the rules already catch e-mails,
+phones, IBANs, NIR and cards.
+
+**Measured** (2026-12-05, petri-decide 0.6.0 wheel, 1556 French texts: 360 with personal
+data, 1156 without, 265 of them SecOps; result = `pii` rules OR model; shared 8-core CPU,
+latencies indicative). The configuration was chosen on half of each corpus under a false
+alarm bound (≤ the `gliner-entities` default), then reported on the whole corpus:
+
+| Detector, configuration | Recall /360 | Names /210 | FP SecOps /265 | FP total /1156 | Rules + model, median | RAM after load | Weights |
+|---|---|---|---|---|---|---|---|
+| `gliner-entities` (Decide), 0.1, mpw 2 | 282 (78.3 %) | 141 | 4 | 20 | 76 ms | 1.7 GiB | 1.15 GB |
+| nvidia/gliner-PII, 0.7, mpw 2 (not built in) | 307 (85.3 %) | 166 | 3 | 22 | 137 ms | 3.4 GiB | 1.78 GB |
+| **`token-pii`, transformers**, 0.5, mpw 1 | **312 (86.7 %)** | **182** | **1** | **19** | 16 ms | 0.73 GiB | 1.23 GB |
+| **`token-pii`, onnx int8 (default)**, 0.5, mpw 1 | 310 (86.1 %) | 180 | 1 | 20 | 21 ms | 1.0 GiB | 0.36 GB |
+| YalenLabs/yalen-pii-ner-multilingual, 0.95 (not built in) | 293 (81.4 %) | 158 | 2 | 15 | 6 ms | 0.38 GiB | 0.54 GB |
+
+The built-in detector, on the same corpus (test `tests/test_token_pii_real.py`, marker
+`model`): onnx int8 310/360, 1/265 SecOps, 20/1156; see the CHANGELOG for the
+transformers backend and every Python version.
+
+**Recommendation**: `token-pii` with its defaults (onnx int8) for French or multilingual
+text: the best recall measured, the fewest SecOps false alarms, no PyTorch. Keep
+`gliner-entities` if you already depend on GLiNER2. In both cases revalidate on your own
+traffic (see [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
+
+Errors are explicit, at configuration time for the options and at load time for the
+model: a missing extra (`pip install "petri-decide[token-pii]"`), a model that is not a
+token classifier (a GLiNER v1 directory is named as such, and `gliner-entities` now says
+the same for a GLiNER v1 model instead of raising a raw `FileNotFoundError`), a label of
+`labels` that the model does not produce, a wrong sha256. `petri-decide doctor` shows the
+pins (`N file(s) pinned by sha256`) and loads the model with `--load-models`.
 
 ## Per-label thresholds
 
@@ -349,11 +428,13 @@ Python.
 
 - `keyword`: no dependency, to prototype and test. Keywords are case-insensitive word
   prefixes (`compar` matches "comparer", "comparaison").
-- `gliner`: GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
+- `strands-decider` (recommended since 0.8.0): Strands Decider 2B, run locally, see
+  [below](#the-strands-decider-router-080).
+- `gliner` (legacy since 0.8.0, still supported): GLiNER2.5-Decide through `gliner2` and PyTorch, run locally
   (`pip install "petri-decide[gliner]"`, which installs `gliner2[local]`: PyTorch,
   `transformers` ≥ 5.10, `peft`). Pin the model with `revision:` (a 40-character
   commit, see [Supply chain](#supply-chain-pinning-models-and-exports)).
-- `gliner-onnx`: ONNX export, onnxruntime without PyTorch (`pip install
+- `gliner-onnx` (legacy since 0.8.0, still supported): ONNX export, onnxruntime without PyTorch (`pip install
   "petri-decide[onnx]"`). Stay on the **fp32** model (`model.onnx`, default): see
   [INT8](#int8-avoid-with-the-multilingual-export).
 - `python`: your router, declared in the YAML (see [Custom detectors](#custom-detectors))
@@ -382,7 +463,9 @@ first routed text, or right away with `router.load()`. Routers that designate th
 model (same export and same `model_file`, or same repository and same `device`) share a
 single instance in the process, including between several `Orchestrator` objects built on
 the same configuration. `shared=False` gives a private instance;
-`petri_decide.routing.clear_shared_models()` frees the memory.
+`petri_decide.routing.clear_shared_models()` frees the memory: it forgets the GLiNER,
+`gliner-entities` and `token-pii` models and, since 0.8.0, the Strands Decider engines of
+the `strands-decider` router (dropped even if a router still holds them).
 
 A router passed in Python replaces the one of the configuration, for one point or for
 all:
@@ -393,6 +476,62 @@ from petri_decide import GlinerRouter, Orchestrator
 
 Orchestrator(cfg, router={"tri": GlinerRouter(threads=4), "decision": MyScoring()})
 ```
+
+### The `strands-decider` router (0.8.0)
+
+[Strands Decider](https://github.com/strands-labs/strands-decider) (Apache-2.0) is a
+2B decision model: the Qwen3.5-2B torso without its LM head, a LoRA adapter and a pointer
+head that scores the options of a question. `petri-decide` asks it one `choice` question
+per text: the options are the labels of the point (their `description` is the
+criterion), the question is the `instruction` of the point.
+
+```bash
+pip install "petri-decide[strands-decider]"   # strands-decider 0.4.x, PyTorch, transformers 5
+```
+
+```yaml
+router: {type: strands-decider}   # pinned default: strands-decider-2B-qwen3.5-v1-2610
+```
+
+Options: `model` (Hugging Face repository or local checkpoint), `revision` (40-character
+commit), `sha256` (files of the checkpoint), `base_sha256` (files of the base model),
+`device` (`cpu` by default), `threads`, `default_instruction`.
+
+**Supply chain.** The default model, its revision, the sha256 of its 8 files (those of
+the official `MANIFEST.sha256`) and the base `Qwen/Qwen3.5-2B-Base` (commit and sha256 of
+its weights and configuration) are pinned. Every hash is checked **before** any load;
+pickle files (`.pt`, `.bin`, `.pkl`, …) are never downloaded and are refused in a local
+checkpoint (`head.safetensors` and `lora/adapter_model.safetensors` are required);
+`trust_remote_code` is never used. An unpinned revision raises a `SupplyChainWarning`
+(a `ConfigError` with `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`), and so, since the 0.8.0
+reviews, do weights or a base model without sha256: a checkpoint whose `sha256` does not
+list `head.safetensors` and `lora/adapter_model.safetensors` (an empty `sha256: {}`,
+another commit of the default model, a local directory), or an empty `base_sha256`. The
+strict mode therefore requires the hashes, not only the commit.
+
+**Local checkpoint.** In a configuration, a relative `model` path is resolved from the
+configuration folder (`models/sd` or `./models/sd`), never from the current directory; in
+Python, write it `./…`, `../…`, `~/…` or absolute. A path written that way that is not a
+directory is a `ConfigError` ("local directory not found"): it never falls back on a
+download of a Hub repository of the same name, and a directory of the current folder
+named like a repository does not replace it. `describe()` reports the base model named by
+the files of a local checkpoint, `Qwen/Qwen3.5-2B-Base` at its pinned commit for the
+default model, and `null` for another Hub checkpoint (its base is fixed by `model` and
+`revision`).
+
+**Probabilities.** Each probability returned by the package must be a number between 0
+and 1: a string (`"0.9"`), a boolean, `null`, `NaN` or an infinity is a
+`ContractViolation`, and the gate falls back. A sum above 1 by at most half a unit of the
+4th decimal per label (the package rounds to 4 decimals) is renormalized, proportions
+kept; any other sum is left to the gate (`sum > 1`: fallback).
+
+**Measured on this repository** (CPU, 8 threads, Python 3.13, torch 2.15 CPU, default
+pinned model, scaffold workflow `simple` / `complexe` / `humain`): load with the sha256
+checks 18.4 s (files already in the cache), peak memory 9.6 GB (the weights are upcast to
+fp32 on CPU), latency p50 707 ms, p95 841 ms per text, top-1 label correct on 41/45 texts
+of the scaffold labeled sets (27/30 `labeled.jsonl`, 14/15 `labeled_eval.jsonl`). Plan
+for that memory; calibrate `tau` on your own labeled set (`petri-decide calibrate`), the
+`tau: 0.6` of the template is not measured for this model.
 
 ### Supply chain: pinning models and exports
 
@@ -435,6 +574,14 @@ routing:
   and, for ONNX, the export directory, the fingerprints of `gliner_onnx.py` and
   `tokenizer.json`, the size of the model and the threads: two different exports no
   longer have the same provenance.
+- **GLiNER2 does not pin the tokenizer** (found 2026-12-05, `gliner2` 2.2.0):
+  `revision` is passed for `config.json`, the encoder configuration and
+  `model.safetensors`, but `gliner2/processor.py:52` loads the tokenizer with
+  `AutoTokenizer.from_pretrained(model_name)`, without the revision, so the tokenizer
+  files come from `main`. Until gliner2 fixes it, pin a GLiNER2 model with a **local
+  path** to a downloaded snapshot (`model: /models/GLiNER2.5-multi-Decide`) and check its
+  files with `sha256sum`. `token-pii` downloads every file at the pinned revision and
+  loads from that directory, so it is not affected.
 - The `[gliner]` extra requires `transformers >= 5.10` (every 4.x has published
   vulnerabilities, including code execution when loading a model) and `gliner2 >= 2.2`.
   On four control texts, `gliner2 2.2.0` gave the same probabilities and entities with

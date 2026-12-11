@@ -91,7 +91,7 @@ jobs:
       - run: python -m pytest -p no:cacheprovider --durations=10 --cov=petri_decide --cov-report=term-missing:skip-covered --cov-fail-under=95
 
   audit:
-    name: pip-audit [all,onnx] and [gliner]
+    name: pip-audit [all,onnx], [gliner], [token-pii] and [token-pii-torch]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -104,10 +104,10 @@ jobs:
         run: |
           python -m venv "$RUNNER_TEMP/audit"
           "$RUNNER_TEMP/audit/bin/python" -m pip install --require-hashes -r .github/requirements-audit.txt
-      - name: resolve and audit petri-decide[all,onnx] and petri-decide[gliner]
+      - name: resolve and audit petri-decide[all,onnx], [gliner], [token-pii], [token-pii-torch]
         shell: bash
         run: |
-          for extra in "[all,onnx]" "[gliner]"; do
+          for extra in "[all,onnx]" "[gliner]" "[token-pii]" "[token-pii-torch]"; do
             python -m pip install --dry-run --ignore-installed --quiet --report report.json ".$extra"
             python -c "import json; r = json.load(open('report.json')); print('\n'.join(f\"{i['metadata']['name']}=={i['metadata']['version'].split('+')[0]}\" for i in r['install'] if i['metadata']['name'] != 'petri-decide'))" > resolved.txt
             echo "== petri-decide$extra: $(wc -l < resolved.txt) packages"
@@ -149,6 +149,6 @@ jobs:
           "$BIN/petri-decide" init my-project
           "$BIN/petri-decide" doctor my-project/workflow.yaml
           "$BIN/petri-decide" verify my-project/workflow.yaml
-          "$BIN/petri-decide" run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl
+          "$BIN/petri-decide" run my-project/workflow.yaml my-project/requests.jsonl --out results.jsonl --allow-approve-all
           "$BIN/petri-decide" init llm-project --template openai --provider ollama
           "$BIN/petri-decide" verify llm-project/workflow.yaml --no-smoke

@@ -48,7 +48,7 @@ Project no-llm created in my-project:
 Next steps:
   1. petri-decide doctor my-project/workflow.yaml
   2. petri-decide verify my-project/workflow.yaml
-  3. petri-decide run my-project/workflow.yaml my-project/requests.jsonl
+  3. petri-decide run my-project/workflow.yaml my-project/requests.jsonl --allow-approve-all
 ```
 
 `workflow.yaml` is commented line by line: the **net** (places, transitions, budgets),
@@ -73,7 +73,7 @@ point       : tri
 label       : complexe
 transition  : route_llm
 score       : 0.909  (confident)
-$ petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out res.jsonl
+$ petri-decide run my-project/workflow.yaml my-project/requests.jsonl --out res.jsonl --allow-approve-all
 3/3 runs finished → res.jsonl
 ```
 
@@ -113,7 +113,7 @@ cd llm-project
 cp .env.example .env            # fill in SCW_SECRET_KEY (never committed: .gitignore)
 set -a; . ./.env; set +a        # PowerShell: see the instructions in .env.example
 petri-decide doctor workflow.yaml
-petri-decide run workflow.yaml "Compare les offres A et B et recommande la meilleure."
+petri-decide run workflow.yaml "Compare les offres A et B et recommande la meilleure." --allow-approve-all
 ```
 
 The workflow only contains the **name** of the variable (`api_key_env: SCW_SECRET_KEY`).

@@ -4,6 +4,204 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.8.0 — 2026-12-11
+
+Built on 0.7.1. Adds the `strands-decider` local router, the native `token-pii` detector
+(former `feat/token-pii` branch, 0.7.0.dev0, merged in), a hard pre-send cap on the wire
+requests of `PydanticAIExecutor`, and the fixes of the full-framework audit of the
+published 0.7.1 and of the 0.8.0 reviews (Tests, RevueCode, SecOps).
+
+### Added
+
+- `strands-decider` router: Strands Decider 2B (Apache-2.0) as the local decision model,
+  default `StrandsAgents/strands-decider-2B-qwen3.5-v1-2610` pinned by commit and sha256
+  (model and `Qwen/Qwen3.5-2B-Base`), pickle files refused, extra
+  `petri-decide[strands-decider]`, `init --template strands-decider`, `doctor` checks.
+  See [docs/routing.md](docs/routing.md#the-strands-decider-router-080).
+
+### Added (Pydantic AI wire-request cap)
+
+Hard, pre-send bound on the wire requests of `PydanticAIExecutor` (design confirmed by the
+Pydantic AI maintainers).
+
+- **Wire-request cap**: `max_calls` now also caps the requests really sent by a
+  `PydanticAIExecutor` call, **continuation segments included** (Anthropic `pause_turn`,
+  OpenAI background polling). A capability returns a `WrapperModel` (`get_wrapper_model`)
+  that counts and raises `BudgetExceeded` *before* each `request` / `request_stream`; a
+  vetoed request is never sent. See [docs/executors.md](docs/executors.md).
+- `PydanticAIExecutor(capabilities=[...])`: other Pydantic AI capabilities, e.g.
+  `ModelFallback(...)` (each attempt is counted).
+
+### Changed (Pydantic AI executor)
+
+- With a model object or a provider other than OpenAI-by-name, the requests are now counted
+  at the wrapper (each segment, also a request that fails) instead of
+  `RunUsage.requests` (completed agent steps): a continued step used to count as 1.
+- The `pydantic-ai` extra requires `pydantic-ai-slim >= 2.64` (`get_wrapper_model`
+  appeared in 2.62, the `ModelFallback` capability in 2.64); an older one raises
+  `ConfigError` at construction.
+- A `FallbackModel` given as `model` raises `ConfigError` (its internal attempts would
+  escape the cap): use the `ModelFallback` capability.
+- Known limit: the *long decode* of Google stays inside the `google-genai` SDK and escapes
+  the cap.
+
+### Deprecated
+
+- `gliner` and `gliner-onnx` routers: legacy, still supported (no runtime warning);
+  `strands-decider` is the recommended local router.
+
+### Fixed (full-framework audit of the published 0.7.1)
+
+- **Async executors** (B1): an `async def` executor (function or `__call__`) is refused at
+  construction (`ConfigError`); a coroutine or other awaitable returned by a synchronous
+  executor takes `on_failure` (`ExecutionError`) and the coroutine is closed. In 0.7.1 the
+  run ended `done` with the coroutine object as output, even with `output_guard: block`.
+  Since the 0.8.0 reviews (Tests R8-3), the whole output is walked: an awaitable nested
+  in a dict (key or value), a list, a tuple or a set (`{"c": coroutine}`), an
+  `asyncio.Future` or an async generator object takes `on_failure` too, and every
+  coroutine found is closed (no "never awaited" warning).
+- **Non-finite floats** (B2): an output holding `NaN` or an infinity, even nested (or in a
+  dataclass or Pydantic model), takes `on_failure` (`ExecutionError`). In 0.7.1 a raw
+  `ValueError` of the JSON encoder escaped `run()`.
+
+- **`evaluate --router` on a single-mapping `routing:`** (B3), the form `petri-decide init`
+  writes: it crashed with a `TypeError` traceback; the mapping is now read as a one-point
+  list, as the loader does, and an unknown `--point` is an error (exit code 2).
+- **`run --concurrency`** (B5): `0` and negative values are refused (exit code 2).
+
+- **Hex-encoded personal data** (B4): the `pii` detector, hence the egress guard, decodes
+  hexadecimal runs (contiguous, `0x`-prefixed, or byte pairs separated by a space or a
+  colon) that give printable UTF-8 text, before the hash removal of round 3b, which
+  erased a hex-encoded address before any rule read it. Measured: 0 flagged out of
+  20,000 random SHA-256, 20,000 SHA-1 and 20,000 UUID values; on 20,000 random hex strings
+  of 6 to 64 bytes, the same 8 short values as before the change (phone-like digits).
+- **Hex decoding widened after the 0.8.0 reviews** (SecOps S8-1, Tests R8-2, RevueCode
+  RC-07): one control or invalid byte no longer hides the text (`hex(email + "\x01")`,
+  a leading `00`, a trailing `ff`: the printable parts of a run are read); separators
+  `-`, `,`, `;`, `_`, tab, line break and up to 3 characters, `0x` or `\x` before each
+  byte (C arrays), an odd nibble, UTF-16 LE/BE, hex of hex, base64 of hex and a run
+  inside its context (`jean@<hex domain>`) are read; `0x` followed by a hash is removed
+  as an identifier (R8-5). Limits listed in `SECURITY.md` ("Hexadecimal text"). Measured
+  (seeded values, `detect_pii`): 0 flagged out of 20,000 SHA-256, 20,000 SHA-1, 20,000
+  MD5 and 20,000 UUID4 values; `0x` + SHA-256 0/5,000 (48/5,000 at `7b99672`); random hex
+  of 8 to 64 bytes 14/20,000 and separated 16-byte values 68/5,000, the same counts as at
+  `7b99672` (phone-like digits read without decoding). Scan linear: 0.82 s for
+  2.4 million characters of spaced pairs.
+
+### Changed (command line, breaking for trials without the flag)
+
+- **`--allow-approve-all` now covers every automatic approval** (B6): `run`/`resume` refuse
+  (exit code 2) a reviewer declared `type: approve_all` in the configuration, even
+  `trial_only` (the starter project and the reference workflow), unless
+  `--allow-approve-all`, as they already did for a reviewer missing from `humans`. In 0.7.1
+  such a run approved every review with a warning and exit code 0, and the flag had no
+  effect. The commands printed by `init`, the starter README and the docs pass the flag.
+  The Python API is unchanged: it never refuses, and `trial_only: true` only silences its
+  `AutoApprovalWarning`. Since the 0.8.0 reviews (RevueCode RC-01, Tests R8-4), the
+  runtime warning, the `AutoApprovalWarning` docstring, the CLI refusal, the starter
+  template, the examples, `docs/configuration.md` and `docs/migration-0.7.0.md` state
+  this one contract (no more "0.8.0 will refuse it").
+
+### Fixed (reviews of 0.8.0: Tests, RevueCode, SecOps)
+
+- **`strands-decider` probabilities** (R8-1): a value that is not a real number in [0, 1]
+  (`"0.9"`, a boolean, `None`, `NaN`, an infinity, a negative value) is a
+  `ContractViolation` (the run falls back), instead of being converted by `float()` and
+  routed. The 4-decimal renormalization is tested at its bounds (2 and 3 labels, inside
+  and outside the band, proportions kept).
+- **`strands-decider` local `model`** (RC-02, S8-2): a relative path is resolved from the
+  configuration folder (router and `doctor`), not from the current directory; a path
+  written `./`, `../`, `~` or absolute that is not a directory is a `ConfigError` instead
+  of a Hub download of a same-named repository; a directory of the current folder no
+  longer shadows a Hub repository or the default model. In Python, a relative local path
+  is written `./…`.
+- **`strands-decider` provenance** (RC-03, S8-5): `describe()` gives the base model named
+  by the files of a local checkpoint, the pinned Qwen base for the default model only, and
+  `None` for another Hub checkpoint (no more Qwen `b1485b2` for every checkpoint); the value
+  does not change after loading.
+- **`petri_decide.routing.clear_shared_models()`** (RC-08) also drops the Strands Decider
+  engines (about 10 GB on CPU), even while a router holds them.
+- **Strict supply chain mode requires the hashes for `strands-decider`** (S8-2): weights
+  (`head.safetensors`, `lora/adapter_model.safetensors`) or a base model without sha256
+  (`sha256: {}`, `base_sha256: {}`, another commit of the default model, a local
+  directory) emit a `SupplyChainWarning`, a `ConfigError` with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`. `SECURITY.md` has a `strands-decider` supply chain
+  section (S8-8).
+- **`token-pii` at its default commit written explicitly** (S8-3): `revision:
+  0ed0242d…` keeps the default sha256 of the files (they were silently dropped).
+
+### From feat/token-pii (0.7.0.dev0)
+
+
+Development version of 0.7.0 (not published): a built-in token-classification PII
+detector, and two fixes found while integrating it. No default changes for existing
+workflows.
+
+#### Added
+
+- **`token-pii` detector type** (`petri_decide.TokenPiiDetector`,
+  [docs/routing.md](docs/routing.md#the-built-in-token-pii-detector-070)): the `pii` rules,
+  then a token-classification model on `normalize_for_detection(text)`; usable in the gate
+  (constraints) and protective in the egress guard, like `gliner-entities`. Default model
+  `Wismut/nym-pii-multilingual` (MIT), pinned to commit
+  `0ed0242d67a30ca6a83e5f118506ff1e1daf83ca` and to the sha256 of its files, checked
+  before anything is loaded (`ConfigError` on a mismatch). Two backends: `onnx` (default,
+  int8, onnxruntime + tokenizers, no PyTorch; extra `[token-pii]`) and `transformers`
+  (safetensors only, `trust_remote_code=False`, loaded from the files downloaded at the
+  pinned revision; extra `[token-pii-torch]`). One decoder for both (transformers'
+  "simple" aggregation, rewritten without numpy). Options: `model`, `revision`, `backend`,
+  `subfolder`, `model_file`, `sha256`, `threshold` (0.5), `min_person_words` (1, summed over
+  the person spans), `flag` (`[personne]`), `labels` (model types → categories, required
+  for another model), `person_label`, `threads`. Texts longer than 2,000 characters are
+  read in overlapping windows (200 characters), not truncated. A model without
+  `revision` raises `SupplyChainWarning` (`ConfigError` with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`). Clear errors for a missing extra, a model that is
+  not a token classifier (GLiNER v1 named as such), labels the model does not produce,
+  a wrong sha256, a file missing from the Hub.
+- **Measured**, 1556 French texts of the PII study (360 with personal data, 1156
+  without, 265 of them SecOps), `pii` rules OR model, defaults: int8 ONNX 310/360 recall
+  (86.1 %), 1/265 SecOps and 20/1156 total false alarms; transformers 312/360 (86.7 %),
+  1/265 and 19/1156; `gliner-entities` (Decide) on the same corpus: 282/360, 4/265,
+  20/1156. Median rules + model 16 to 21 ms on a shared 8-core CPU (`gliner-entities`:
+  76 ms). Re-measured with the built-in detector (`tests/test_token_pii_real.py`, marker
+  `model`, skipped without the model and the corpus, which is not shipped): see below.
+- **Re-measured on the installed wheel** (0.7.0.dev0, no `PYTHONPATH`, offline Hugging Face
+  cache, 2026-12-05, `tests/test_token_pii_real.py`): onnx int8 310/360 recall, 1/265 SecOps
+  and 20/1156 total false alarms on Python 3.11, 3.12 and 3.13, with `[token-pii]` alone
+  and with both extras; transformers 312/360, 1/265, 19/1156 on the three versions; the
+  same 31/40 obfuscation proofs of concept as in the study. Median detector call 18 to
+  28 ms (shared CPU, indicative).
+- Quality of the new module: 100 % line and branch coverage of `token_pii.py` (and of
+  `egress.py`) in the 9 environments (3.11 to 3.13, without extras, `[token-pii]`, both
+  extras); targeted mutation testing of `token_pii.py` (mutmut 3.9.0, Python 3.13): 915 of
+  947 mutants killed, 5 timeouts, 27 survivors (equivalent, or text of an error message
+  only); `pip-audit` of `[token-pii]` (20 packages) and `[token-pii-torch]` (59): no known
+  vulnerability.
+- `petri-decide doctor`: extras `token-pii` and `token-pii-torch`, the pins and sha256 of
+  each `token-pii` detector, and its loading with `--load-models`.
+- CI: `pip-audit` also audits `[token-pii]` and `[token-pii-torch]`.
+
+#### Fixed
+
+- **Egress guard by name only** (found while integrating): in 0.6.0 a `gliner-entities`
+  detector protected the egress only when it was named `pii` or used by a constraint;
+  `pii_ner: {type: gliner-entities}` declared in `routing.detectors` without a
+  constraint did not check what was sent. Built-in model detectors (`gliner-entities`,
+  `token-pii`) are now protective whatever their name
+  (`petri_decide.execution.egress.protective_instance`).
+- **`gliner-entities` on a GLiNER v1 model**: a raw `FileNotFoundError` /
+  `EntryNotFoundError` from gliner2 became a `ConfigError` that names the format
+  (`gliner_config.json`: GLiNER v1) and points to `token-pii` or a GLiNER2 model.
+
+#### Known issue (dependency)
+
+- **gliner2 2.2.0 does not pin the tokenizer**: `revision` reaches `config.json`, the
+  encoder configuration and `model.safetensors`, but `gliner2/processor.py:52` calls
+  `AutoTokenizer.from_pretrained(model_name)` without it, so the tokenizer comes from
+  `main`. Workaround: pin a GLiNER2 model with a local path to a downloaded snapshot and
+  check its files with `sha256sum` ([docs/routing.md](docs/routing.md#supply-chain-pinning-models-and-exports)).
+  `token-pii` is not affected.
+
 ## 0.7.1 — 2026-12-07
 
 Metadata only: no code or behavior change.

@@ -368,7 +368,7 @@ def test_resume_with_another_key_is_refused(tmp_path):
 def test_cli_run_uses_the_environment_key(tmp_path, monkeypatch):
     monkeypatch.setenv("PETRI_AUDIT_KEY", KEY)
     path = tmp_path / "audit.jsonl"
-    code, _ = _cli("run", TEMPLATE, COMPLEX, "--audit", path)
+    code, _ = _cli("run", TEMPLATE, COMPLEX, "--audit", path, "--allow-approve-all")
     assert code == 0
     assert '"hash": "hmac-sha256:' in path.read_text(encoding="utf-8")
     assert _cli("audit-verify", path)[0] == 0

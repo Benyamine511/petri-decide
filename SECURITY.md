@@ -175,7 +175,8 @@ see reaches the model, and is **not** treated as a vulnerability:
   a date of birth without such a keyword, an IP address, a licence plate, a passport or
   driving licence number, tax numbers and other identifiers without a checksum or a
   fixed format, an IBAN, a NIR or a card with a wrong check digit, and encodings or
-  rewordings that need understanding (hexadecimal or base32 of an e-mail, ROT13,
+  rewordings that need understanding (base32 of an e-mail, ROT13; hexadecimal text is
+  decoded since 0.8.0, within the limits of [Hexadecimal text](#hexadecimal-text-080)),
   digits reversed or given as a riddle, digits spread over several messages, a
   translation).
 - **Technical addresses are flagged**: an e-mail such as `support@vendor.com`,
@@ -260,7 +261,79 @@ see reaches the model, and is **not** treated as a vulnerability:
   measured before 0.6.0 and not re-measured), so it still misses some. It is a
   statistical model: its result can change with the wording, the language or the model
   revision (pin it with `revision:`).
+- **`token-pii`** (0.7.0; token-classification model, default
+  `Wismut/nym-pii-multilingual`, int8 ONNX, pinned by commit and sha256) adds names and
+  reached 310/360 (86.1 %) recall for 1/265 SecOps and 20/1156 total false alarms on the
+  1556-text French corpus of the 0.7.0 study (`pii` rules OR model, persons only). Its
+  limits, measured on that corpus:
+  - **obfuscation**: like every model tried, it does not decode encoded or disguised
+    text (31/40 of the obfuscation proofs of concept, against 35/40 for
+    `gliner-entities`): hexadecimal, rot13, reversed or base32 names go through;
+  - **first names alone** and short names are its main misses: of its 48 missed texts,
+    27 are names (single first names such as "jan" or "mark", names of public figures);
+    the rest are ID and tax numbers and partial addresses;
+  - **false alarms on public figures and first names**: of the 19 false alarms of the
+    transformers backend, 14 are first names in requests ("la rencontre avec john"), 2
+    are public figures ("emmanuel macron", "Victor Hugo", the SecOps one) and 3 are form
+    words read as names ("Bigenre", "Agenre"); `threshold: 0.3` with
+    `min_person_words: 2` gave 3/1156 false alarms for 79.4 % recall in the study;
+  - **a multilingual model chosen on our corpus**: the configuration was chosen on half
+    of the study corpus and checked on the other half, but it was not trained or
+    validated on your data; revalidate recall and false alarms on your own traffic
+    before relying on it, and after any change of model, revision or threshold.
 - **Recommendation**: for data that must never leave, combine `pii` with
-  `gliner-entities` or your own NER detector (Presidio...), keep the egress guard on,
+  `token-pii`, `gliner-entities` or your own NER detector (Presidio...), keep the egress guard on,
   send personal-data routes to a human or a local executor, and measure recall on your
   own traffic. Routing accuracy and detection recall are measured, never guaranteed.
+
+### Supply chain of `strands-decider`
+
+- **Pinned by default**: the checkpoint `StrandsAgents/strands-decider-2B-qwen3.5-v1-2610`
+  at a full commit with the sha256 of its 8 files, and its base `Qwen/Qwen3.5-2B-Base` at
+  the commit named by its `provenance.json` with the sha256 of the 3 files the torso loads
+  (`base_sha256`). Every hash is checked before anything is loaded; no pickle file is
+  downloaded or accepted in a checkpoint, and `trust_remote_code` is never passed.
+- **What loosens it**: another `model` or `revision` (no default hashes), `sha256: {}` or
+  `base_sha256: {}`, a local directory. Each emits a `SupplyChainWarning` (weights or base
+  without sha256, unpinned commit), listed by `verify` and `doctor`; with
+  `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` it is a `ConfigError`, so the strict mode requires
+  the hashes of `head.safetensors`, `lora/adapter_model.safetensors` and of the base, not
+  only a commit (0.8.0 reviews, SecOps S8-2). A relative `model` path is resolved from the
+  configuration folder, and a path written `./`, `../`, `~` or absolute never falls back
+  on the Hub.
+- **Limits**: the base commit is the one the checkpoint's `provenance.json` infers ("Hub
+  main at training time"), not one certified by its publisher. The tokenizer
+  (`AutoTokenizer`) also reads files of the checkpoint folder that are not pinned
+  (`added_tokens.json`, `special_tokens_map.json`, `config.json`): they cannot run code
+  (no remote code) but can change the vocabulary; pin or check the folder you load.
+  Loading the 2B model on CPU takes about 10 GB of RAM.
+
+### Hexadecimal text (0.8.0)
+
+The `pii` detector, hence the egress guard, decodes hexadecimal runs **before** the
+removal of hashes and UUIDs, then applies its rules to the decoded text (B4 of the audit
+of 0.7.1, widened after the 0.8.0 reviews: SecOps S8-1, Tests R8-2, RevueCode RC-07).
+
+- **Covered**: byte pairs written contiguously (lower or upper case, odd nibble at either
+  end: both alignments are tried) or separated by 1 to 3 of space, tab, line break, `,`,
+  `;`, `:`, `_` or `-`; a `0x` before the run or before each byte (`0x6a 0x65`, C or
+  JavaScript arrays `{0x6a, 0x65}`) and `\x6a` escapes; a control byte, an invalid UTF-8
+  byte or any other non-printable byte anywhere in the run (`00`, `01`, a trailing `ff`,
+  a BOM): the printable parts are read; UTF-8, and UTF-16 LE or BE when at least a
+  quarter of the bytes are NUL; two rounds of decoding (hex of hex, base64 of hex, hex of
+  base64); a run replaced in its context (`jean.dupont@<hex of the domain>`). A run is
+  read from 6 bytes and 5 printable characters.
+- **Not covered**: a `hexdump -C` or `xxd` layout, whose offset and ASCII columns cut the
+  bytes line by line (each line is read alone; the ASCII column is read as text); a
+  datum split over several runs separated by other text, or over several messages; more
+  than two nested encodings, or hex mixed with base32, ROT13, a reversal, XOR or
+  compression; separators other than the ones listed (`|`, `.`, emoji, more than three
+  characters) or bytes written with a single digit; encodings other than UTF-8 and
+  UTF-16 (UTF-32, EBCDIC, Latin-1 bytes above `7f`); runs shorter than 6 bytes.
+- **False alarms**: hashes, UUIDs and random bytes decode to short printable fragments
+  that the rules do not read as a format. Measured (seeded random values, commit of the
+  fix, see `CHANGELOG.md`): 0 flagged out of 20,000 SHA-256, 20,000 SHA-1, 20,000 MD5 and
+  20,000 UUID4 values, as before; `0x` followed by a hash is now removed as an identifier
+  too (48/5,000 flagged before). Byte pairs separated by spaces or colons can still look
+  like a phone number **without any decoding** (pre-existing, as in 0.7.1); the decoding
+  adds none. The scan is linear (no backtracking across pairs).

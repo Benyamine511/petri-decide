@@ -3,10 +3,10 @@
 | Command | Role |
 |---|---|
 | `petri-decide init [FOLDER \| FILE.yaml] [--template no-llm\|openai\|gliner] [--provider scaleway\|openai\|mistral\|ollama] [--force]` | with a folder: creates a starter project (commented workflow, calibration examples, `.env.example` without values, README); with a `.yaml` file (or without argument: `workflow.yaml`): only writes the workflow, as before; `--template sans-llm` is accepted as an alias of `no-llm` |
-| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | offline diagnosis: Python, extras, key variables declared by the workflow (present or not, never their value), audit key, loading and proof of the workflow, access to the GLiNER models; exit code 1 on an error; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8-avoid-with-the-multilingual-export)) |
+| `petri-decide doctor [CONFIG] [--json] [--load-models] [--compare-quantized]` | offline diagnosis: Python, extras, key variables declared by the workflow (present or not, never their value), audit key, loading and proof of the workflow, access to the GLiNER and `token-pii` models (pins and `sha256` of the `token-pii` files); exit code 1 on an error; warns on an INT8 `model_file`; `--compare-quantized`: fp32 vs INT8 on the point examples (see [Routing](routing.md#int8-avoid-with-the-multilingual-export)) |
 | `petri-decide verify CONFIG [--no-smoke] [--json]` | formal proof + control examples |
 | `petri-decide try CONFIG TEXT [--point P]` | routing decision, without execution |
-| `petri-decide run CONFIG INPUT [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all] [--require-audit-key] [--keep-finished-data]` | runs a text or a `.jsonl` file; `--require-audit-key` refuses to start without `PETRI_AUDIT_KEY` (without it, `--audit` gives a warning on stderr); `--keep-finished-data` keeps the raw request in the checkpoints of finished runs (erased by default since 0.6.0); `--retention` automatically purges the checkpoints of finished runs older than the duration; a reviewer without a policy in `humans` (implicit automatic approval) is refused unless `--allow-approve-all` (same rule for `resume`); an `approve_all` declared in the configuration gives a warning on stderr |
+| `petri-decide run CONFIG INPUT [--out F] [--concurrency N] [--audit F] [--checkpoints D] [--retention 30d] [--allow-approve-all] [--require-audit-key] [--keep-finished-data]` | runs a text or a `.jsonl` file; `--require-audit-key` refuses to start without `PETRI_AUDIT_KEY` (without it, `--audit` gives a warning on stderr); `--keep-finished-data` keeps the raw request in the checkpoints of finished runs (erased by default since 0.6.0); `--retention` automatically purges the checkpoints of finished runs older than the duration; `--concurrency` must be at least 1 (exit code 2 otherwise, 0.8.0); any automatic approval — a reviewer without a policy in `humans` or one declared `approve_all` in the configuration, even `trial_only` — is refused (exit code 2) unless `--allow-approve-all` (same rule for `resume`; 0.8.0: in 0.7.1 a declared `approve_all` only warned), with a warning on stderr when accepted |
 | `petri-decide resume CONFIG RUN_ID --checkpoints D [--audit F] [--force-config] [--accept-unsigned] [--retention 30d] [--allow-approve-all] [--require-audit-key] [--keep-finished-data]` | resumes an interrupted run; `--force-config` accepts a configuration changed since the checkpoint (it does not disable the signature check); `--accept-unsigned` accepts an unsigned 0.5.0 checkpoint, only without audit key (refused with a key, whatever the options); `--force` is a deprecated alias of `--force-config`; without audit key, each resume warns that the checkpoint integrity is not guaranteed; the other options as for `run` |
 | `petri-decide calibrate CONFIG LABELED [--point P] [--target-accuracy 0.9 [--observed-accuracy] [--max-out-of-scope 0.05]] [--conformal --alpha A --mode M --out F --eval F] [--fit-temperature] [--json]` | `tau` sweep (with `--target-accuracy`: recommended `tau`, whose 95 % Wilson lower bound must reach the target since 0.6.0; `--observed-accuracy`: 0.5.0 rule; `--max-out-of-scope`: also caps the share of out-of-scope examples, label `fallback`, routed automatically, 0.6.1) or conformal calibration; `--fit-temperature`: value for the point's `temperature` key (lowest negative log-likelihood) |
 | `petri-decide evaluate CONFIG EVAL [--point P] [--router TYPE\|JSON ...] [--json]` | 0.7.0: routing report of the full gate on a labeled set (`.jsonl` of `{text, label, tags}`; `label`: a label, a list of acceptable labels or `fallback`): coverage, fallback rate, wrong automatic routes, accuracy of the automatic routes with its 95 % lower bound, precision and recall per label, results per case family, confusion matrix; `--router` (repeatable) replaces the point's router to compare routers on the same set, a router that cannot be loaded is reported unavailable (see [Routing](routing.md#evaluating-the-routing-070)) |
@@ -40,8 +40,8 @@ set (HMAC-SHA256); otherwise the audit is chained with plain SHA-256.
 
 With `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1`, the commands that build the routers (`verify`,
 `try`, `run`, `resume`, `calibrate`, `fit-bias`) refuse a GLiNER model without a
-40-character commit `revision:` or an ONNX export without `sha256:` for `gliner_onnx.py`
-(`ConfigError`, exit code 2) instead of warning
+40-character commit `revision:`, a Hub `token-pii` model without one, or an
+ONNX export without `sha256:` for `gliner_onnx.py` (`ConfigError`, exit code 2) instead of warning
 ([Production](production.md#supply-chain-models-and-exports)). `doctor` does not refuse:
 it loads no model and reports the missing pin as a warning line, strict mode or not, so
 that it stays usable to find what to pin.
@@ -87,7 +87,7 @@ Next steps:
   1. cp .env.example .env, fill in SCW_SECRET_KEY, then load it
   2. petri-decide doctor my-project/workflow.yaml
   3. petri-decide verify my-project/workflow.yaml
-  4. petri-decide run my-project/workflow.yaml my-project/requests.jsonl
+  4. petri-decide run my-project/workflow.yaml my-project/requests.jsonl --allow-approve-all
 ```
 
 | `--template` | Routing | `llm` executor |

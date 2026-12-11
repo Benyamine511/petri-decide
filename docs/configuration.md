@@ -18,7 +18,7 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `routing` | one decision point (object) or several (list) |
 | `executors` | `name: {type, ...}` |
 | `humans` | `reviewer: {type, ...}`; `human` (a single object) = reviewer `default` |
-| `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in type (0.5.0): `name: {type: gliner-entities, options: {...}}` ([details](routing.md#the-built-in-gliner-entities-detector-050)); each must be used by a point ([details](routing.md#custom-detectors)) |
+| `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in types: `name: {type: gliner-entities, options: {...}}` (0.5.0, [details](routing.md#the-built-in-gliner-entities-detector-050)) and `name: {type: token-pii, options: {...}}` (0.7.0, [details](routing.md#the-built-in-token-pii-detector-070)); each must be used by a point ([details](routing.md#custom-detectors)) |
 
 ## `net`
 
@@ -79,7 +79,7 @@ are kept as returned (`verify` warns). See [Executors](executors.md#output-guard
 | `instruction` | `""` | question asked to the classifier |
 | `detectors` | `[pii]` | flags computed on the input: built-in `pii`, or a detector declared in the root key `detectors` |
 | `constraints` | `[]` | `{when, forbid, redirect}`; `redirect` may not target a label forbidden by a constraint of the point ([details](routing.md#constraints)) |
-| `router` | `{type: keyword}` | `keyword`, `gliner`, `gliner-onnx` or `python` + parameters |
+| `router` | `{type: keyword}` | `keyword`, `strands-decider` (0.8.0, recommended model router), `gliner` / `gliner-onnx` (legacy) or `python` + parameters |
 | `examples` | `[]` | `{text, expect}` (label or `fallback`): checks run by `verify`; GLiNER few-shot only with `router.few_shot: true` |
 | `whitespace_is_corruption` | `false` | multiple spaces = corrupted input (prose only) |
 | `max_chars` | `20000` (`2000` for a `gliner` / `gliner-onnx` point, 0.5.0) | beyond it, the input is malformed; `verify` warns when a GLiNER point accepts more than 2000 |
@@ -123,8 +123,9 @@ router, `instruction` and `max_chars` have a measured effect on quality and late
 | `type` | Parameters |
 |---|---|
 | `keyword` | `prior`, `weight` (3.0), `ambiguity`, `ambiguity_temperature` (2.0) |
-| `gliner` | `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
-| `gliner-onnx` | `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.6.0) |
+| `strands-decider` | 0.8.0, [details](routing.md#the-strands-decider-router-080): `model` (`StrandsAgents/strands-decider-2B-qwen3.5-v1-2610`, or a local checkpoint directory), `revision` (the default model: its pinned commit; a 40-character commit pins a Hub model, otherwise `SupplyChainWarning`), `sha256` (`{file: sha256}` checked before loading; the default model: the release's `MANIFEST.sha256`), `base_sha256` (`{file: sha256}` of the base model `Qwen/Qwen3.5-2B-Base` at the revision named by the checkpoint; the default model: pinned; `{}`: not checked), `device` (`cpu`, `cuda`, `mps`), `threads` (PyTorch default), `default_instruction` (sent when the point has no `instruction`) |
+| `gliner` | legacy since 0.8.0; `model` (`fastino/GLiNER2.5-multi-Decide`), `revision` (none; a 40-character commit pins the model), `device` (`cpu`), `threads`, `few_shot` (`false`), `task` (`route`), `default_instruction` (`""`: none) |
+| `gliner-onnx` | legacy since 0.8.0; `export_dir` (required), `model_file` (`model.onnx`), `few_shot` (`false`), `threads` (onnxruntime default), `task` (`route`), `default_instruction` (`Which label fits?`; `""`: none, like `gliner`), `sha256` (`{file: sha256}` for `gliner_onnx.py`, the model file, `tokenizer.json`; checked before the export's code runs), `serialize` (`false`: parallel inferences, `InferenceSession.run` being thread-safe; `true` for a runtime that is not, 0.6.0) |
 | `python` | `class` (required, `"module:Class"`, outside the standard library), `options` (keyword arguments); the instance must have `probabilities(text, labels, instruction)` |
 
 ## `executors`
@@ -142,7 +143,7 @@ configuration. An executor that is passed but not referenced is an error (typo).
 **Egress guard (0.6.0).** Before each call of **any executor** (built-in `openai` and
 `pydantic-ai`, and since the second round of 0.6.0 Python functions and objects too, which
 may call a model themselves), the orchestrator runs the protective detectors of the
-workflow (`pii`, `gliner-entities` and every detector used by a constraint; the
+workflow (`pii`, every `gliner-entities` and `token-pii` detector whatever its name, and every detector used by a constraint; the
 built-in `pii` detector when the workflow declares none, for instance without any
 routing point) on the exact content about to be sent: request text, the summary of the
 previous failures, and the task `data`, `output` and `outputs` (serialized in full and
@@ -182,7 +183,7 @@ Left out of the guard, and listed by `verify`:
 
 | `type` | Parameters |
 |---|---|
-| `approve_all` | `trial_only: true` declares the automatic approval a trial; without it, an `AutoApprovalWarning` at load time (0.7.0), a refusal from 0.8.0. Default for the `default` reviewer only |
+| `approve_all` | `trial_only: true` declares the automatic approval a trial: it only silences the `AutoApprovalWarning` of the Python API (0.7.0); on the command line, `run`/`resume` refuse any `approve_all` without `--allow-approve-all` (0.8.0). Default for the `default` reviewer only |
 | `reject_all` | — |
 | `reject_if_matches` | `pattern`: regular expression searched in the text and the output |
 | `interactive` | — (terminal) |
@@ -194,15 +195,18 @@ everything; `verify` (and `petri-decide verify`) then shows a warning, as for an
 reviewer configured as `approve_all`. Since 0.7.0, building an orchestrator with such a
 reviewer also emits an `AutoApprovalWarning` (and a log line), unless the configuration
 declares it a trial: `{type: approve_all, trial_only: true}`, as the reference workflow
-does. 0.8.0 will refuse it without `trial_only`. An automatic approval never turns a
-failure into a success when the net declares `success` (proven by `verify`). In production, choose `interactive`, `reject_if_matches` or your own
-policy (`Orchestrator(human=...)`).
+does. The Python API never refuses such a reviewer: `trial_only` only silences the
+`AutoApprovalWarning`. An automatic approval never turns a failure into a success when
+the net declares `success` (proven by `verify`). In production, choose `interactive`,
+`reject_if_matches` or your own policy (`Orchestrator(human=...)`).
 
-**On the command line (`petri-decide run` / `resume`)**, *implicit* automatic approval is
-refused (exit code 2): a reviewer missing from `humans` requires `--allow-approve-all`. A
-`type: approve_all` written in the configuration is still accepted — it is an explicit,
-versioned choice — with a warning on the error output at each run. The Python API does
-not change (only `verify()` warns).
+**On the command line (`petri-decide run` / `resume`)**, any automatic approval is
+refused (exit code 2) without `--allow-approve-all`: a reviewer missing from `humans`, and
+since 0.8.0 a reviewer declared `type: approve_all` in the configuration too, even `trial_only`
+(as in the starter project; in 0.7.1 it was accepted with a warning and the flag had no
+effect). With the flag, a warning is printed on the error output at each run.
+The Python API never refuses: `AutoApprovalWarning` unless `trial_only`, and `verify()`
+warns.
 
 **Abandonment after failure.** A run can reach a terminal place although the last
 execution of an executor failed (for example `give_up` after the retries, then automatic

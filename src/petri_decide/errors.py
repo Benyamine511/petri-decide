@@ -109,8 +109,10 @@ class AutoApprovalWarning(UserWarning):
 
     Emitted when the orchestrator is built with an ``approve_all`` reviewer (declared,
     or implicit for the ``default`` reviewer without policy), unless the configuration
-    says it is a trial: ``{type: approve_all, trial_only: true}``. Without that option,
-    0.8.0 will refuse such a configuration.
+    says it is a trial: ``{type: approve_all, trial_only: true}``. The Python API never
+    refuses such a reviewer (``trial_only`` only silences this warning); the command line
+    (``run``, ``resume``) refuses every automatic approval, ``trial_only`` included,
+    without ``--allow-approve-all`` (0.8.0).
     """
 
 
