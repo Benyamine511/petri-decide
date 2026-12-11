@@ -4,10 +4,12 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
-## 0.8.0.dev0 — unreleased
+## 0.8.0 — 2026-12-11
 
-Development version, not published. Built on 0.7.1 (main) with the native
-`token-pii` detector of the former `feat/token-pii` branch (0.7.0.dev0) merged in.
+Built on 0.7.1. Adds the `strands-decider` local router, the native `token-pii` detector
+(former `feat/token-pii` branch, 0.7.0.dev0, merged in), a hard pre-send cap on the wire
+requests of `PydanticAIExecutor`, and the fixes of the full-framework audit of the
+published 0.7.1 and of the 0.8.0 reviews (Tests, RevueCode, SecOps).
 
 ### Added
 
@@ -16,6 +18,32 @@ Development version, not published. Built on 0.7.1 (main) with the native
   (model and `Qwen/Qwen3.5-2B-Base`), pickle files refused, extra
   `petri-decide[strands-decider]`, `init --template strands-decider`, `doctor` checks.
   See [docs/routing.md](docs/routing.md#the-strands-decider-router-080).
+
+### Added (Pydantic AI wire-request cap)
+
+Hard, pre-send bound on the wire requests of `PydanticAIExecutor` (design confirmed by the
+Pydantic AI maintainers).
+
+- **Wire-request cap**: `max_calls` now also caps the requests really sent by a
+  `PydanticAIExecutor` call, **continuation segments included** (Anthropic `pause_turn`,
+  OpenAI background polling). A capability returns a `WrapperModel` (`get_wrapper_model`)
+  that counts and raises `BudgetExceeded` *before* each `request` / `request_stream`; a
+  vetoed request is never sent. See [docs/executors.md](docs/executors.md).
+- `PydanticAIExecutor(capabilities=[...])`: other Pydantic AI capabilities, e.g.
+  `ModelFallback(...)` (each attempt is counted).
+
+### Changed (Pydantic AI executor)
+
+- With a model object or a provider other than OpenAI-by-name, the requests are now counted
+  at the wrapper (each segment, also a request that fails) instead of
+  `RunUsage.requests` (completed agent steps): a continued step used to count as 1.
+- The `pydantic-ai` extra requires `pydantic-ai-slim >= 2.64` (`get_wrapper_model`
+  appeared in 2.62, the `ModelFallback` capability in 2.64); an older one raises
+  `ConfigError` at construction.
+- A `FallbackModel` given as `model` raises `ConfigError` (its internal attempts would
+  escape the cap): use the `ModelFallback` capability.
+- Known limit: the *long decode* of Google stays inside the `google-genai` SDK and escapes
+  the cap.
 
 ### Deprecated
 
@@ -74,7 +102,7 @@ Development version, not published. Built on 0.7.1 (main) with the native
   template, the examples, `docs/configuration.md` and `docs/migration-0.7.0.md` state
   this one contract (no more "0.8.0 will refuse it").
 
-### Fixed (reviews of 0.8.0.dev0: Tests, RevueCode, SecOps)
+### Fixed (reviews of 0.8.0: Tests, RevueCode, SecOps)
 
 - **`strands-decider` probabilities** (R8-1): a value that is not a real number in [0, 1]
   (`"0.9"`, a boolean, `None`, `NaN`, an infinity, a negative value) is a

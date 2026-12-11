@@ -9,7 +9,7 @@ Guarantees applied:
   retry) and **every HTTP request sent is counted**, even if it fails;
 * the transition's ``max_calls`` becomes ``UsageLimits(request_limit=...)``: an agent
   with tools cannot make more model requests than the proven bound;
-* ``max_calls`` is also a **hard cap on the wire requests** (next release): a capability wraps the
+* ``max_calls`` is also a **hard cap on the wire requests** (0.8.0): a capability wraps the
   model (``get_wrapper_model``) and counts, then vetoes **before sending**, each
   ``request`` / ``request_stream``. Pydantic AI calls them once per *continuation segment*
   (Anthropic ``pause_turn``, OpenAI background polling), which ``request_limit``
@@ -125,7 +125,7 @@ class PydanticAIExecutor:
             prompt; the results of the agent's own tools are not checked.
         allow_insecure_http: accept a plain ``http`` ``base_url`` to a host other than
             the loopback (0.6.0).
-        capabilities: other Pydantic AI capabilities of the agent (next release), e.g.
+        capabilities: other Pydantic AI capabilities of the agent (0.8.0), e.g.
             ``ModelFallback("provider:model")`` to try other models: each attempt is
             counted by the wire-request cap, which is always placed first. A
             ``FallbackModel`` given as ``model`` raises :class:`ConfigError`.

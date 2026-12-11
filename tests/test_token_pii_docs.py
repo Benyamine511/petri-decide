@@ -63,7 +63,7 @@ def test_security_lists_the_limits():
 
 def test_changelog_and_version():
     changelog = read("CHANGELOG.md")
-    entry = changelog[changelog.index("## 0.8.0.dev0") : changelog.index("## 0.7.1")]
+    entry = changelog[changelog.index("## 0.8.0 — ") : changelog.index("## 0.7.1")]
     for word in (
         "token-pii",
         "Egress guard by name only",
@@ -72,7 +72,7 @@ def test_changelog_and_version():
         "not published",
     ):
         assert word in entry, word
-    assert petri_decide.__version__ == "0.8.0.dev0"
+    assert petri_decide.__version__ == "0.8.0"
 
 
 def test_gliner2_revision_note_in_the_supply_chain_section():
