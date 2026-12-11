@@ -621,7 +621,51 @@ def _check_gliner(
             f"model {model} not in the local cache: downloaded on the first call (network "
             "required); preload it with doctor --load-models",
         )
+    if router_type == "strands-decider":
+        _check_strands_base_model(report, where, router)
     return True
+
+
+def _check_strands_base_model(report: DoctorReport, where: str, router: Any) -> None:
+    """Base model (Qwen torso) of a ``strands-decider`` router, without any download (0.8.1).
+
+    The checkpoint alone does not run: the torso is fetched from the base model on load.
+    Before 0.8.1 ``doctor`` said nothing about it, so a green diagnosis could still end on
+    a failed load (every request on ``router_error``). Only the local cache is looked at:
+    revision and file hashes are checked at load time (``doctor --load-models``).
+    """
+    base_model, base_revision = router._described_base()
+    if base_model is None:
+        report.add(
+            where,
+            "info",
+            "base model named by the checkpoint: not verified before loading "
+            "(doctor --load-models)",
+        )
+        return
+    cached = _hf_cached(base_model)
+    revision = f" at {base_revision[:12]}" if base_revision else ""
+    if cached is None:
+        report.add(
+            where,
+            "info",
+            f"base model {base_model}{revision}: cache not checkable (huggingface_hub), "
+            "not verified (doctor --load-models)",
+        )
+    elif cached:
+        report.add(
+            where,
+            "ok",
+            f"base model {base_model}{revision} present in the local cache (revision and file "
+            "hashes are verified at load: doctor --load-models)",
+        )
+    else:
+        report.add(
+            where,
+            "warn",
+            f"base model {base_model}{revision} not in the local cache: downloaded on the "
+            "first call (network required); preload it with doctor --load-models",
+        )
 
 
 def _check_examples(report: DoctorReport, point: Any, router_type: str, orchestrator: Any) -> None:
