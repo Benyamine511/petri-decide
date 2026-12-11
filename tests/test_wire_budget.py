@@ -74,3 +74,21 @@ def test_missing_extra_keeps_the_usual_module_not_found_error(monkeypatch):
     monkeypatch.setitem(sys.modules, "pydantic_ai", None)
     with pytest.raises(ImportError, match="pydantic_ai"):
         _module().require_wrapper_api()
+
+
+def test_pydantic_ai_without_model_fallback_is_refused(monkeypatch):
+    """2.62 and 2.63 have ``get_wrapper_model`` but not ``ModelFallback`` (2.64): refused."""
+    from petri_decide.errors import ConfigError
+
+    capabilities = importlib.import_module("pydantic_ai.capabilities")
+    monkeypatch.delattr(capabilities, "ModelFallback")
+    with pytest.raises(ConfigError, match=r"pydantic-ai >= 2\.64"):
+        _module().require_wrapper_api()
+
+
+def test_the_documented_floor_is_the_one_checked_at_runtime():
+    from pathlib import Path
+
+    mod = _module()
+    pyproject = (Path(__file__).parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    assert f'pydantic-ai-slim[openai]>={mod.MIN_PYDANTIC_AI}"' in pyproject
