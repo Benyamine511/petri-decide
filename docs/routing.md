@@ -113,8 +113,10 @@ birth).
 nor a date of birth without one of the keywords above, nor IP addresses, licence
 plates, passports, driving licences, tax numbers and other identifiers without checksum
 or fixed format; an IBAN, a NIR or a card with a wrong key (typo) is not spotted, nor a
-value encoded in hexadecimal, base32 or ROT13, reversed, or reworded in a way that needs
-understanding the sentence. It is a safety net, not a guarantee (see
+value encoded in base32 or ROT13, reversed, or reworded in a way that needs understanding
+the sentence. Hexadecimal text is decoded since 0.8.0 (control bytes, separators, `0x`
+per byte, UTF-16, hex of hex included), within the limits listed in
+[SECURITY.md](../SECURITY.md#hexadecimal-text-080). It is a safety net, not a guarantee (see
 [SECURITY.md](../SECURITY.md#semantic-limits-of-the-pii-detectors)).
 
 Measured with the second round of 0.6.0: the 33 variants of the 0.5.0 security audit

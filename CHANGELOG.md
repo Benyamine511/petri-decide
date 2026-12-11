@@ -43,6 +43,18 @@ Development version, not published. Built on 0.7.1 (main) with the native
   erased a hex-encoded address before any rule read it. Measured: 0 flagged out of
   20,000 random SHA-256, 20,000 SHA-1 and 20,000 UUID values; on 20,000 random hex strings
   of 6 to 64 bytes, the same 8 short values as before the change (phone-like digits).
+- **Hex decoding widened after the 0.8.0 reviews** (SecOps S8-1, Tests R8-2, RevueCode
+  RC-07): one control or invalid byte no longer hides the text (`hex(email + "\x01")`,
+  a leading `00`, a trailing `ff`: the printable parts of a run are read); separators
+  `-`, `,`, `;`, `_`, tab, line break and up to 3 characters, `0x` or `\x` before each
+  byte (C arrays), an odd nibble, UTF-16 LE/BE, hex of hex, base64 of hex and a run
+  inside its context (`jean@<hex domain>`) are read; `0x` followed by a hash is removed
+  as an identifier (R8-5). Limits listed in `SECURITY.md` ("Hexadecimal text"). Measured
+  (seeded values, `detect_pii`): 0 flagged out of 20,000 SHA-256, 20,000 SHA-1, 20,000
+  MD5 and 20,000 UUID4 values; `0x` + SHA-256 0/5,000 (48/5,000 at `7b99672`); random hex
+  of 8 to 64 bytes 14/20,000 and separated 16-byte values 68/5,000, the same counts as at
+  `7b99672` (phone-like digits read without decoding). Scan linear: 0.82 s for
+  2.4 million characters of spaced pairs.
 
 ### Changed (command line, breaking for trials without the flag)
 

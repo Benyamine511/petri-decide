@@ -58,15 +58,26 @@ _LETTER_GAPS = re.compile(rf"(?<!\w)\d{{1,4}}(?:{_LETTER_GAP.pattern}\d{{1,4}}){
 # characters or more is ignored; 1 % of random UUIDs and hashes held a "phone", an IBAN
 # or a "card" (digits glued to the letters a-f). A German IBAN (22 characters) is not one.
 _HEX_ID = re.compile(
-    r"(?<![\w-])(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+    r"(?<![\w-])(?:0[xX])?"  # 0.8.0 reviews (R8-5): "0x" + hash is an identifier too
+    r"(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
     r"|[0-9a-fA-F]{32,})(?![\w-])"
 )
-# Hexadecimal text (0.8.0, audit B4): 6 bytes or more, contiguous (optional "0x") or byte
-# pairs separated by one space or colon. Read before the hash removal above.
-_HEX_TEXT = re.compile(
-    r"(?<![0-9A-Za-z])(?:0[xX])?((?:[0-9a-fA-F]{2}){6,}|[0-9a-fA-F]{2}(?:[ :][0-9a-fA-F]{2}){5,})"
-    r"(?![0-9A-Za-z])"
+# Hexadecimal text (0.8.0, audit B4, then the 0.8.0 reviews S8-1, R8-2 and RC-07): byte
+# pairs, contiguous or separated by 1 to 3 of " \t\n\r,;:_-", each optionally prefixed by
+# "0x" or "\x" (a C or JavaScript array), plus a trailing odd nibble (second alignment). A
+# run never starts after a hex digit. Linear: a separator or a prefix never starts with a
+# hex digit other than the "0" of "0x", so a run can only be read one way (no backtracking
+# across pairs, no trailing assertion), and runs do not overlap.
+_HEX_PREFIX = r"(?:0[xX]|\\[xX])"
+_HEX_RUN = re.compile(
+    rf"(?<![0-9A-Fa-f]){_HEX_PREFIX}?[0-9A-Fa-f]{{2}}"
+    rf"(?:(?:[\s,;:_-]{{1,3}}{_HEX_PREFIX}?|{_HEX_PREFIX})?[0-9A-Fa-f]{{2}})*[0-9A-Fa-f]?"
 )
+_HEX_NOISE = re.compile(r"0[xX](?=[0-9A-Fa-f])|\\[xX]|[^0-9A-Fa-f]")
+_MIN_HEX_BYTES = 6
+_MIN_HEX_PRINTABLE = 5  # "a@b.fr" is 6 characters
+_HEX_ROUNDS = 2  # hex of hex, base64 of hex
+_HEX_JUNK = re.compile("\x00{4,}")
 _BASE64 = re.compile(r"(?<![A-Za-z0-9+/_-])[A-Za-z0-9+/_-]{16,}={0,2}")
 _MAX_DECODE_ROUNDS = 3
 
@@ -305,21 +316,83 @@ def _unescaped_octal(text: str) -> str:
     return _OCTAL_ESCAPE.sub(lambda match: chr(int(match.group(1), 8)), text)
 
 
-def hex_decoded_chunks(text: str) -> Iterator[str]:
-    """Hexadecimal runs of ``text`` that decode to printable UTF-8 text (0.8.0, audit B4).
-
-    A hash, a UUID or a commit SHA decodes to random bytes, which are almost never valid
-    UTF-8 *and* printable: they give nothing, and a decoded text only flags if a rule
-    finds a format in it.
-    """
-    for match in _HEX_TEXT.finditer(text):
-        digits = match.group(1).replace(" ", "").replace(":", "")
-        try:
-            decoded = bytes.fromhex(digits).decode("utf-8")
-        except ValueError:  # UnicodeDecodeError is a ValueError
+def _hex_texts(run: str) -> Iterator[str]:
+    """Texts a hex run can encode: UTF-8, and UTF-16 LE/BE when NUL bytes abound."""
+    digits = _HEX_NOISE.sub("", run)
+    alignments = [digits] if len(digits) % 2 == 0 else [digits[:-1], digits[1:]]
+    for aligned in alignments:
+        if len(aligned) < 2 * _MIN_HEX_BYTES:
             continue
-        if all(char.isprintable() or char in "\t\n\r" for char in decoded):
-            yield decoded
+        data = bytes.fromhex(aligned)
+        yield data.decode("utf-8", "replace")
+        if data.count(0) * 4 >= len(data):
+            even = data[: len(data) // 2 * 2]
+            yield even.decode("utf-16-le", "replace")
+            yield even.decode("utf-16-be", "replace")
+            yield data[1:][: (len(data) - 1) // 2 * 2].decode("utf-16-le", "replace")
+
+
+def _readable(char: str) -> bool:
+    return (char.isprintable() and char != "\ufffd") or char in "\t\n\r"
+
+
+def _hex_decodings(run: str) -> Iterator[str]:
+    """Readable parts of the decodings of a hex run (0.8.0 reviews S8-1, R8-2).
+
+    A decoded text is cut where 4 non-printable characters follow one another (padding,
+    a binary header) and trimmed of its non-printable ends; a part is kept if it holds
+    :data:`_MIN_HEX_PRINTABLE` visible characters and at most one non-printable character
+    in 10 (a control byte slipped into a text), the non-printable characters made a line
+    break, then removed. Random bytes (a hash, a UUID) are about half non-printable:
+    their parts are refused.
+    """
+    for decoded in _hex_texts(run):
+        marked = "".join(char if _readable(char) else "\x00" for char in decoded)
+        for junk_cut in _HEX_JUNK.split(marked):
+            part = junk_cut.strip("\x00")
+            bad = part.count("\x00")
+            visible = sum(not char.isspace() for char in part) - bad
+            if visible >= _MIN_HEX_PRINTABLE and bad * 10 <= len(part):
+                yield part.replace("\x00", "\n")
+                if bad:
+                    yield part.replace("\x00", "")
+
+
+def hex_decoded_chunks(text: str, depth: int = _HEX_ROUNDS) -> Iterator[str]:
+    r"""Readable decodings of the hexadecimal runs of ``text`` (0.8.0, audit B4).
+
+    The printable parts of a run are kept, so one control byte (``00``, ``01``, a
+    trailing ``ff``) no longer hides the text (0.8.0 reviews); separators ``- , ; : _``,
+    blanks and ``0x``/``\x`` prefixes per byte, an odd nibble (both alignments) and
+    UTF-16 are read. Each run is also replaced in its context (``jean@<hex domain>``),
+    and the decodings are decoded again (``depth`` rounds: hex of hex, base64 of hex).
+
+    A hash, a UUID or a commit SHA decodes to random bytes: their printable parts are
+    short and rarely a format, and a decoded text only flags if a rule finds a format in
+    it (0 flagged on the random hashes, UUIDs and bytes of the tests).
+    """
+    found: dict[str, None] = {}
+    replaced = False
+
+    def substitute(match: re.Match[str]) -> str:
+        nonlocal replaced
+        decodings = list(_hex_decodings(match.group()))
+        for decoded in decodings:
+            found.setdefault(decoded)
+        if not decodings:
+            return match.group()
+        replaced = True
+        return decodings[0].replace("\n", " ")
+
+    in_context = _HEX_RUN.sub(substitute, text)
+    if replaced and in_context.strip() not in found:
+        found.setdefault(in_context)
+    yield from found
+    if depth > 1:
+        for decoded in list(found):
+            yield from hex_decoded_chunks(decoded, depth - 1)
+        for chunk in _decoded_chunks(text, depth=1):
+            yield from hex_decoded_chunks(chunk, depth - 1)
 
 
 def without_hex_ids(text: str) -> str:
