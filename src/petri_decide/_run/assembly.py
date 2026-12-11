@@ -170,7 +170,9 @@ def _warn_auto_approval(humans: Mapping[str, HumanPolicy], implicit: set[str]) -
             f"reviewer {name!r} approves every review automatically ({origin}): this is "
             f"not a human review. For a trial, declare humans.{name}: "
             "{type: approve_all, trial_only: true}; in production, use interactive, "
-            "reject_if_matches or Orchestrator(human=...). 0.8.0 will refuse it."
+            "reject_if_matches or Orchestrator(human=...). The Python API only warns; the "
+            "command line (run, resume) refuses it without --allow-approve-all, even "
+            "trial_only."
         )
         _LOG.warning(message)
         warnings.warn(message, AutoApprovalWarning, stacklevel=4)

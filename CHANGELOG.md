@@ -68,7 +68,11 @@ Development version, not published. Built on 0.7.1 (main) with the native
   `--allow-approve-all`, as they already did for a reviewer missing from `humans`. In 0.7.1
   such a run approved every review with a warning and exit code 0, and the flag had no
   effect. The commands printed by `init`, the starter README and the docs pass the flag.
-  The Python API is unchanged.
+  The Python API is unchanged: it never refuses, and `trial_only: true` only silences its
+  `AutoApprovalWarning`. Since the 0.8.0 reviews (RevueCode RC-01, Tests R8-4), the
+  runtime warning, the `AutoApprovalWarning` docstring, the CLI refusal, the starter
+  template, the examples, `docs/configuration.md` and `docs/migration-0.7.0.md` state
+  this one contract (no more "0.8.0 will refuse it").
 
 ### From feat/token-pii (0.7.0.dev0)
 

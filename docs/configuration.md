@@ -183,7 +183,7 @@ Left out of the guard, and listed by `verify`:
 
 | `type` | Parameters |
 |---|---|
-| `approve_all` | `trial_only: true` declares the automatic approval a trial; without it, an `AutoApprovalWarning` at load time (0.7.0), a refusal from 0.8.0. Default for the `default` reviewer only |
+| `approve_all` | `trial_only: true` declares the automatic approval a trial: it only silences the `AutoApprovalWarning` of the Python API (0.7.0); on the command line, `run`/`resume` refuse any `approve_all` without `--allow-approve-all` (0.8.0). Default for the `default` reviewer only |
 | `reject_all` | — |
 | `reject_if_matches` | `pattern`: regular expression searched in the text and the output |
 | `interactive` | — (terminal) |
@@ -195,16 +195,18 @@ everything; `verify` (and `petri-decide verify`) then shows a warning, as for an
 reviewer configured as `approve_all`. Since 0.7.0, building an orchestrator with such a
 reviewer also emits an `AutoApprovalWarning` (and a log line), unless the configuration
 declares it a trial: `{type: approve_all, trial_only: true}`, as the reference workflow
-does. 0.8.0 will refuse it without `trial_only`. An automatic approval never turns a
-failure into a success when the net declares `success` (proven by `verify`). In production, choose `interactive`, `reject_if_matches` or your own
-policy (`Orchestrator(human=...)`).
+does. The Python API never refuses such a reviewer: `trial_only` only silences the
+`AutoApprovalWarning`. An automatic approval never turns a failure into a success when
+the net declares `success` (proven by `verify`). In production, choose `interactive`,
+`reject_if_matches` or your own policy (`Orchestrator(human=...)`).
 
 **On the command line (`petri-decide run` / `resume`)**, any automatic approval is
 refused (exit code 2) without `--allow-approve-all`: a reviewer missing from `humans`, and
-since 0.8.0 a reviewer declared `type: approve_all` in the configuration too (even
-`trial_only`, as in the starter project; in 0.7.1 it was accepted with a warning and the
-flag had no effect). With the flag, a warning is printed on the error output at each run.
-The Python API does not change (`AutoApprovalWarning`, `verify()` warns).
+since 0.8.0 a reviewer declared `type: approve_all` in the configuration too, even `trial_only`
+(as in the starter project; in 0.7.1 it was accepted with a warning and the flag had no
+effect). With the flag, a warning is printed on the error output at each run.
+The Python API never refuses: `AutoApprovalWarning` unless `trial_only`, and `verify()`
+warns.
 
 **Abandonment after failure.** A run can reach a terminal place although the last
 execution of an executor failed (for example `give_up` after the retries, then automatic

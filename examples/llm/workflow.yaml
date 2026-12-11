@@ -98,7 +98,7 @@ executors:
 output_guard: {policy: block, detectors: [pii, secret]}
 
 humans:
-  # Automatic approval, declared a trial (trial_only): without it, a warning, and a
-  # refusal from 0.8.0. In production: interactive, reject_if_matches, or your own
-  # policy through Orchestrator(human=...).
+  # Automatic approval, declared a trial (trial_only: no warning in the Python API).
+  # petri-decide run/resume refuse it without --allow-approve-all. In production:
+  # interactive, reject_if_matches, or your own policy through Orchestrator(human=...).
   default: {type: approve_all, trial_only: true}

@@ -462,7 +462,8 @@ def _check_reviewers(orchestrator: Orchestrator, args: argparse.Namespace) -> No
         raise PetriDecideError(
             f"reviewer(s) {names} configured as approve_all: every review would be approved "
             "automatically, this is not a human review. For a trial, run again with "
-            f"--allow-approve-all; in production, configure humans.{configured[0]} "
+            "--allow-approve-all (trial_only: true only silences the warning of the "
+            f"Python API); in production, configure humans.{configured[0]} "
             "(interactive, reject_if_matches, reject_all...)"
         )
     for warning in orchestrator.verify(smoke=False).warnings:
