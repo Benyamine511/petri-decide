@@ -2,13 +2,47 @@
 
 [Version française](https://github.com/Benyamine511/petri-decide/blob/main/README.fr.md)
 
-**Verifiable agent orchestration.** Control flow is a Petri net **proven before
-execution**; routing is decided by a local, non-generative classifier (Strands Decider 2B, or
-GLiNER2) behind a safe decision gate; every step is audited in a chained trail, without request text or
-model output.
+**Catch workflow bugs in your LLM agents (infinite retries, dead ends, success after a failure) before the workflow runs, not in production.**
 
-You cannot prove what a model will say. You can prove what the system will do
+Most agent frameworks run a graph and you find out at run time whether it loops, gets stuck, or marks a failed run as done. petri-decide describes the control flow as a Petri net and explores **every possible run** before execution. If a run can deadlock, never terminate, exceed its budget, or reach a success state after a failure, the workflow refuses to start and shows the path that breaks it.
+
+```bash
+pip install petri-decide
+```
+
+Remove the "give up" branch of the bundled reference workflow, so a failed LLM retry has nowhere to go:
+
+```python
+import yaml
+from petri_decide import VerificationError, example_config, load
+
+wf = yaml.safe_load(example_config().read_text())
+del wf["net"]["transitions"]["give_up"]
+open("workflow.yaml", "w").write(yaml.safe_dump(wf, sort_keys=False))
+
+try:
+    load("workflow.yaml")
+except VerificationError as err:
+    print(err)
+# VerificationError: Verification: FAILED (18 states explored)
+# ✗ deadlock: run stuck, tokens left: {'retry': 1}
+#     witness: route_llm → llm_failed → relaunch → llm_failed
+
+workflow = load(example_config())  # unmodified: proven at load time, no key, no model
+result = workflow.run("Compare les offres A et B et recommande la meilleure.")
+print(result.final_state, " > ".join(result.path))  # deployed route_llm > run_llm > approve
+```
+
+- **Proven before execution**: no deadlock, termination, step and model-call budgets, success only after a successful execution.
+- **Local routing**: a local, non-generative classifier with conformal calibration chooses the route; no generative LLM picks the next step.
+- **PII and egress guard**: data and executor outputs are checked before they are sent; if something is flagged, nothing is sent.
+- **Signed audit**: chained, HMAC-signed trail without request text or model output, verifiable with `petri-decide audit-verify`.
+- **Production reliability (0.9.0)**: opt-in `production-strict` profile, crash recovery, single-host lease coordinator, explicit lifecycle for external effects.
+
+**Verifiable agent orchestration.** You cannot prove what a model will say. You can prove what the system will do
 **whatever it says**.
+
+It works alongside agent libraries such as Pydantic AI (optional adapter). Limits: the proofs cover the workflow, not answer quality or routing accuracy; the coordinator is single-host; PII detection cannot catch every personal datum. [Verification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md) · [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md).
 
 ## Installation
 
