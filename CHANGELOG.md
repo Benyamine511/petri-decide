@@ -1055,7 +1055,7 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
 
 ### Project
 
-- Package metadata: maintainer (Benyamine Mazouni, bmazouni@bigapps.fr) and project URLs
+- Package metadata: maintainer (Benyamine Mazouni, mazouni.benyamine0@gmail.com) and project URLs
   (repository, documentation, issues, changelog, security policy) on
   https://github.com/Benyamine511/petri-decide. README links are absolute so that they
   work on the PyPI page.
