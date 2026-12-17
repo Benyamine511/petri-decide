@@ -491,6 +491,23 @@ class FileCheckpointStore:
         return purged
 
 
+def _read_text(path: Path) -> str:
+    """``path`` read as UTF-8.
+
+    On Windows, a file being replaced by ``os.replace`` in another thread cannot be
+    opened for a moment (``PermissionError``): the read is retried briefly, like
+    :func:`_replace`. A directory, or a file still refused after the retries, raises.
+    """
+    for attempt in range(_REPLACE_ATTEMPTS):
+        try:
+            return path.read_text(encoding="utf-8")
+        except PermissionError:
+            if not _WINDOWS or attempt == _REPLACE_ATTEMPTS - 1 or path.is_dir():
+                raise
+            time.sleep(0.05 * 2**attempt)
+    raise AssertionError("unreachable")  # pragma: no cover
+
+
 def _json_object(path: Path, what: str) -> dict[str, Any] | None:
     """JSON object in ``path`` (``None`` if absent); ``CheckpointError`` naming ``what`` only.
 
@@ -499,7 +516,7 @@ def _json_object(path: Path, what: str) -> dict[str, Any] | None:
     otherwise quote the bytes read).
     """
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(_read_text(path))
     except FileNotFoundError:
         return None  # absent, or deleted while being read (no exists-then-read race)
     except (ValueError, OSError) as exc:  # UnicodeDecodeError and JSONDecodeError included

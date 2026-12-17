@@ -219,6 +219,9 @@ def run_history(paths: Iterable[Path], run_id: str) -> RunHistory | None:
         except FileNotFoundError:
             continue
         except OSError as exc:
+            if isinstance(exc, PermissionError) and path.is_dir():
+                # Windows reports a directory opened for reading as PermissionError.
+                exc = IsADirectoryError(exc.errno, exc.strerror, str(path))
             raise _unreadable(path, exc) from None
         found = True
         with stream:

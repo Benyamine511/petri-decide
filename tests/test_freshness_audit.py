@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -323,7 +324,7 @@ def test_a_crash_after_run_finished_is_completed_with_a_db_api_audit(tmp_path):
     with _db_sink(tmp_path) as sink:
         assert _orchestrator(store, sink).resume("r1").final_state == "deployed"
     assert store.load("r1")["finished"] is True
-    with sqlite3.connect(tmp_path / "audit.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "audit.db")) as conn, conn:
         kinds = [k for (k,) in conn.execute("SELECT kind FROM petri_decide_audit ORDER BY seq")]
     assert kinds.count("run_finished") == 1 and "run_resumed" not in kinds
 
@@ -487,7 +488,7 @@ def test_the_db_api_line_cap_counts_bytes_not_characters(tmp_path, monkeypatch):
         {"run_id": "r1", "seq": 999, "kind": "note", "pad": "é" * 3000}, ensure_ascii=False
     )
     assert len(payload) < 4096 < len(payload.encode("utf-8"))  # short in characters only
-    with sqlite3.connect(tmp_path / "audit.db") as conn:
+    with closing(sqlite3.connect(tmp_path / "audit.db")) as conn, conn:
         conn.execute(
             "INSERT INTO petri_decide_audit (run_id, seq, ts, kind, payload) VALUES (?, ?, ?, ?, ?)",
             ("r1", 999, 0.0, "note", payload),

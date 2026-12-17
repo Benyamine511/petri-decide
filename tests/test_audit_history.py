@@ -8,6 +8,7 @@ from __future__ import annotations
 import io
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -95,7 +96,7 @@ def _insert(db: Path, payload: str) -> None:
     sink = DbApiAuditSink(lambda: sqlite3.connect(db))
     with sink:
         assert sink.run_history("r1") is None  # creates the table
-    with sqlite3.connect(db) as conn:
+    with closing(sqlite3.connect(db)) as conn, conn:
         conn.execute(
             "INSERT INTO petri_decide_audit VALUES (?, ?, ?, ?, ?)", ("r1", 1, 0.0, "x", payload)
         )

@@ -9,6 +9,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -112,7 +113,7 @@ class TestDbApiAuditSink(AuditSinkContract):
 
     def read_back(self, sink, directory):
         sink.close()
-        with sqlite3.connect(directory / "audit.db") as conn:
+        with closing(sqlite3.connect(directory / "audit.db")) as conn:
             rows = conn.execute("SELECT payload FROM petri_decide_audit ORDER BY rowid")
             return [json.loads(payload) for (payload,) in rows]
 
