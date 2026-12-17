@@ -10,3 +10,6 @@ dist/
 .venv/
 checkpoints/
 audit*.jsonl
+# Compatibility fixtures written by petri-decide 0.8.1 (committed on purpose).
+!tests/fixtures/compat_081/checkpoints/
+!tests/fixtures/compat_081/audit.jsonl

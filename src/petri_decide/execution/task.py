@@ -17,7 +17,8 @@ The read-only view is **deep**: the nested dictionaries and lists of the view ar
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
@@ -191,6 +192,28 @@ class TaskView:
     loop; never an attempt number. Give it to an external API as its idempotency key
     (see :class:`~petri_decide.execution.idempotency.Idempotent`)."""
 
+    _fence: Callable[[], AbstractContextManager[None]] | None = field(
+        default=None, repr=False, compare=False
+    )
+    lease_token: int | None = None
+    lease_real: bool | None = field(default=None, compare=False)
+    """``True`` if ``lease_token`` is a run coordinator's lease token, ``False`` if it is the
+    token of the 0.8.1 run lock seen as a coordinator, ``None`` if not known."""
+    """Fencing token of the run's lease (ADR 0003) while this execution runs; ``None``
+    without a run coordinator. Effect records carry it (ADR 0004)."""
+    _effects: list[dict[str, Any]] | None = field(default=None, repr=False, compare=False)
+
+    def fenced(self) -> AbstractContextManager[None]:
+        """Context for a durable write about this run (an idempotency receipt...).
+
+        With a run coordinator (ADR 0003), the write is refused
+        (:class:`~petri_decide.errors.LeaseLostError`) once the run's lease is lost or
+        taken over, before anything is written; without one, it does nothing.
+        :class:`~petri_decide.execution.idempotency.Idempotent` writes its receipts
+        under it.
+        """
+        return nullcontext() if self._fence is None else self._fence()
+
     def charge(self, n: int = 1) -> None:
         """Call before each model call: enforces ``max_calls``.
 
@@ -225,7 +248,13 @@ class Task:
     errors: list[str] = field(default_factory=list)
 
     def view(
-        self, transition: str, max_calls: int, occurrence: int = 0
+        self,
+        transition: str,
+        max_calls: int,
+        occurrence: int = 0,
+        fence: Callable[[], AbstractContextManager[None]] | None = None,
+        token: int | None = None,
+        leased: bool | None = None,
     ) -> tuple[TaskView, CallCounter]:
         """Immutable view for an executor, with its call counter.
 
@@ -234,6 +263,9 @@ class Task:
             max_calls: model calls allowed.
             occurrence: executions of ``transition`` already completed in the run (its
                 :attr:`TaskView.idempotency_key`).
+            fence: context of a durable write under the run's lease (:meth:`TaskView.fenced`).
+            token: fencing token of that lease (:attr:`TaskView.lease_token`).
+            leased: origin of ``token`` (:attr:`TaskView.lease_real`).
         """
         counter = CallCounter(max_calls)
         snapshot = TaskView(
@@ -247,5 +279,9 @@ class Task:
             max_calls=max_calls,
             _counter=counter,
             idempotency_key=f"{self.run_id}:{transition}:{occurrence}",
+            _fence=fence,
+            lease_token=token,
+            lease_real=leased,
+            _effects=[],
         )
         return snapshot, counter

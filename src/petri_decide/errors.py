@@ -7,9 +7,11 @@ configuration paths, so they can be logged safely.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 __all__ = [
+    "AuditUnreadableError",
     "AutoApprovalWarning",
     "BudgetExceeded",
     "BudgetExceededError",
@@ -18,9 +20,17 @@ __all__ = [
     "ConfigError",
     "ContractViolation",
     "ContractViolationError",
+    "EffectConflictError",
+    "EffectRejected",
+    "EffectRejectedError",
+    "EffectReviewRequired",
+    "EffectReviewRequiredError",
+    "EffectTransitionError",
     "EgressBlocked",
     "EgressBlockedError",
     "ExecutionError",
+    "FencedOffError",
+    "LeaseLostError",
     "MalformedInput",
     "MalformedInputError",
     "NotExecuted",
@@ -31,6 +41,8 @@ __all__ = [
     "ReceiptError",
     "RunError",
     "RunLockedError",
+    "StaleCheckpointError",
+    "StrictProfileError",
     "SupplyChainWarning",
     "VerificationError",
 ]
@@ -45,6 +57,26 @@ class PetriDecideError(Exception):
 
 class ConfigError(PetriDecideError):
     """Invalid configuration. The message gives the path of the faulty key."""
+
+
+class StrictProfileError(ConfigError):
+    """The ``production-strict`` profile refuses to start (ADR 0006).
+
+    The message lists every failing check, by name, with what to change. A check can only
+    be relaxed by a named exception with its justification
+    (``strict_exceptions: {check: justification}``), recorded in the provenance and the
+    audit. :attr:`findings` holds the failing checks (``code``, ``message``).
+    """
+
+    def __init__(self, findings: Sequence[Any]) -> None:
+        self.findings = tuple(findings)
+        lines = "\n".join(f"  - {finding}" for finding in self.findings)
+        super().__init__(
+            f"production-strict profile: {len(self.findings)} check(s) failed:\n{lines}\n"
+            "Fix each point; only if it is justified, declare a named exception: "
+            'strict_exceptions: {<check>: "<justification>"} (recorded in the provenance '
+            "and the audit)"
+        )
 
 
 class ContractViolation(PetriDecideError):
@@ -96,8 +128,50 @@ class ReceiptError(PetriDecideError):
     """A receipt store cannot be read or written (0.7.0)."""
 
 
+class EffectRejected(NotExecuted):
+    """Raised by an executor: the remote side refused the effect for good; nothing happened.
+
+    Behind :class:`~petri_decide.execution.idempotency.Idempotent` with an effect store
+    (ADR 0004), the effect is recorded ``failed_permanent`` and never sent again with
+    this key; the net takes ``on_failure``. With a receipt store it behaves like
+    :class:`NotExecuted` (the receipt is released).
+    """
+
+
+class EffectTransitionError(ReceiptError):
+    """An effect record was asked to move along a transition its state machine forbids.
+
+    The message names the key and the two states, never the stored value (ADR 0004).
+    """
+
+
+class EffectConflictError(ReceiptError):
+    """An effect record changed between its read and its write (compare-and-set lost).
+
+    Another writer (a concurrent worker, a human resolution) moved the record first;
+    nothing was written. Read the record again before deciding.
+    """
+
+
 class RunError(PetriDecideError):
     """The run cannot continue (failure without ``on_failure``, guard reached...)."""
+
+
+class EffectReviewRequired(RunError):
+    """The run is paused: an external effect has an unknown outcome and awaits a human.
+
+    Raised out of ``run`` and ``resume`` (ADR 0004) when an effect could not be
+    reconciled: its record is ``escalated`` in the effect store, the checkpoint is left
+    unfinished and nothing is sent again. Resolve it (``petri-decide effects resolve``
+    or :class:`~petri_decide.effects.ReviewQueue`), then resume the run.
+
+    Attributes:
+        keys: idempotency keys of the escalated effects.
+    """
+
+    def __init__(self, message: str, keys: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.keys = tuple(keys)
 
 
 class CheckpointError(PetriDecideError):
@@ -145,6 +219,48 @@ class RunLockedError(CheckpointError):
     """
 
 
+class LeaseLostError(CheckpointError):
+    """The worker's lease on a run is lost: it stopped before its next write or effect.
+
+    Raised by a run coordinator (ADR 0003) when a lease expired, was released or could
+    not be renewed, and by the orchestrator at its next audit event, executor or
+    reviewer call or checkpoint after that. Nothing more was written by this worker.
+    Another worker may own the run now: resume it there, or resume it again here once
+    the lease has expired.
+    """
+
+
+class FencedOffError(LeaseLostError):
+    """A write was refused because its lease is not the current one of the run.
+
+    A newer lease (higher fencing token) took the run over, the lease was forged, or
+    the checkpoint generation written is not newer than the last one written for the
+    run. The message names the run, the tokens and generations, never any content.
+    """
+
+
+class StaleCheckpointError(CheckpointError):
+    """The checkpoint of a run is older than the last one written for this run.
+
+    A signed checkpoint proves who wrote it, not that it is the latest one: the store
+    keeps a freshness record (last generation written, run finished or not) and
+    resumption refuses an earlier checkpoint, or a checkpoint whose record is missing
+    (ADR 0009). Restore the latest checkpoint, or restart the work under a new
+    ``run_id``.
+    """
+
+
+class AuditUnreadableError(CheckpointError):
+    """The audit of a run cannot be read at resumption or migration: nothing is resumed.
+
+    The audit file cannot be opened or read, a line about the run is not valid UTF-8,
+    or a line that may concern the run is longer than
+    :data:`petri_decide.audit.history.MAX_AUDIT_LINE_BYTES`. The message names the
+    file (or table) and the line number, never its content. Make the audit readable
+    again; the checkpoint is left as it was.
+    """
+
+
 class VerificationError(PetriDecideError):
     """The formal proof failed while ``require_verified`` is on.
 
@@ -165,3 +281,5 @@ BudgetExceededError = BudgetExceeded
 EgressBlockedError = EgressBlocked
 NotExecutedError = NotExecuted
 OutcomeUnknownError = OutcomeUnknown
+EffectRejectedError = EffectRejected
+EffectReviewRequiredError = EffectReviewRequired

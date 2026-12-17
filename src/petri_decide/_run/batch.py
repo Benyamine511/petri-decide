@@ -11,11 +11,26 @@ import threading
 import time
 from collections.abc import Callable, Iterator, Mapping
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import AbstractContextManager
 from typing import Any
 
-from ..audit.events import EXECUTION_FAILED, EXECUTION_STARTED, FIRED, HOOK_FAILED, HUMAN_REVIEW
+from ..audit.events import (
+    EFFECT,
+    EXECUTION_FAILED,
+    EXECUTION_STARTED,
+    FIRED,
+    HOOK_FAILED,
+    HUMAN_REVIEW,
+)
 from ..audit.hashing import MAX_NESTING, NestedTooDeep, canonical
-from ..errors import BudgetExceeded, EgressBlocked, ExecutionError, RunError
+from ..errors import (
+    BudgetExceeded,
+    EffectReviewRequired,
+    EgressBlocked,
+    ExecutionError,
+    ReceiptError,
+    RunError,
+)
 from ..execution.builtin import Executor
 from ..execution.egress import EgressGuard, egress_flags
 from ..execution.output_guard import OutputGuard
@@ -23,6 +38,7 @@ from ..execution.task import Outcome, Task
 from ..human.policies import HumanPolicy
 from ..net.engine import consume, produce
 from ..net.model import Kind, Net, Transition
+from ..persistence.coordination import LeaseKeeper
 from .emitter import AuditEmitter
 from .state import Counters, Execution, RunState
 
@@ -31,6 +47,24 @@ __all__ = ["BatchRunner"]
 _LOG = logging.getLogger("petri_decide.orchestrator")
 
 Hook = Callable[[Task], None]
+
+
+def _business_outcome(transition: Transition, output: Any) -> tuple[bool, str, Any]:
+    """Whether the executor returned an ``Outcome``, the transition it chooses, its output."""
+    if not isinstance(output, Outcome):
+        return False, transition.name, output
+    if output.name not in transition.outcomes:
+        raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
+    return True, transition.outcomes[output.name], output.output
+
+
+def _lease_arguments(
+    keeper: LeaseKeeper | None,
+) -> tuple[Callable[[], AbstractContextManager[None]] | None, int | None, bool | None]:
+    """Fence, token and origin of the token (a real lease or not) for a task view."""
+    if keeper is None:
+        return None, None, None
+    return keeper.fenced, keeper.lease.token, keeper.leased
 
 
 class BatchRunner:
@@ -54,6 +88,7 @@ class BatchRunner:
         counters: Counters,
         max_workers: int,
         output_guard: OutputGuard | None = None,
+        keeper: Callable[[str], LeaseKeeper | None] | None = None,
     ) -> None:
         self._net = net
         self._executors = executors
@@ -67,6 +102,7 @@ class BatchRunner:
         self._counters = counters
         self._max_workers = max(1, max_workers)
         self._output_guard = output_guard
+        self._keeper = keeper
         self._pool: ThreadPoolExecutor | None = None
         self._pool_lock = threading.Lock()
         self._busy = 0
@@ -112,6 +148,12 @@ class BatchRunner:
                 for t, b in zip(batch, budgets, strict=True)
             ]
             outcomes = [future.result() for future in futures]
+        for outcome in outcomes:
+            if outcome.effects:
+                self._trace_effects(state, outcome)
+        paused = [o for o in outcomes if o.pause is not None]
+        if paused:
+            self._pause(state, outcomes, paused)
         fatal = [o for o in outcomes if o.failed and not o.representative.on_failure]
         if fatal:
             self._stop(state, outcomes, fatal)
@@ -177,6 +219,58 @@ class BatchRunner:
             f"{first.representative.name}: failure without on_failure ({first.error_type})"
         )
 
+    def _trace_effects(self, state: RunState, outcome: Execution) -> None:
+        """One ``effect`` event for the effects of an execution (ADR 0004), key fingerprinted."""
+        effects: list[dict[str, Any]] = []
+        for entry in outcome.effects:
+            if not entry["path"] and "state" not in entry:
+                continue  # nothing was read or written (refused before the first write)
+            item = {
+                "key_hash": self._hasher.fingerprint_text(entry["key"]),
+                "path": list(entry["path"]),
+                "state": entry.get("state"),
+                "attempt": entry.get("attempt"),
+                "token": entry.get("token"),
+            }
+            for name in ("error_type", "resolved_by", "decision"):
+                if name in entry:
+                    item[name] = entry[name]
+            effects.append(item)
+        if effects:
+            self._emit(
+                state,
+                EFFECT,
+                transition=outcome.representative.name,
+                reason=effects[-1]["state"],
+                extra={"effects": effects},
+            )
+
+    def _pause(self, state: RunState, outcomes: list[Execution], paused: list[Execution]) -> None:
+        """An effect awaits a human: trace the batch, then raise :class:`EffectReviewRequired`.
+
+        Like :meth:`_stop`, the other executions of the batch are committed and traced; no
+        checkpoint is written: resume replays the step, and the effect store answers for
+        the effects already done (ADR 0004).
+        """
+        for outcome in outcomes:
+            if outcome.pause is not None:
+                continue
+            if outcome.failed and not outcome.representative.on_failure:
+                self._trace_failure(state, outcome, fatal=True)
+            else:
+                self.commit(state, outcome)
+        keys = tuple(key for o in paused if o.pause is not None for key in o.pause.keys)
+        first = paused[0].pause
+        _LOG.warning("run %s: paused, %d effect(s) await a human decision", state.run_id, len(keys))
+        if len(paused) == 1 and first is not None:
+            raise EffectReviewRequired(str(first), keys)
+        raise EffectReviewRequired(
+            f"run {state.run_id!r} paused: effects {list(keys)} have unknown outcomes and "
+            "await a human decision; nothing was sent again. Resolve them with "
+            "'petri-decide effects resolve', then resume the run",
+            keys,
+        )
+
     @staticmethod
     def _will_call(transition: Transition, budget: int) -> bool:
         """True if playing the transition calls external code (executor, reviewer)."""
@@ -205,6 +299,9 @@ class BatchRunner:
 
     def _play(self, state: RunState, transition: Transition, budget: int) -> Execution:
         """Play a batch representative; does not modify the state (runnable in parallel)."""
+        keeper = None if self._keeper is None else self._keeper(state.run_id)
+        if keeper is not None and transition.kind in (Kind.APPROVE, Kind.EXECUTE):
+            keeper.check()  # lease lost: no call, the run stops (ADR 0003)
         if transition.kind is Kind.APPROVE:
             return self._review(state, transition)
         if transition.kind is not Kind.EXECUTE:
@@ -218,7 +315,7 @@ class BatchRunner:
                 f"run call budget exhausted (net.max_calls = {self._net.max_calls}): "
                 "executor not called",
             )
-        return self._execute(state, transition, transition.executor, budget)
+        return self._execute(state, transition, transition.executor, budget, keeper)
 
     def _review(self, state: RunState, transition: Transition) -> Execution:
         view, _ = state.task.view(transition.name, 0)
@@ -235,14 +332,21 @@ class BatchRunner:
         )
 
     def _execute(
-        self, state: RunState, transition: Transition, name: str, budget: int
+        self,
+        state: RunState,
+        transition: Transition,
+        name: str,
+        budget: int,
+        keeper: LeaseKeeper | None = None,
     ) -> Execution:
         executor = self._executors[name]
         # Completed executions of this transition (success or business outcome; a failure
         # takes on_failure and does not count): stable across retries and resumptions.
         completed = {transition.name, *transition.outcomes.values()}
         occurrence = sum(fired in completed for fired in state.path)
-        view, counter = state.task.view(transition.name, budget, occurrence)
+        view, counter = state.task.view(
+            transition.name, budget, occurrence, *_lease_arguments(keeper)
+        )
         if name in self._guarded:
             flags = egress_flags(self._egress_guard, executor, view)
             if flags:
@@ -250,13 +354,7 @@ class BatchRunner:
         started = time.perf_counter()
         try:
             output = executor(view)
-            outcome = isinstance(output, Outcome)
-            if isinstance(output, Outcome):
-                if output.name not in transition.outcomes:
-                    raise ExecutionError(f"outcome {output.name!r} not declared in outcomes")
-                chosen, output = transition.outcomes[output.name], output.output
-            else:
-                chosen = transition.name
+            outcome, chosen, output = _business_outcome(transition, output)
             _check_output(output)
             if not outcome and transition.require_output and _empty(output):
                 raise ExecutionError("empty output (require_output: true)")
@@ -270,15 +368,24 @@ class BatchRunner:
                 output=output,
                 calls=counter.used,
                 latency_ms=(time.perf_counter() - started) * 1000,
+                effects=tuple(view._effects or ()),
             )
-        except Exception as exc:  # noqa: BLE001 (the net decides what comes next via on_failure)
-            return _failure(
+        except EffectReviewRequired as exc:  # the run pauses, not an on_failure (ADR 0004)
+            failure = _failure(transition, type(exc).__name__, str(exc), calls=counter.used)
+            return dataclasses.replace(failure, effects=tuple(view._effects or ()), pause=exc)
+        except Exception as exc:
+            if isinstance(exc, ReceiptError):
+                # An unreadable effect record or list of begun effects is a store integrity
+                # error, not a business failure: the run stops for an operator (ADR 0004).
+                raise
+            failure = _failure(
                 transition,
                 type(exc).__name__,
                 str(exc),
                 calls=counter.used,
                 latency_ms=(time.perf_counter() - started) * 1000,
             )
+            return dataclasses.replace(failure, effects=tuple(view._effects or ()))
 
     def _egress_blocked(
         self, state: RunState, transition: Transition, name: str, flags: tuple[str, ...]

@@ -40,11 +40,13 @@ from ._run.assembly import (
     build_humans,
     build_output_guard,
     egress_warnings,
+    length_warnings,
     output_guard_warnings,
+    reviewer_warnings,
     supply_chain_warnings,
 )
 from ._run.batch import BatchRunner, check_data
-from ._run.checkpoints import CheckpointManager, legacy_force
+from ._run.checkpoints import CheckpointManager, check_retention, legacy_force
 from ._run.emitter import AuditEmitter
 from ._run.state import Counters, Execution, RunState
 from ._version import __version__
@@ -55,11 +57,13 @@ from .errors import CheckpointError, ConfigError, MalformedInput, RunError, Veri
 from .execution.builtin import Executor
 from .execution.secrets import Secret
 from .execution.task import Task
-from .human.policies import ApproveAll, HumanPolicy
+from .human.policies import HumanPolicy
 from .net.engine import consume, next_step
 from .net.model import DecisionSite
 from .persistence.codec import executor_models, model_registry, to_json
-from .persistence.store import CheckpointStore, SupportsPurge, check_run_id, parse_duration
+from .persistence.coordination import DEFAULT_LEASE_TTL, RunCoordinator
+from .persistence.store import CheckpointStore, check_run_id
+from .profiles import StrictProfile, concurrency_findings, strict_findings
 from .routing.detectors import Detector
 from .routing.gate import NOT_ENABLED, ROUTER_ERROR, Decision
 from .routing.labels import Router, describe_component
@@ -186,6 +190,15 @@ class Orchestrator:
             released by :meth:`close`.
         clock: clock (seconds since the Unix epoch) that dates the audit events
             (``ts``); to replace in tests.
+        profile: ``"production-strict"`` refuses to start with a disabled or weak
+            protection (ADR 0006, :mod:`petri_decide.profiles`); ``None``: configuration's.
+        strict_exceptions: ``{check: justification}`` relaxing named checks of the
+            profile, recorded in provenance and audit; ``None``: the configuration's.
+        coordinator: run coordinator (ADR 0003): leases with a TTL, fencing tokens and
+            generations, so that a worker whose lease expired never overwrites a newer
+            state (:class:`~petri_decide.persistence.FileRunCoordinator`: processes of
+            one host). ``None``: the store's run lock, as in 0.8.1.
+        lease_ttl: time to live of a run's lease in seconds (renewed every third).
 
     Lifecycle (0.6.0): ``with Orchestrator(...) as orch:`` or :meth:`close` releases the
     thread pool, waits for a background purge and closes the audit sinks.
@@ -217,11 +230,16 @@ class Orchestrator:
         egress_guard: bool = True,
         egress_exempt: Iterable[str] = (),
         require_audit_key: bool = False,
+        profile: str | None = None,
+        strict_exceptions: Mapping[str, str] | None = None,
+        coordinator: RunCoordinator | None = None,
+        lease_ttl: float = DEFAULT_LEASE_TTL,
     ) -> None:
         self.config = config if isinstance(config, WorkflowConfig) else load_config(config)
         self.net = self.config.net
+        self.profile = StrictProfile(profile, strict_exceptions, self.config)
         sinks = (audit,) if isinstance(audit, AuditSink) else tuple(audit)
-        retention_seconds = self._check_retention(retention, checkpoints)
+        retention_seconds = check_retention(retention, checkpoints)
         self._counters = Counters()
         hasher = AuditHasher(resolve_audit_key(audit_key, audit_key_env))
         if not hasher.keyed:
@@ -253,15 +271,13 @@ class Orchestrator:
         self._egress_guard, self._guarded = build_egress_guard(
             self.gates, self.executors, egress_guard, egress_exempt
         )
-        # Size of the seq block reserved at each checkpoint: at least all the events of a
-        # step (at most 4 per transition of the batch: start, failure or review, firing,
-        # hook failure) plus end and resumption.
+        # seq block reserved per checkpoint: a whole step (at most 4 events per transition
+        # of the batch: start, failure or review, firing, hook failure), end, resumption.
         self._checkpointing = CheckpointManager(
             checkpoints,
             hasher,
             self.config,
-            # Classes restorable from a checkpoint: declared or annotated outputs of the
-            # executors (automatic registration), plus checkpoint_models.
+            # Restorable classes: declared/annotated executor outputs, checkpoint_models.
             models=model_registry(
                 [
                     *(cls for e in self.executors.values() for cls in executor_models(e)),
@@ -271,7 +287,12 @@ class Orchestrator:
             seq_block=5 * len(self.net.transitions) + 4,
             keep_finished_data=keep_finished_data,
             retention=retention_seconds,
+            audit=sinks,
+            strict=self.profile.strict,
+            coordinator=coordinator,
+            lease_ttl=lease_ttl,
         )
+        self._emitter.check_lease = self._checkpointing.check
         self._runner = BatchRunner(
             self.net,
             executors=self.executors,
@@ -283,7 +304,13 @@ class Orchestrator:
             counters=self._counters,
             max_workers=max_workers,
             output_guard=build_output_guard(self.config, self.gates, detectors),
+            keeper=self._checkpointing.keeper,
         )
+        if self.profile.strict:  # the default profile computes nothing (unchanged)
+            self.profile.enforce(
+                strict_findings(self, sinks, checkpoints, max_workers, require_verified)
+            )
+        self._emitter.profile = self.profile.audit_record()
         self._report: VerificationReport | None = None
         self.verified = False
         if require_verified:
@@ -305,25 +332,9 @@ class Orchestrator:
                     if g.point.conformal is not None
                 },
                 "executors": {name: describe_component(e) for name, e in self.executors.items()},
+                **self.profile.provenance(),
             }
         )
-
-    @staticmethod
-    def _check_retention(
-        retention: str | float | timedelta | None, checkpoints: CheckpointStore | None
-    ) -> float | None:
-        if retention is None:
-            return None
-        try:
-            seconds = parse_duration(retention)
-        except ValueError as exc:
-            raise ConfigError(f"retention: {exc}") from None
-        if not isinstance(checkpoints, SupportsPurge):
-            raise ConfigError(
-                "retention requires a checkpoint store able to purge "
-                "(checkpoints=FileCheckpointStore(...) or MemoryCheckpointStore())"
-            )
-        return seconds
 
     # -- observability and lifecycle (0.6.0) --------------------------------------
 
@@ -374,8 +385,8 @@ class Orchestrator:
         if self._report is None:
             report = verify_net(self.net)
             extra = (
-                self._reviewer_warnings()
-                + self._length_warnings()
+                reviewer_warnings(self.humans, self._implicit_reviewers)
+                + length_warnings(self.gates)
                 + egress_warnings(
                     self.net, self.gates, self.executors, self._egress_guard, self._guarded
                 )
@@ -398,29 +409,6 @@ class Orchestrator:
                     SmokeResult(name, example.text, example.expect, got, got == example.expect)
                 )
         return replace(self._report, smoke=tuple(results))
-
-    def _length_warnings(self) -> tuple[str, ...]:
-        """``verify`` warnings for GLiNER points that accept long inputs (0.5.0)."""
-        found = (gate.point.long_input_warning() for gate in self.gates.values())
-        return tuple(warning for warning in found if warning is not None)
-
-    def _reviewer_warnings(self) -> tuple[str, ...]:
-        """``verify`` warnings for each reviewer in automatic approval."""
-        warnings = []
-        for name, policy in sorted(self.humans.items()):
-            if not isinstance(policy, ApproveAll):
-                continue
-            origin = (
-                "default policy, for lack of configuration"
-                if name in self._implicit_reviewers
-                else "approve_all"
-            )
-            warnings.append(
-                f"reviewer {name!r}: automatically approves every review ({origin}); "
-                "this is not a human review. Configure humans."
-                f"{name} (interactive, reject_if_matches...) or Orchestrator(human=...)"
-            )
-        return tuple(warnings)
 
     def decide(self, text: str, point: str | None = None) -> Decision:
         """Decision of a point (the first one by default) without executing anything.
@@ -462,6 +450,22 @@ class Orchestrator:
         Without ``retention``, nothing is purged.
         """
         return self._checkpointing.purge()
+
+    def migrate_checkpoints(
+        self,
+        run_ids: Iterable[str] | None = None,
+        *,
+        accept_unsigned: bool = False,
+        allow_unchecked: bool = False,
+    ) -> list[str]:
+        """Rewrite 0.8.1 checkpoints in the current format, checked as for :meth:`resume`.
+
+        The JSON Lines audit is required (``allow_unchecked=True`` to skip it); an earlier
+        copy of a run is left as is and reported (``StaleCheckpointError``).
+        """
+        return self._checkpointing.migrate_all(
+            run_ids, accept_unsigned=accept_unsigned, allow_unchecked=allow_unchecked
+        )
 
     def _apply_retention(self) -> None:
         self._checkpointing.apply_retention()
@@ -519,6 +523,8 @@ class Orchestrator:
                     return exc
                 raise
 
+        if self.profile.strict:
+            self.profile.enforce(concurrency_findings("concurrency", concurrency))
         width = max(1, concurrency)
         results: list[Result | Exception] = []
         with ThreadPoolExecutor(max_workers=width, thread_name_prefix="petri-run") as pool:
@@ -569,11 +575,11 @@ class Orchestrator:
         )
         if state.finished:
             return self._result(state)
-        # Events may have been emitted after this checkpoint (up to seq_reserved): start
-        # beyond it, and the first emit saves a new reservation.
+        loaded = state.generation  # signed in run_resumed, checked by verify_audit
+        # Events may follow this checkpoint up to seq_reserved: start beyond it.
         state.seq = state.seq_reserved
         self._save(state)  # new reservation before emitting anything
-        self._emit(state, RUN_RESUMED)
+        self._emit(state, RUN_RESUMED, extra={"checkpoint_generation": loaded})
         return self._loop(state)
 
     # -- loop --------------------------------------------------------------------
@@ -589,6 +595,7 @@ class Orchestrator:
             if step is None:
                 break
             size = len(step.batch) or 1
+            self._checkpointing.check(state.run_id)  # lease lost: no further step
             if state.fires + size > self.net.max_fires:
                 raise RunError(f"max_fires ({self.net.max_fires}) reached: net not verified?")
             if step.site is not None:
@@ -682,18 +689,7 @@ class Orchestrator:
             fires=state.fires,
             calls=state.calls,
             provenance=self.provenance,
-            warnings=self._run_warnings(state),
-        )
-
-    @staticmethod
-    def _run_warnings(state: RunState) -> tuple[str, ...]:
-        """Abandonment warning after failure, if the last execution failed."""
-        if not (state.finished and state.last_failure):
-            return ()
-        return (
-            f"run finished in {state.final_state!r} although the last execution of "
-            f"{state.last_failure} failed (abandonment after failure): no output replaces "
-            "it, check result.errors",
+            warnings=state.abandonment_warnings(),
         )
 
 

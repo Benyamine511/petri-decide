@@ -42,6 +42,7 @@ __all__ = [
     "FileCheckpointStore",
     "MemoryCheckpointStore",
     "SupportsClaims",
+    "SupportsFreshness",
     "SupportsPurge",
     "check_run_id",
     "locked_message",
@@ -175,6 +176,25 @@ class SupportsClaims(Protocol):
         ...
 
 
+@runtime_checkable
+class SupportsFreshness(Protocol):
+    """Freshness record of each run, kept beside its checkpoint (optional, ADR 0009).
+
+    The orchestrator writes a small signed record after each checkpoint: the last
+    generation written and whether the run is finished. At resumption, a checkpoint
+    older than its record (an earlier copy put back) is refused. The record is opaque
+    to the store: it only keeps the last one per run, and deletes it with the run.
+    """
+
+    def save_freshness(self, run_id: str, record: dict[str, Any]) -> None:
+        """Save (or replace) the freshness record of the run."""
+        ...
+
+    def load_freshness(self, run_id: str) -> dict[str, Any] | None:
+        """Freshness record of the run, or ``None`` if there is none."""
+        ...
+
+
 def locked_message(run_id: str, holder: str = "") -> str:
     """Error message of a run already in progress, with what to do."""
     where = f" ({holder})" if holder else ""
@@ -194,6 +214,7 @@ class MemoryCheckpointStore:
 
     def __init__(self, *, clock: Callable[[], float] = time.time) -> None:
         self._states: dict[str, str] = {}
+        self._freshness: dict[str, str] = {}
         self._saved_at: dict[str, float] = {}
         self._claims: set[str] = set()
         self._lock = threading.Lock()
@@ -224,10 +245,23 @@ class MemoryCheckpointStore:
             payload = self._states.get(check_run_id(run_id))
         return None if payload is None else dict(json.loads(payload))
 
+    def save_freshness(self, run_id: str, record: dict[str, Any]) -> None:
+        """Keep a copy of the run's freshness record (see :class:`SupportsFreshness`)."""
+        payload = json.dumps(record)
+        with self._lock:
+            self._freshness[check_run_id(run_id)] = payload
+
+    def load_freshness(self, run_id: str) -> dict[str, Any] | None:
+        """The run's freshness record, or ``None``."""
+        with self._lock:
+            payload = self._freshness.get(check_run_id(run_id))
+        return None if payload is None else dict(json.loads(payload))
+
     def delete(self, run_id: str) -> None:
-        """Delete the state."""
+        """Delete the state and its freshness record."""
         with self._lock:
             self._states.pop(check_run_id(run_id), None)
+            self._freshness.pop(run_id, None)
             self._saved_at.pop(run_id, None)
 
     def purge(self, older_than: float | timedelta = 0, *, finished_only: bool = True) -> list[str]:
@@ -243,6 +277,7 @@ class MemoryCheckpointStore:
                     continue
                 if _purgeable(json.loads(self._states[run_id]), finished_only):
                     del self._states[run_id]
+                    self._freshness.pop(run_id, None)
                     self._saved_at.pop(run_id, None)
                     purged.append(run_id)
         return purged
@@ -277,6 +312,9 @@ class FileCheckpointStore:
 
     def _path(self, run_id: str) -> Path:
         return self.directory / f"{check_run_id(run_id)}.json"
+
+    def _freshness_path(self, run_id: str) -> Path:
+        return self.directory / f"{check_run_id(run_id)}.freshness"
 
     # -- exclusive claim -------------------------------------------------------------
 
@@ -366,19 +404,45 @@ class FileCheckpointStore:
 
     def load(self, run_id: str) -> dict[str, Any] | None:
         """Read the state back; raises :class:`CheckpointError` if the file is unreadable."""
-        path = self._path(run_id)
-        if not path.exists():
-            return None
+        return _json_object(self._path(run_id), f"checkpoint for {run_id!r}")
+
+    def save_freshness(self, run_id: str, record: dict[str, Any]) -> None:
+        """Write the run's freshness record (``<run_id>.freshness``, atomic rename).
+
+        When it is created, the file is synced before the rename: a checkpoint without
+        its record is refused, so the record must survive a power cut as soon as the
+        first checkpoint can. The folder is not synced here: the orchestrator writes the
+        first record just before the first checkpoint, whose save syncs the same folder
+        (one folder sync per run instead of two). Later records replace it by an atomic
+        rename without ``fsync``: after a power cut, the previous record may come back,
+        which only makes the check less strict (an older generation), never refuses the
+        latest checkpoint, since the record is always written after its checkpoint.
+        Measured cost: see ``docs/production/05-durable-formats.md``.
+        """
+        target = self._freshness_path(run_id)
+        durable = not target.exists()
+        handle, temporary = tempfile.mkstemp(
+            dir=self.directory, prefix=".tmp-", suffix=".freshness"
+        )
         try:
-            return dict(json.loads(path.read_text(encoding="utf-8")))
-        except (json.JSONDecodeError, OSError) as exc:
-            raise CheckpointError(
-                f"unreadable checkpoint for {run_id!r}: {type(exc).__name__}"
-            ) from None
+            with os.fdopen(handle, "w", encoding="utf-8") as stream:
+                json.dump(record, stream, ensure_ascii=False)
+                stream.flush()
+                if durable:
+                    os.fsync(stream.fileno())
+            _replace(temporary, target)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+
+    def load_freshness(self, run_id: str) -> dict[str, Any] | None:
+        """The run's freshness record, or ``None``; :class:`CheckpointError` if unreadable."""
+        return _json_object(self._freshness_path(run_id), f"freshness record for {run_id!r}")
 
     def delete(self, run_id: str) -> None:
-        """Delete the run's file."""
+        """Delete the run's checkpoint, then its freshness record."""
         self._path(run_id).unlink(missing_ok=True)
+        self._freshness_path(run_id).unlink(missing_ok=True)
 
     def list_runs(self) -> list[str]:
         """Sorted identifiers."""
@@ -425,6 +489,24 @@ class FileCheckpointStore:
         if purged:
             fsync_directory(self.directory)
         return purged
+
+
+def _json_object(path: Path, what: str) -> dict[str, Any] | None:
+    """JSON object in ``path`` (``None`` if absent); ``CheckpointError`` naming ``what`` only.
+
+    Invalid UTF-8, torn JSON and JSON that is not an object (a list, a string...) are
+    all "unreadable": the error carries the exception type only (a decoding error would
+    otherwise quote the bytes read).
+    """
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return None  # absent, or deleted while being read (no exists-then-read race)
+    except (ValueError, OSError) as exc:  # UnicodeDecodeError and JSONDecodeError included
+        raise CheckpointError(f"unreadable {what}: {type(exc).__name__}") from None
+    if not isinstance(value, dict):
+        raise CheckpointError(f"unreadable {what}: JSON {type(value).__name__}, object expected")
+    return value
 
 
 def _try_lock(stream: IO[str]) -> None:

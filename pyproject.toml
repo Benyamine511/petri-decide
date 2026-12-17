@@ -53,14 +53,17 @@ otel = ["opentelemetry-api>=1.20"]
 all = ["petri-decide[yaml,pydantic,pydantic-ai,otel]"]
 dev = [
     "petri-decide[all]",
-    "pytest>=8",
-    "pytest-cov>=5",
-    "hypothesis>=6.100",
-    "mypy>=1.10",
-    "ruff>=0.5",
-    "types-PyYAML",
-    "opentelemetry-sdk>=1.20",
-    "build",
+    # Quality tools pinned (exact for the linters and the type checker, whose results change
+    # between releases; compatible range for the test runners) so CI results are reproducible.
+    # Upgrade them on purpose, in a dedicated change that runs ruff, mypy and the suite.
+    "pytest>=9.2,<10",
+    "pytest-cov>=7.1,<8",
+    "hypothesis>=6.177,<7",
+    "mypy==2.5.0",
+    "ruff==0.17.7",
+    "types-PyYAML==6.0.12.20261216",
+    "opentelemetry-sdk>=1.46,<2",
+    "build>=1.6,<2",
 ]
 
 [project.scripts]
@@ -117,6 +120,8 @@ src = ["src", "tests"]
 "tests/*" = ["E501", "PT011", "PT012", "PT018", "B017", "RUF043", "SIM117", "ARG", "D"]
 "examples/*" = ["T20"]  # the examples print their results
 "benchmarks/*" = ["T20"]  # the benchmarks print their measures
+# Conformance kit: its checks are test methods named by what they check, with asserts.
+"src/petri_decide/testing/*" = ["D102", "PT018", "ARG"]
 
 [tool.ruff.lint]
 select = [

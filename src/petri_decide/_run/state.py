@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
+from ..errors import EffectReviewRequired
 from ..execution.task import Task
 from ..net.model import Marking, Transition
 from ..routing.gate import Decision
@@ -51,10 +52,25 @@ class RunState:
     final_state: str | None = None
     last_failure: str | None = None
     """Executor whose last execution failed with no success since (otherwise ``None``)."""
+    generation: int = 0
+    """Number of the last checkpoint written for this run (0: none yet, or a checkpoint
+    written up to 0.8.1); increases by one at each save (ADR 0009)."""
+    migrated_from: str | None = None
+    """Format of the checkpoint this run was migrated from (``None``: not migrated)."""
 
     @property
     def run_id(self) -> str:
         return self.task.run_id
+
+    def abandonment_warnings(self) -> tuple[str, ...]:
+        """Abandonment warning after failure, if the last execution failed."""
+        if not (self.finished and self.last_failure):
+            return ()
+        return (
+            f"run finished in {self.final_state!r} although the last execution of "
+            f"{self.last_failure} failed (abandonment after failure): no output replaces "
+            "it, check result.errors",
+        )
 
 
 @dataclass(frozen=True)
@@ -70,6 +86,10 @@ class Execution:
     calls: int = 0
     latency_ms: float = 0.0
     approved: bool | None = None
+    effects: tuple[dict[str, Any], ...] = ()
+    """Journal of the external effects of the execution (ADR 0004), audited in order."""
+    pause: EffectReviewRequired | None = None
+    """Set when an effect awaits a human decision: the run pauses after this step."""
 
 
 class Counters:

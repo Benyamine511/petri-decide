@@ -39,6 +39,7 @@ CRITICAL_FILES = (
     "tests/token_pii_fakes.py",
     "docs/getting-started.md",
     "docs/migration-0.8.0.md",
+    "docs/migration-0.9.0.md",
 )
 
 

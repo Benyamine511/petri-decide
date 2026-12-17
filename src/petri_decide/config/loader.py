@@ -40,6 +40,7 @@ from .net import (
 )
 from .points import _LABEL_KEYS, _POINT_KEYS, _parse_detectors, _parse_points
 from .primitives import _bool, _int, _keys, _mapping, _weights
+from .profile import DEFAULT_PROFILE, parse_profile
 from .reading import read_config_file
 
 __all__ = [
@@ -62,6 +63,8 @@ _TOP_KEYS = {
     "human",
     "detectors",
     "output_guard",
+    "profile",
+    "strict_exceptions",
 }
 
 
@@ -80,6 +83,10 @@ class WorkflowConfig:
     """Declared custom detectors (root key ``detectors``), imported by the orchestrator."""
     output_guard: Mapping[str, Any] | None = None
     """Root key ``output_guard`` (0.7.0): ``{policy, detectors, review_outcome}``."""
+    profile: str = DEFAULT_PROFILE
+    """Root key ``profile``: ``default`` or ``production-strict`` (ADR 0006)."""
+    strict_exceptions: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
+    """Root key ``strict_exceptions``: ``{check: justification}`` (ADR 0006)."""
 
     @property
     def executor_names(self) -> frozenset[str]:
@@ -150,6 +157,7 @@ def load_config(
     )
     output_guard = parse_output_guard(raw.get("output_guard"))
     check_output_policies(transitions, output_guard)
+    profile, strict_exceptions = parse_profile(raw.get("profile"), raw.get("strict_exceptions"))
     conflicts = certain_store_conflicts(net)
     if conflicts:
         raise ConfigError("store_conflict: " + "; ".join(conflicts))
@@ -163,6 +171,8 @@ def load_config(
         raw=MappingProxyType(dict(raw)),
         detectors=MappingProxyType(detectors),
         output_guard=output_guard,
+        profile=profile,
+        strict_exceptions=strict_exceptions,
     )
 
 

@@ -11,7 +11,7 @@ Both provided executors accept the **same names**: ``model``, ``base_url``,
 from __future__ import annotations
 
 import math
-from typing import Any
+from typing import TypeVar
 from urllib.parse import urlparse
 
 __all__ = [
@@ -22,6 +22,8 @@ __all__ = [
     "check_generation_settings",
     "check_timeout",
 ]
+
+_T = TypeVar("_T")
 
 
 def check_generation_settings(temperature: object, max_tokens: object) -> None:
@@ -55,7 +57,7 @@ def check_timeout(timeout: object) -> float | None:
     return float(timeout)
 
 
-def alias(name: str, value: Any, old_name: str, old_value: Any) -> Any:
+def alias(name: str, value: _T | None, old_name: str, old_value: _T | None) -> _T | None:
     """Value of a setting given under its current name or its old name (alias).
 
     Both at once: ``ValueError`` (ambiguous).

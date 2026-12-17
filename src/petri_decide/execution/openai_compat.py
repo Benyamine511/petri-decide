@@ -16,11 +16,28 @@ for models that refuse it), ``max_tokens`` (``None`` = no limit sent) and ``sett
 ``timeout`` is a **total deadline** (connection, sending, waiting and reading the
 response): a server that trickles its response does not hold the execution beyond it.
 The response is also bounded in size (``max_response_bytes``).
+
+**After the deadline.** The call runs in a worker thread; at the deadline the executor
+raises :class:`~petri_decide.errors.ExecutionError` and the thread is left to finish on
+its own (each socket operation is bounded by ``timeout`` and the read stops at the next
+chunk; name resolution is not bounded by Python). Such threads are counted: beyond
+``max_abandoned_calls`` still alive, a new call is refused with
+:class:`~petri_decide.errors.NotExecuted` before anything is sent. A timeout says
+nothing about the server side: behind an effect store
+(:class:`~petri_decide.execution.idempotency.Idempotent`, ADR 0004) it makes the effect
+UNKNOWN, never failed-and-retried.
+
+**Idempotency key.** With ``idempotency_header`` (for example ``"Idempotency-Key"``),
+the execution's :attr:`~petri_decide.execution.task.TaskView.idempotency_key` is sent in
+that header (its SHA-256 as ``sha256:<hex>`` when it is not printable ASCII or longer
+than 255 characters). Whether the provider deduplicates on it is up to the provider:
+check its documentation; petri-decide does not assume it.
 """
 
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import json
 import re
 import threading
@@ -29,7 +46,7 @@ import urllib.request
 from collections.abc import Callable, Mapping
 from typing import Any
 
-from ..errors import ExecutionError
+from ..errors import ExecutionError, NotExecuted
 from .feedback import summarize_errors
 from .http_errors import explain_http_error
 from .secrets import Secret, redact, require_secret
@@ -43,6 +60,7 @@ from .settings import (
 from .task import TaskView
 
 __all__ = [
+    "DEFAULT_MAX_ABANDONED_CALLS",
     "DEFAULT_MAX_RESPONSE_BYTES",
     "OpenAICompatible",
     "Opener",
@@ -54,6 +72,10 @@ _FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 Opener = Callable[..., Any]
 
 DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+DEFAULT_MAX_ABANDONED_CALLS = 16
+"""Calls still running after their deadline beyond which a new call is refused."""
+_HEADER_NAME = re.compile(r"^[!#$%&'*+.^_|~0-9A-Za-z-]{1,64}$")
+_HEADER_SAFE = re.compile(r"^[!-~]{1,255}$")
 _RESERVED_BODY = frozenset(
     {"model", "messages", "temperature", "max_tokens", "response_format", "stream"}
 )
@@ -115,6 +137,10 @@ class OpenAICompatible:
             allowed to read personal data.
         allow_insecure_http: accept plain ``http`` to a host other than the loopback
             (0.6.0; refused by default: the key and the prompts would travel in clear).
+        idempotency_header: HTTP header carrying the execution's idempotency key
+            (``None``: not sent). Only useful if the provider honours it.
+        max_abandoned_calls: calls still running after their deadline beyond which a
+            new call is refused without sending (default 16).
     """
 
     def __init__(
@@ -139,8 +165,20 @@ class OpenAICompatible:
         extra_body: Mapping[str, Any] | None = None,
         egress_guard: bool = True,
         allow_insecure_http: bool = False,
+        idempotency_header: str | None = None,
+        max_abandoned_calls: int = DEFAULT_MAX_ABANDONED_CALLS,
     ) -> None:
         check_base_url(base_url, allow_insecure_http)
+        if idempotency_header is not None and not (
+            isinstance(idempotency_header, str) and _HEADER_NAME.match(idempotency_header)
+        ):
+            raise ValueError("idempotency_header must be an HTTP header name")
+        if (
+            isinstance(max_abandoned_calls, bool)
+            or not isinstance(max_abandoned_calls, int)
+            or max_abandoned_calls < 1
+        ):
+            raise ValueError("max_abandoned_calls must be an integer >= 1")
         instructions = alias("instructions", instructions, "system", system)
         output_type = alias("output_type", output_type, "output_model", output_model)
         extra_body = alias("settings", settings, "extra_body", extra_body)
@@ -172,6 +210,10 @@ class OpenAICompatible:
         self._headers = dict(headers or {})
         self._opener: Opener = opener or urllib.request.urlopen
         self.max_response_bytes = max_response_bytes
+        self.idempotency_header = idempotency_header
+        self.max_abandoned_calls = max_abandoned_calls
+        self._abandoned: set[threading.Thread] = set()
+        self._abandoned_lock = threading.Lock()
 
     # Former names (read aliases): system, output_model, extra_body.
     @property
@@ -244,6 +286,18 @@ class OpenAICompatible:
                 raise _TooLarge
             chunks.append(chunk)
 
+    def _check_abandoned(self) -> None:
+        """Refuse a new call while too many calls still run after their deadline."""
+        with self._abandoned_lock:
+            self._abandoned = {thread for thread in self._abandoned if thread.is_alive()}
+            running = len(self._abandoned)
+        if running >= self.max_abandoned_calls:
+            raise NotExecuted(
+                f"{running} call(s) to {self.base_url} are still running after their "
+                f"deadline (max_abandoned_calls={self.max_abandoned_calls}): new call "
+                "refused, nothing was sent"
+            )
+
     def _send(self, request: urllib.request.Request, key: Secret | None) -> bytes:
         """Send the request and read the response within the total ``timeout`` deadline."""
         outcome: dict[str, Any] = {}
@@ -270,6 +324,8 @@ class OpenAICompatible:
         else:
             worker.join(self.timeout)
         if worker.is_alive():
+            with self._abandoned_lock:
+                self._abandoned.add(worker)
             cancelled.set()
             for response in opened:  # interrupts an ongoing read if possible
                 with contextlib.suppress(Exception):
@@ -306,6 +362,7 @@ class OpenAICompatible:
         # Key read before counting the call: a declared but absent variable raises a clear
         # error without sending anything (no anonymous request, no call counted).
         key = require_secret(self._api_key, self._api_key_env, self.model)
+        self._check_abandoned()
         task.charge(1)
         payload: dict[str, Any] = {**self.settings, "model": self.model}
         payload["messages"] = self._messages(task)
@@ -318,6 +375,8 @@ class OpenAICompatible:
         headers = {"Content-Type": "application/json", **self._headers}
         if key is not None:
             headers["Authorization"] = f"Bearer {key.reveal()}"
+        if self.idempotency_header is not None:
+            headers[self.idempotency_header] = _header_value(task.idempotency_key)
         request = urllib.request.Request(
             f"{self.base_url}/chat/completions",
             data=json.dumps(payload).encode("utf-8"),
@@ -352,6 +411,13 @@ class OpenAICompatible:
             raise ExecutionError(
                 f"output does not match {self.output_type.__name__}: {detail}"
             ) from None
+
+
+def _header_value(key: str) -> str:
+    """The key itself if it is a safe header value, else its SHA-256 (``sha256:<hex>``)."""
+    if _HEADER_SAFE.match(key):
+        return key
+    return "sha256:" + hashlib.sha256(key.encode("utf-8")).hexdigest()
 
 
 def _is_timeout(error: BaseException) -> bool:

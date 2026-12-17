@@ -36,8 +36,10 @@ from ._version import __version__
 from .audit.chain import DEFAULT_AUDIT_KEY_ENV, verify_audit
 from .audit.sinks import JsonlAuditSink
 from .config.loader import load_config
+from .config.profile import DEFAULT_PROFILE, PROFILES
 from .config.reading import read_config_file
 from .doctor import diagnose, render
+from .effects import _cli as effects_cli
 from .errors import CheckpointError, PetriDecideError
 from .human.policies import ApproveAll
 from .orchestrator import Orchestrator, Result
@@ -251,6 +253,28 @@ def _parser() -> argparse.ArgumentParser:
     )
     purge.add_argument("--json", action="store_true", help="result as JSON")
 
+    migrate = sub.add_parser(
+        "migrate-checkpoints",
+        help="rewrite the checkpoints of 0.8.1 or earlier in the current format",
+    )
+    migrate.add_argument("config")
+    migrate.add_argument("--checkpoints", required=True, help="checkpoint directory")
+    migrate.add_argument(
+        "--accept-unsigned",
+        action="store_true",
+        help="as for resume: unsigned 0.5.0 checkpoints (without audit key only)",
+    )
+    migrate.add_argument("--require-audit-key", action="store_true", help="as for run")
+    migrate.add_argument("--audit", help="JSON Lines audit of the runs, checked before migrating")
+    migrate.add_argument(
+        "--allow-unchecked",
+        action="store_true",
+        help="migrate without --audit (only if the store was never restored from a copy)",
+    )
+    migrate.add_argument("--json", action="store_true", help="result as JSON")
+
+    effects_cli.add_parser(sub)
+
     doctor = sub.add_parser(
         "doctor", help="diagnosis: Python, extras, keys (no value), workflow, models"
     )
@@ -263,6 +287,11 @@ def _parser() -> argparse.ArgumentParser:
         "--compare-quantized",
         action="store_true",
         help="gliner-onnx: compare the fp32 and INT8 models on the point examples",
+    )
+    doctor.add_argument(
+        "--profile",
+        choices=PROFILES,
+        help="check the workflow against this profile (default: the one it declares)",
     )
     return parser
 
@@ -329,7 +358,7 @@ def _cmd_init(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _cmd_verify(args: argparse.Namespace, out: TextIO) -> int:
-    orchestrator = Orchestrator(args.config, require_verified=False)
+    orchestrator = Orchestrator(args.config, require_verified=False, profile=DEFAULT_PROFILE)
     report = orchestrator.verify(smoke=not args.no_smoke)
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
@@ -339,7 +368,7 @@ def _cmd_verify(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _cmd_try(args: argparse.Namespace, out: TextIO) -> int:
-    orchestrator = Orchestrator(args.config, require_verified=False)
+    orchestrator = Orchestrator(args.config, require_verified=False, profile=DEFAULT_PROFILE)
     decision = orchestrator.decide(args.text, args.point)
     print(f"point       : {decision.point}", file=out)
     print(f"label       : {decision.label or '(fallback)'}", file=out)
@@ -560,7 +589,7 @@ def _cmd_resume(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _cmd_calibrate(args: argparse.Namespace, out: TextIO) -> int:
-    orchestrator = Orchestrator(args.config, require_verified=False)
+    orchestrator = Orchestrator(args.config, require_verified=False, profile=DEFAULT_PROFILE)
     name = args.point or next(iter(orchestrator.gates), None)
     if name is None or name not in orchestrator.gates:
         raise PetriDecideError(f"unknown decision point: {name!r}")
@@ -597,7 +626,9 @@ def _evaluate_with(
         else:
             raise PetriDecideError(f"unknown decision point: {point!r}")
     try:
-        orchestrator = Orchestrator(load_config(raw, base_dir=base), require_verified=False)
+        orchestrator = Orchestrator(
+            load_config(raw, base_dir=base), require_verified=False, profile=DEFAULT_PROFILE
+        )
         name = point or next(iter(orchestrator.gates), None)
         if name is None or name not in orchestrator.gates:
             raise PetriDecideError(f"unknown decision point: {name!r}")
@@ -641,7 +672,7 @@ def _cmd_evaluate(args: argparse.Namespace, out: TextIO) -> int:
 
 
 def _cmd_fit_bias(args: argparse.Namespace, out: TextIO) -> int:
-    orchestrator = Orchestrator(args.config, require_verified=False)
+    orchestrator = Orchestrator(args.config, require_verified=False, profile=DEFAULT_PROFILE)
     name = args.point or next(iter(orchestrator.gates), None)
     if name is None or name not in orchestrator.gates:
         raise PetriDecideError(f"unknown decision point: {name!r}")
@@ -935,9 +966,36 @@ def _cmd_purge(args: argparse.Namespace, out: TextIO) -> int:
     return 0
 
 
+def _cmd_migrate_checkpoints(args: argparse.Namespace, out: TextIO) -> int:
+    directory = Path(args.checkpoints)
+    if not directory.is_dir():
+        raise PetriDecideError(f"checkpoint directory not found: {directory}")
+    with Orchestrator(
+        args.config,
+        checkpoints=FileCheckpointStore(directory),
+        audit=[JsonlAuditSink(args.audit)] if args.audit else [],
+        require_audit_key=args.require_audit_key,
+        profile=DEFAULT_PROFILE,  # rewrites checkpoints, runs nothing
+    ) as orchestrator:
+        migrated = orchestrator.migrate_checkpoints(
+            accept_unsigned=args.accept_unsigned, allow_unchecked=args.allow_unchecked
+        )
+    if args.json:
+        payload = {"directory": str(directory), "migrated": migrated}
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=out)
+        return 0
+    print(f"{len(migrated)} checkpoint(s) migrated to the current format in {directory}", file=out)
+    for run_id in migrated:
+        print(f"  {run_id}", file=out)
+    return 0
+
+
 def _cmd_doctor(args: argparse.Namespace, out: TextIO) -> int:
     report = diagnose(
-        args.config, load_models=args.load_models, compare_quantized=args.compare_quantized
+        args.config,
+        load_models=args.load_models,
+        compare_quantized=args.compare_quantized,
+        profile=args.profile,
     )
     if args.json:
         print(json.dumps(report.to_dict(), ensure_ascii=False, indent=2), file=out)
@@ -948,6 +1006,7 @@ def _cmd_doctor(args: argparse.Namespace, out: TextIO) -> int:
 
 
 _COMMANDS = {
+    "effects": effects_cli.run,
     "init": _cmd_init,
     "doctor": _cmd_doctor,
     "verify": _cmd_verify,
@@ -959,6 +1018,7 @@ _COMMANDS = {
     "fit-bias": _cmd_fit_bias,
     "audit-verify": _cmd_audit_verify,
     "purge": _cmd_purge,
+    "migrate-checkpoints": _cmd_migrate_checkpoints,
 }
 
 

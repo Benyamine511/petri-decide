@@ -11,6 +11,7 @@ from .chain import (
 )
 from .events import (
     DECISION,
+    EFFECT,
     EXECUTION_FAILED,
     EXECUTION_STARTED,
     FIRED,
@@ -30,6 +31,7 @@ from .sinks import DbApiAuditSink, JsonlAuditSink, MemoryAuditSink
 __all__ = [
     "DECISION",
     "DEFAULT_AUDIT_KEY_ENV",
+    "EFFECT",
     "EXECUTION_FAILED",
     "EXECUTION_STARTED",
     "FIRED",

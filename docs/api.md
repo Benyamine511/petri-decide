@@ -55,6 +55,12 @@ An event of a run's trace.
 
 Destination of the audit events (file, database, OpenTelemetry...).
 
+### `AuditUnreadableError`
+
+*exception* — `petri_decide.AuditUnreadableError`
+
+The audit of a run cannot be read at resumption or migration: nothing is resumed.
+
 ### `AuditVerification`
 
 *class* — `petri_decide.AuditVerification`
@@ -205,6 +211,68 @@ EchoExecutor()
 
 Return the request text: for dry runs and tests (local: not egress-guarded).
 
+### `EffectConflictError`
+
+*exception* — `petri_decide.EffectConflictError`
+
+An effect record changed between its read and its write (compare-and-set lost).
+
+### `EffectRecord`
+
+*class* — `petri_decide.EffectRecord`
+
+```text
+EffectRecord(key: str, state: EffectState, version: int = 1, run_id: str = '', transition: str = '', token: int | None = None, attempt: int = 0, value: Any = None, error: str | None = None, created: float = 0.0, updated: float = 0.0, resolution: Mapping[str, Any] | None = None, history: tuple[Mapping[str, Any], ...] = (), legacy: bool = False, leased: bool | None = None)
+```
+
+Durable state of one external effect, identified by its idempotency key.
+
+### `EffectRejected`
+
+*exception* — `petri_decide.EffectRejected`
+
+Raised by an executor: the remote side refused the effect for good; nothing happened.
+
+### `EffectRejectedError`
+
+*exception* — `petri_decide.EffectRejectedError`
+
+Alias of `EffectRejected` (the same class).
+
+### `EffectReviewRequired`
+
+*exception* — `petri_decide.EffectReviewRequired`
+
+The run is paused: an external effect has an unknown outcome and awaits a human.
+
+### `EffectReviewRequiredError`
+
+*exception* — `petri_decide.EffectReviewRequiredError`
+
+Alias of `EffectReviewRequired` (the same class).
+
+### `EffectState`
+
+*class* — `petri_decide.EffectState`
+
+```text
+EffectState(*args, **kwds)
+```
+
+State of an external effect.
+
+### `EffectStore`
+
+*protocol* — `petri_decide.EffectStore`
+
+Where effect records live. Every write must be atomic, durable and conditional.
+
+### `EffectTransitionError`
+
+*exception* — `petri_decide.EffectTransitionError`
+
+An effect record was asked to move along a transition its state machine forbids.
+
 ### `EgressBlocked`
 
 *exception* — `petri_decide.EgressBlocked`
@@ -259,6 +327,12 @@ Recoverable failure of an executor: the net then fires `on_failure`.
 
 Contract of an executor.
 
+### `FencedOffError`
+
+*exception* — `petri_decide.FencedOffError`
+
+A write was refused because its lease is not the current one of the run.
+
 ### `FileCheckpointStore`
 
 *class* — `petri_decide.FileCheckpointStore`
@@ -268,6 +342,16 @@ FileCheckpointStore(directory: str | Path, *, private: bool = True)
 ```
 
 One JSON file per run, written atomically (temporary file then rename).
+
+### `FileEffectStore`
+
+*class* — `petri_decide.FileEffectStore`
+
+```text
+FileEffectStore(directory: str | Path, *, lock_timeout: float = 10.0)
+```
+
+One JSON file per key, written atomically and synced, readable by the owner only.
 
 ### `FileMode`
 
@@ -288,6 +372,16 @@ FileReceiptStore(directory: str | Path)
 ```
 
 One JSON file per key, written atomically and synced, readable by the owner only.
+
+### `FileRunCoordinator`
+
+*class* — `petri_decide.FileRunCoordinator`
+
+```text
+FileRunCoordinator(directory: str | Path, *, clock: Callable[[], float] = <built-in function time>, monotonic: Callable[[], float] = <built-in function monotonic>, lock_timeout: float = 10.0)
+```
+
+Coordinator of the runs of the processes of one host, in a local folder.
 
 ### `fit_conformal`
 
@@ -360,7 +454,7 @@ Contract of a human policy.
 *class* — `petri_decide.Idempotent`
 
 ```text
-Idempotent(executor: Callable[[TaskView], Any], store: ReceiptStore, *, key: Callable[[TaskView], str] | None = None, on_unknown: Literal['fail', 'retry'] = 'fail')
+Idempotent(executor: Callable[[TaskView], Any], store: ReceiptStore | EffectStore, *, key: Callable[[TaskView], str] | None = None, on_unknown: Literal['fail', 'retry'] = 'fail', reconciler: Reconciler | None = None, clock: Callable[[], float] = <built-in function time>)
 ```
 
 Executor wrapper that stores a receipt and never repeats an external effect.
@@ -414,6 +508,22 @@ LabelSpec(name: str, transition: str, description: str = '', keywords: tuple[str
 ```
 
 A decision label.
+
+### `Lease`
+
+*class* — `petri_decide.Lease`
+
+```text
+Lease(run_id: str, token: int, owner: str, expires_at: float, ttl: float)
+```
+
+A worker's lease on a run.
+
+### `LeaseLostError`
+
+*exception* — `petri_decide.LeaseLostError`
+
+The worker's lease on a run is lost: it stopped before its next write or effect.
 
 ### `load`
 
@@ -477,6 +587,16 @@ MemoryCheckpointStore(*, clock: Callable[[], float] = <built-in function time>)
 
 In-memory checkpoints (tests).
 
+### `MemoryEffectStore`
+
+*class* — `petri_decide.MemoryEffectStore`
+
+```text
+MemoryEffectStore()
+```
+
+Effect records in memory (tests, one process; lost with the process).
+
 ### `MemoryReceiptStore`
 
 *class* — `petri_decide.MemoryReceiptStore`
@@ -486,6 +606,16 @@ MemoryReceiptStore()
 ```
 
 Receipts in memory (tests, single process: lost with the process).
+
+### `MemoryRunCoordinator`
+
+*class* — `petri_decide.MemoryRunCoordinator`
+
+```text
+MemoryRunCoordinator(*, clock: Callable[[], float] = <built-in function time>, monotonic: Callable[[], float] = <built-in function monotonic>)
+```
+
+Coordinator of the runs of one process (tests, a single worker process).
 
 ### `MetricsSink`
 
@@ -524,7 +654,7 @@ Alias of `NotExecuted` (the same class).
 *class* — `petri_decide.OpenAICompatible`
 
 ```text
-OpenAICompatible(model: str, *, base_url: str = 'http://localhost:11434/v1', api_key: str | Secret | None = None, api_key_env: str | None = None, instructions: str | None = None, output_type: type[Any] | None = None, temperature: float | None = 0.0, max_tokens: int | None = None, settings: Mapping[str, Any] | None = None, timeout: float | None = 60.0, json_mode: bool = False, headers: Mapping[str, str] | None = None, opener: Opener | None = None, max_response_bytes: int = 10485760, system: str | None = None, output_model: type[Any] | None = None, extra_body: Mapping[str, Any] | None = None, egress_guard: bool = True, allow_insecure_http: bool = False)
+OpenAICompatible(model: str, *, base_url: str = 'http://localhost:11434/v1', api_key: str | Secret | None = None, api_key_env: str | None = None, instructions: str | None = None, output_type: type[Any] | None = None, temperature: float | None = 0.0, max_tokens: int | None = None, settings: Mapping[str, Any] | None = None, timeout: float | None = 60.0, json_mode: bool = False, headers: Mapping[str, str] | None = None, opener: Opener | None = None, max_response_bytes: int = 10485760, system: str | None = None, output_model: type[Any] | None = None, extra_body: Mapping[str, Any] | None = None, egress_guard: bool = True, allow_insecure_http: bool = False, idempotency_header: str | None = None, max_abandoned_calls: int = 16)
 ```
 
 Call a model through the OpenAI-compatible `chat/completions` API.
@@ -534,7 +664,7 @@ Call a model through the OpenAI-compatible `chat/completions` API.
 *class* — `petri_decide.Orchestrator`
 
 ```text
-Orchestrator(config: str | Path | Mapping[str, Any] | WorkflowConfig, *, router: Router | Mapping[str, Router] | None = None, executors: Mapping[str, Executor] | None = None, human: HumanPolicy | Mapping[str, HumanPolicy] | None = None, detectors: Mapping[str, Detector] | None = None, hooks: Mapping[str, Hook] | None = None, audit: AuditSink | Sequence[AuditSink] = (), checkpoints: CheckpointStore | None = None, checkpoint_models: Iterable[type] = (), keep_finished_data: bool = False, retention: str | float | timedelta | None = None, audit_key: str | Secret | None = None, audit_key_env: str | None = 'PETRI_AUDIT_KEY', require_verified: bool = True, max_workers: int = 8, clock: Callable[[], float] = <built-in function time>, egress_guard: bool = True, egress_exempt: Iterable[str] = (), require_audit_key: bool = False)
+Orchestrator(config: str | Path | Mapping[str, Any] | WorkflowConfig, *, router: Router | Mapping[str, Router] | None = None, executors: Mapping[str, Executor] | None = None, human: HumanPolicy | Mapping[str, HumanPolicy] | None = None, detectors: Mapping[str, Detector] | None = None, hooks: Mapping[str, Hook] | None = None, audit: AuditSink | Sequence[AuditSink] = (), checkpoints: CheckpointStore | None = None, checkpoint_models: Iterable[type] = (), keep_finished_data: bool = False, retention: str | float | timedelta | None = None, audit_key: str | Secret | None = None, audit_key_env: str | None = 'PETRI_AUDIT_KEY', require_verified: bool = True, max_workers: int = 8, clock: Callable[[], float] = <built-in function time>, egress_guard: bool = True, egress_exempt: Iterable[str] = (), require_audit_key: bool = False, profile: str | None = None, strict_exceptions: Mapping[str, str] | None = None, coordinator: RunCoordinator | None = None, lease_ttl: float = 30.0)
 ```
 
 Run a verified workflow.
@@ -639,6 +769,22 @@ recommend_tau(rows: Sequence[TauRow], target_accuracy: float, *, conservative: b
 
 Threshold that routes the most requests automatically **while holding** the accuracy.
 
+### `Reconciler`
+
+*protocol* — `petri_decide.Reconciler`
+
+Asks the remote side what became of an effect with an unknown outcome.
+
+### `Reconciliation`
+
+*class* — `petri_decide.Reconciliation`
+
+```text
+Reconciliation(outcome: Literal['succeeded', 'failed', 'not_executed', 'unknown'], value: Any = None)
+```
+
+Answer of a `Reconciler` about one key.
+
 ### `RejectAll`
 
 *class* — `petri_decide.RejectAll`
@@ -669,11 +815,27 @@ Result(run_id: str, final_state: str | None, path: tuple[str, ...], output: Any,
 
 Result of a run.
 
+### `ReviewQueue`
+
+*class* — `petri_decide.ReviewQueue`
+
+```text
+ReviewQueue(store: EffectStore, *, clock: Callable[[], float] = <built-in function time>, coordinator: RunCoordinator | None = None, lease_ttl: float = 30.0)
+```
+
+Escalated effects of a store, and their resolution by a human.
+
 ### `Router`
 
 *protocol* — `petri_decide.Router`
 
 Contract of a router.
+
+### `RunCoordinator`
+
+*protocol* — `petri_decide.RunCoordinator`
+
+Exclusive, expiring and fenced ownership of runs (ADR 0003).
 
 ### `RunError`
 
@@ -707,6 +869,12 @@ Secret(value: str)
 
 Secret value whose representation is always masked.
 
+### `StaleCheckpointError`
+
+*exception* — `petri_decide.StaleCheckpointError`
+
+The checkpoint of a run is older than the last one written for this run.
+
 ### `StrandsDeciderRouter`
 
 *class* — `petri_decide.StrandsDeciderRouter`
@@ -716,6 +884,12 @@ StrandsDeciderRouter(model: str = 'StrandsAgents/strands-decider-2B-qwen3.5-v1-2
 ```
 
 Strands Decider (a decision model) through `strands_decider.infer`.
+
+### `StrictProfileError`
+
+*exception* — `petri_decide.StrictProfileError`
+
+The `production-strict` profile refuses to start (ADR 0006).
 
 ### `SupplyChainWarning`
 
@@ -748,7 +922,7 @@ Mutable state of a run (held by the engine; received by the hooks).
 *class* — `petri_decide.TaskView`
 
 ```text
-TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter, idempotency_key: str = '')
+TaskView(run_id: str, transition: str, text: str, data: Mapping[str, Any], output: Any, outputs: Mapping[str, Any], errors: tuple[str, ...], max_calls: int, _counter: CallCounter, idempotency_key: str = '', _fence: Callable[[], AbstractContextManager[None]] | None = None, lease_token: int | None = None, lease_real: bool | None = None, _effects: list[dict[str, Any]] | None = None)
 ```
 
 Read-only view of a run, given to an executor or a human policy.
@@ -814,7 +988,7 @@ Lower bound of the Wilson score interval (95 % by default) of a proportion (0.6.
 *class* — `petri_decide.WorkflowConfig`
 
 ```text
-WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>, output_guard: Mapping[str, Any] | None = None)
+WorkflowConfig(net: Net, points: tuple[DecisionPoint, ...], executors: Mapping[str, Mapping[str, Any]], humans: Mapping[str, Mapping[str, Any]], base_dir: Path, fingerprint: str, raw: Mapping[str, Any], detectors: Mapping[str, Mapping[str, Any]] = <factory>, output_guard: Mapping[str, Any] | None = None, profile: str = 'default', strict_exceptions: Mapping[str, str] = <factory>)
 ```
 
 Validated configuration, ready to be instantiated by the `Orchestrator`.
@@ -846,6 +1020,12 @@ Value: `'decision'`
 *constant* — `petri_decide.audit.DEFAULT_AUDIT_KEY_ENV`
 
 Value: `'PETRI_AUDIT_KEY'`
+
+### `EFFECT`
+
+*constant* — `petri_decide.audit.EFFECT`
+
+Value: `'effect'`
 
 ### `EXECUTION_FAILED`
 
@@ -1165,7 +1345,7 @@ A transition of the net.
 
 ## `petri_decide.persistence`
 
-Persistence: run checkpoints and resumption after a crash.
+Persistence: run checkpoints, resumption after a crash, run coordination.
 
 Names specific to this subpackage (the others are re-exported by `petri_decide`).
 
@@ -1188,6 +1368,12 @@ decode(value: Any, *, models: Mapping[str, type] | None = None) -> Any
 ```
 
 Inverse of `encode`.
+
+### `DEFAULT_LEASE_TTL`
+
+*constant* — `petri_decide.persistence.DEFAULT_LEASE_TTL`
+
+Value: `30.0`
 
 ### `encode`
 
@@ -1214,6 +1400,12 @@ model_registry(classes: Iterable[Any]) -> dict[str, type]
 *protocol* — `petri_decide.persistence.SupportsClaims`
 
 Exclusive claim of a `run_id` (optional for a custom store).
+
+### `SupportsFreshness`
+
+*protocol* — `petri_decide.persistence.SupportsFreshness`
+
+Freshness record of each run, kept beside its checkpoint (optional, ADR 0009).
 
 ### `SupportsPurge`
 

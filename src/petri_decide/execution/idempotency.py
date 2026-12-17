@@ -27,6 +27,20 @@ needs the external system's cooperation (idempotency key, or a transactional out
 
 An executor that knows its effect did not happen (validation refused before any debit)
 raises :class:`NotExecuted`: the call is released and the next attempt calls again.
+
+**Effect lifecycle (ADR 0004).** Given an
+:class:`~petri_decide.effects.EffectStore` instead of a receipt store, the wrapper
+follows the effect state machine of :mod:`petri_decide.effects`: an unknown outcome is
+settled by a :class:`~petri_decide.effects.Reconciler` or escalated to human review
+(the run pauses with :class:`~petri_decide.errors.EffectReviewRequired`) instead of
+taking ``on_failure``. Receipt stores keep the behavior above.
+
+**Atomic begin.** Two callers that both read "no receipt" (outside the run's lease)
+could both call. A store with ``begin_if_absent(key) -> bool`` (both built-in stores)
+records the call only if no receipt exists, atomically: the second caller does not
+call (it returns the stored output if the first finished, else raises
+:class:`OutcomeUnknown`). A store without it keeps the former ``begin`` (safe under
+the run's lease, ADR 0003).
 """
 
 from __future__ import annotations
@@ -39,13 +53,17 @@ import tempfile
 import threading
 import time
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol, runtime_checkable
 
 from .._fs import fsync_directory
+from ..effects.lifecycle import Reconciler, run_effect
+from ..effects.stores import EffectStore
 from ..errors import CheckpointError, NotExecuted, OutcomeUnknown, ReceiptError
 from ..persistence.codec import decode, encode, executor_models, model_registry
+from ..persistence.formats import check_format, writer
 from .task import Outcome, TaskView
 
 __all__ = [
@@ -107,27 +125,45 @@ class ReceiptStore(Protocol):
 
 
 class MemoryReceiptStore:
-    """Receipts in memory (tests, single process: lost with the process)."""
+    """Receipts in memory (tests, single process: lost with the process).
+
+    The value is kept as JSON text, like the file store keeps it: a value that is not
+    JSON is refused (``TypeError`` or ``ValueError``, the receipt stays as it was), and the
+    caller can neither change a stored value nor the value read back.
+    """
 
     def __init__(self) -> None:
-        self._receipts: dict[str, Receipt] = {}
+        self._receipts: dict[str, tuple[str, str, float, float | None]] = {}
         self._lock = threading.Lock()
 
     def get(self, key: str) -> Receipt | None:
-        """Receipt of ``key``."""
+        """Receipt of ``key`` (a fresh copy of its value)."""
         with self._lock:
-            return self._receipts.get(key)
+            found = self._receipts.get(key)
+        if found is None:
+            return None
+        status, value, started, finished = found
+        return Receipt(key, status, json.loads(value), started, finished)
 
     def begin(self, key: str) -> None:
         """Record the call in flight."""
         with self._lock:
-            self._receipts[key] = Receipt(key, _IN_FLIGHT, started=time.time())
+            self._receipts[key] = (_IN_FLIGHT, "null", time.time(), None)
+
+    def begin_if_absent(self, key: str) -> bool:
+        """Record the call in flight only if ``key`` has no receipt; ``True`` if recorded."""
+        with self._lock:
+            if key in self._receipts:
+                return False
+            self._receipts[key] = (_IN_FLIGHT, "null", time.time(), None)
+            return True
 
     def complete(self, key: str, value: Any) -> None:
-        """Store the output."""
+        """Store the output (JSON text, checked before anything changes)."""
+        payload = json.dumps(value, ensure_ascii=False)
         with self._lock:
-            started = self._receipts[key].started if key in self._receipts else time.time()
-            self._receipts[key] = Receipt(key, _DONE, value, started, time.time())
+            started = self._receipts[key][2] if key in self._receipts else time.time()
+            self._receipts[key] = (_DONE, payload, started, time.time())
 
     def release(self, key: str) -> None:
         """Forget ``key``."""
@@ -162,17 +198,34 @@ class FileReceiptStore:
             return None
         except (OSError, ValueError) as exc:
             raise ReceiptError(f"receipt of {key!r} unreadable: {type(exc).__name__}") from None
-        if (
-            not isinstance(raw, dict)
-            or raw.get("format") != RECEIPT_FORMAT
-            or raw.get("key") != key
-        ):
-            raise ReceiptError(f"receipt of {key!r} unreadable: unexpected content")
+        unexpected = f"receipt of {key!r} unreadable: unexpected content"
+        check_format(raw, "receipt", error=ReceiptError, unknown=unexpected)
+        if raw.get("key") != key:
+            raise ReceiptError(unexpected)
         return Receipt(key, raw["status"], raw.get("value"), raw["started"], raw.get("finished"))
 
     def begin(self, key: str) -> None:
         """Record the call in flight (atomic, synced)."""
         self._write(key, {"status": _IN_FLIGHT, "started": time.time(), "finished": None})
+
+    def begin_if_absent(self, key: str) -> bool:
+        """Record the call in flight only if ``key`` has no receipt (atomic, synced).
+
+        The receipt is written to a temporary file, synced, then linked to its name with
+        ``os.link``, which fails if the name exists: exactly one concurrent caller wins,
+        across threads and processes, and nobody reads a partial receipt.
+        """
+        temporary = self._temporary(
+            key, {"status": _IN_FLIGHT, "started": time.time(), "finished": None}
+        )
+        try:
+            os.link(temporary, self._path(key))
+        except FileExistsError:
+            return False
+        finally:
+            Path(temporary).unlink(missing_ok=True)
+        fsync_directory(self.directory)
+        return True
 
     def complete(self, key: str, value: Any) -> None:
         """Store the output (atomic, synced)."""
@@ -189,18 +242,49 @@ class FileReceiptStore:
         fsync_directory(self.directory)
 
     def _write(self, key: str, fields: dict[str, Any]) -> None:
-        payload = {"format": RECEIPT_FORMAT, "key": key, **fields}
+        temporary = self._temporary(key, fields)
+        try:
+            Path(temporary).replace(self._path(key))
+            fsync_directory(self.directory)
+        except BaseException:
+            Path(temporary).unlink(missing_ok=True)
+            raise
+
+    def _temporary(self, key: str, fields: dict[str, Any]) -> str:
+        """Synced temporary file holding the receipt of ``key`` (mode 0600)."""
+        payload = {
+            "format": RECEIPT_FORMAT,
+            "format_version": 1,
+            "writer": writer(),
+            "key": key,
+            **fields,
+        }
         handle, temporary = tempfile.mkstemp(dir=self.directory, prefix=".tmp-", suffix=".json")
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as stream:  # mkstemp: mode 0600
                 json.dump(payload, stream, ensure_ascii=False)
                 stream.flush()
                 os.fsync(stream.fileno())
-            Path(temporary).replace(self._path(key))
-            fsync_directory(self.directory)
         except BaseException:
             Path(temporary).unlink(missing_ok=True)
             raise
+        return temporary
+
+
+_FORWARDED = frozenset(
+    {
+        "sends_to_llm",
+        "outgoing_text",
+        "describe",
+        "output_type",
+        "timeout",
+        "max_tokens",
+        "model",
+        "model_name",
+        "model_settings",
+    }
+)
+"""Attributes of the wrapped executor that :class:`Idempotent` exposes as its own."""
 
 
 class Idempotent:
@@ -211,12 +295,18 @@ class Idempotent:
     Args:
         executor: the executor with an external effect (a callable ``TaskView -> output``).
         store: receipt store, durable across processes in production
-            (:class:`FileReceiptStore`, or your database through :class:`ReceiptStore`).
+            (:class:`FileReceiptStore`, or your database through :class:`ReceiptStore`),
+            or an effect store (:class:`~petri_decide.effects.FileEffectStore`) for the
+            effect lifecycle with reconciliation and human review (ADR 0004).
         key: optional business key ``TaskView -> str`` (invoice, message identifier),
             appended to :attr:`TaskView.idempotency_key`.
         on_unknown: ``"fail"`` (default): a call in flight without receipt raises
             :class:`OutcomeUnknown` instead of calling again; ``"retry"``: call again
             with the same key, only if the external API deduplicates on it.
+        reconciler: with an effect store, asks the remote side about an unknown outcome
+            (:class:`~petri_decide.effects.Reconciler`); without one, an unknown outcome
+            waits for a human.
+        clock: wall clock of the effect records (tests inject one).
 
     Example:
         >>> from petri_decide import Idempotent, MemoryReceiptStore
@@ -229,22 +319,32 @@ class Idempotent:
     def __init__(
         self,
         executor: Callable[[TaskView], Any],
-        store: ReceiptStore,
+        store: ReceiptStore | EffectStore,
         *,
         key: Callable[[TaskView], str] | None = None,
         on_unknown: Literal["fail", "retry"] = "fail",
+        reconciler: Reconciler | None = None,
+        clock: Callable[[], float] = time.time,
     ) -> None:
         if on_unknown not in ("fail", "retry"):
             raise ValueError("on_unknown must be 'fail' or 'retry'")
+        self.lifecycle = isinstance(store, EffectStore)
+        if reconciler is not None and not self.lifecycle:
+            raise ValueError("reconciler needs an effect store (petri_decide.effects)")
+        if reconciler is not None and not isinstance(reconciler, Reconciler):
+            raise TypeError("reconciler must have a reconcile(record) method")
         self.executor = executor
-        self.store = store
+        self.store: ReceiptStore | EffectStore = store
         self.key = key
         self.on_unknown = on_unknown
+        self.reconciler = reconciler
+        self.clock = clock
         self._models = model_registry(executor_models(executor))
 
-    # The egress guard and the provenance see the wrapped executor.
+    # The egress guard, the provenance and the production-strict profile (deadline,
+    # response bound, model version) see the wrapped executor.
     def __getattr__(self, name: str) -> Any:
-        if name in ("sends_to_llm", "outgoing_text", "describe", "output_type"):
+        if name in _FORWARDED:
             return getattr(self.executor, name)
         raise AttributeError(name)
 
@@ -257,7 +357,20 @@ class Idempotent:
     def __call__(self, task: TaskView) -> Any:
         """Return the stored output, or call once and store it (see the module)."""
         key = self.receipt_key(task)
-        receipt = self.store.get(key)
+        if isinstance(self.store, EffectStore):
+            return run_effect(
+                task,
+                key,
+                store=self.store,
+                executor=self.executor,
+                reconciler=self.reconciler,
+                on_unknown=self.on_unknown,
+                clock=self.clock,
+                encode=self._encode,
+                decode=self._decode,
+            )
+        store: ReceiptStore = self.store
+        receipt = store.get(key)
         if receipt is not None and receipt.done:
             return self._decode(receipt.value)
         if receipt is not None and receipt.in_flight and self.on_unknown == "fail":
@@ -266,11 +379,28 @@ class Idempotent:
                 f"call {key!r} started at {started} without a stored result: it may have "
                 "happened; not called again. Reconcile with the provider using this key"
             )
-        self.store.begin(key)
+        fenced = _fence(task)  # receipts are written under the run's lease (ADR 0003)
+        begin_if_absent = _atomic_begin(store)
+        if receipt is None and begin_if_absent is not None:
+            with fenced():
+                recorded = begin_if_absent(key)
+            if not recorded:  # another caller recorded it between our read and now
+                found = store.get(key)
+                if found is not None and found.done:
+                    return self._decode(found.value)
+                raise OutcomeUnknown(
+                    f"call {key!r} was started concurrently by another caller and has no "
+                    "stored result yet: not called again. Reconcile with the provider "
+                    "using this key"
+                )
+        else:
+            with fenced():
+                store.begin(key)
         try:
             output = self.executor(task)
         except NotExecuted:
-            self.store.release(key)  # the executor states that nothing happened
+            with fenced():
+                store.release(key)  # the executor states that nothing happened
             raise
         # Any other exception propagates with the call left in flight (outcome unknown).
         try:
@@ -280,7 +410,8 @@ class Idempotent:
                 f"call {key!r} done but its output cannot be stored as a receipt ({exc}); "
                 "left in flight, never called again"
             ) from None
-        self.store.complete(key, value)
+        with fenced():
+            store.complete(key, value)
         return output
 
     def _encode(self, output: Any) -> Any:
@@ -292,3 +423,29 @@ class Idempotent:
         if isinstance(value, dict) and _OUTCOME_TAG in value:
             return Outcome(value[_OUTCOME_TAG], decode(value.get("output"), models=self._models))
         return decode(value, models=self._models)
+
+
+def _atomic_begin(store: Any) -> Callable[[str], bool] | None:
+    """``store.begin_if_absent``, unless a subclass overrides ``begin`` but not it.
+
+    A subclass that customizes ``begin`` (and inherits ``begin_if_absent``) keeps having
+    its ``begin`` called, as before.
+    """
+    method = getattr(store, "begin_if_absent", None)
+    if not callable(method):
+        return None
+    owners = {name: _owner(type(store), name) for name in ("begin", "begin_if_absent")}
+    begin, atomic = owners["begin"], owners["begin_if_absent"]
+    if begin is not None and atomic is not None and not issubclass(atomic, begin):
+        return None
+    return method  # type: ignore[no-any-return]
+
+
+def _owner(cls: type, name: str) -> type | None:
+    return next((klass for klass in cls.__mro__ if name in vars(klass)), None)
+
+
+def _fence(task: Any) -> Callable[[], AbstractContextManager[None]]:
+    """``task.fenced`` of a :class:`TaskView`; no fencing for another object."""
+    fenced = getattr(task, "fenced", None)
+    return fenced if callable(fenced) else nullcontext
