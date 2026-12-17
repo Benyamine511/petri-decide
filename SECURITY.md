@@ -17,8 +17,14 @@ Do not send keys, real personal data or production audit files.
 
 ## Supported versions
 
-Fixes are made on the latest published version (currently the 0.5 series). A release
-that fixes a vulnerability says so in the [CHANGELOG](CHANGELOG.md).
+| Version | Supported |
+| :--- | :--- |
+| 0.9.x (latest: 0.9.0) | Yes: security fixes are released as a new 0.9 patch |
+| 0.8.x and older | No: upgrade to the latest 0.9 release |
+
+Fixes are made on the latest published series (currently 0.9). The project is in Beta
+(0.x): a fix may require upgrading to the latest patch of that series. A release that
+fixes a vulnerability says so in the [CHANGELOG](CHANGELOG.md).
 
 ## What is a vulnerability
 

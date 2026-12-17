@@ -9,7 +9,7 @@ automatically checks those that can be checked without a network.
 | Human reviews | replace `approve_all` with a real policy |
 | Audit | `JsonlAuditSink` (or SQL) + `PETRI_AUDIT_KEY`: signed chain, regular `audit-verify` |
 | Resumption | `FileCheckpointStore` on a local disk (or a custom storage) |
-| External effects | payments, e-mails, messages wrapped in `Idempotent` with a durable `ReceiptStore`, the idempotency key sent to the provider ([Idempotent external effects](idempotency.md)) |
+| External effects | payments, e-mails, messages wrapped in `Idempotent` with a durable effect store (`FileEffectStore`, a reconciler or the human review queue), the idempotency key sent to the provider ([External effects](effects.md), [Idempotent external effects](idempotency.md)) |
 | Success states | `net.success` declared, failures routed to failure states, `require_output` where an output is the result |
 | Outputs | `output_guard: {policy: block}` (or `redact`/`review`), `output_schema` on business results ([Executors](executors.md#output-guard)) |
 | Retention | `retention="30d"` or a scheduled `purge`; finished runs keep no raw data (default since 0.6.0) |
@@ -17,6 +17,49 @@ automatically checks those that can be checked without a network.
 | Supply chain | `revision:` (40-character commit) and `sha256:` pinned, `PETRI_DECIDE_STRICT_SUPPLY_CHAIN=1` |
 | Deadlines | `timeout` (60 s by default, total deadline of the call) suited to your models |
 | Monitoring | `OtelObserver` + your alerts on `execution_failed` and fallbacks |
+| All of the above | `profile: production-strict`: refuses to start when one is missing ([below](#the-production-strict-profile)) |
+
+## The `production-strict` profile
+
+Opt-in (the default profile changes nothing): `profile: production-strict` at the root of
+the workflow, or `Orchestrator(..., profile="production-strict")`. At construction, the
+orchestrator checks every item below and raises one `StrictProfileError` (a
+`ConfigError`) listing **all** the failing checks, each with its name and what to change.
+`petri-decide doctor workflow.yaml` (or `doctor --profile production-strict` for a
+workflow not yet declared strict) reports the checks that depend on the workflow and
+the environment; audit destinations, checkpoint store and parallelism are checked when
+`run` / `resume` start.
+
+| Check | Refused when | What to do |
+|---|---|---|
+| `no_audit` | no audit destination | `audit=JsonlAuditSink(...)` or `DbApiAuditSink` (CLI `--audit`) |
+| `audit_without_history` | an audit destination cannot read back the events of a run (`run_history`), so resumption could not refuse an earlier checkpoint | `JsonlAuditSink` or `DbApiAuditSink`; a custom sink implements `run_history(run_id)` (`audit.history.SupportsHistory`); an OpenTelemetry or other copy beside one of them is waived with a justified exception. The check only verifies that `run_history` exists: a custom sink whose `run_history` always returns `None` passes it and then protects nothing (run `AuditSinkContract` on it) |
+| `unsigned_audit` | no audit key: audit chain and checkpoints not signed | `PETRI_AUDIT_KEY` (random, at least 32 characters; weak keys are always refused) |
+| `approve_all_reviewer` | a reviewer is `approve_all` (declared, `trial_only` or implicit) | `interactive`, `reject_if_matches` or `Orchestrator(human=...)` |
+| `no_output_guard` | an executor transition has no output policy, or policy `allow` | `output_guard: {policy: block}` (or `redact` / `review`) |
+| `executor_without_timeout` | an executor sending to a model has `timeout` `None` (or none declared) | `timeout: 60` |
+| `unbounded_response` | an executor sending to a model has no `max_tokens` | `max_tokens: 1024` (the HTTP response is also bounded by `max_response_bytes`) |
+| `unpinned_model` | an executor's model name has no dated snapshot (`gpt-4o-2024-08-06`, `claude-3-5-sonnet-20241022`), numbered revision (`gemini-1.5-pro-002`, `gpt-4-0613`) or digest (`name@sha256:...`), or is a model object | pin the version, or declare a justified exception (gateway that pins it) |
+| `unverified_supply_chain` | a routing or detection model is not pinned (`revision`, `sha256`) | see [Supply chain](#supply-chain-models-and-exports) |
+| `memory_storage` | `MemoryAuditSink` or `MemoryCheckpointStore` | `JsonlAuditSink` / `FileCheckpointStore` |
+| `no_durable_checkpoints` | no checkpoint store (no resumption after a crash) | `checkpoints=FileCheckpointStore(DIR)` (CLI `--checkpoints`) |
+| `effect_without_lifecycle` | an executor wrapped in `Idempotent` uses a receipt store (an unknown outcome is neither reconciled nor reviewed), an in-memory effect store, or `on_unknown="retry"` (an unknown outcome is sent again blindly) | `Idempotent(executor, FileEffectStore(folder), reconciler=...)`; without a reconciler, unknown outcomes go to the human review queue (accepted). Executors not wrapped in `Idempotent` are not known to have an external effect and are not checked |
+| `checkpoints_without_coordinator` | a checkpoint store without a run coordinator: no lease expiry (a hung worker keeps its run) and no fencing of a worker whose run was taken over | `coordinator=FileRunCoordinator(DIR)` (processes of one host, local disk; [Persistence](persistence.md#run-coordinator-leases-and-fencing-adr-0003)) |
+| `checkpoint_store_without_freshness` | custom store without `save_freshness` / `load_freshness` | implement `SupportsFreshness` ([Persistence](persistence.md)) |
+| `uncalibrated_routing` | a decision point whose router is a model (not `keyword`) has no `conformal` file | `petri-decide calibrate --conformal`, then `conformal: <file>` |
+| `pii_destination_without_policy` | an executor is outside the egress guard (`egress_guard: false`, `egress_exempt`) without declaring `sends_to_llm = False` | keep the guard |
+| `unbounded_concurrency` | `max_workers` or the `run_many` concurrency above 64 | lower it |
+| `no_call_budget` | executors send to a model and `net.max_calls` is not set | `net.max_calls` (proven by `verify`) |
+| `unverified_net` | `require_verified=False` | keep the proof |
+
+Exceptions are explicit and justified: `strict_exceptions: {unpinned_model: "internal
+gateway, version frozen on the server side"}` (or `Orchestrator(strict_exceptions=...)`;
+justification of at least 10 characters). An exception relaxes only its check; the
+exceptions actually used are written in `Orchestrator.provenance` (`profile`,
+`strict_exceptions`) and in the `extra.profile` of each `run_started` audit event. Python
+arguments take precedence over the workflow. The tooling commands (`verify`, `try`,
+`calibrate`, `evaluate`, `fit-bias`, `migrate-checkpoints`) use the default profile; `run`
+and `resume` apply the workflow's.
 
 ## API keys
 

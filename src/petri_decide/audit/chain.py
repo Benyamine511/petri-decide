@@ -50,6 +50,7 @@ from typing import Any
 
 from ..errors import ConfigError
 from ..execution.secrets import Secret
+from ..persistence.formats import check_format, format_name
 from ._key_strength import estimated_key_bits
 from .events import RUN_FINISHED, RUN_RESUMED, RUN_STARTED, AuditEvent
 from .hashing import canonical_json as _canonical_json
@@ -335,6 +336,9 @@ _HEAD_WARNING = (
     "detectable; copy the head to a write-once storage if that matters"
 )
 _HEAD_FORMAT = "petri-decide/audit-head@1"
+AUDIT_FORMAT = format_name("audit", 1)
+"""Format of the audit events, declared in the ``extra`` of each ``run_started`` (with
+the ``writer``); a run without it was written by 0.8.1 or earlier (same format)."""
 
 
 @dataclass
@@ -345,6 +349,8 @@ class _RunTrack:
     last_kind: str = ""
     input_hash: str | None = None
     interrupted: int = 0
+    finished: bool = False
+    resumed_generation: int | None = None
 
 
 def _iter_source(
@@ -486,10 +492,43 @@ class _AuditCheck:
             self.errors.append(f"{label}: input_hash differs from the rest of the run")
         if kind == RUN_STARTED:
             self._note_instance(label, run_id, data.get("extra"), claimed)
+            self._check_audit_format(label, data.get("extra"))
+        elif kind == RUN_RESUMED:
+            self._check_resumed_generation(label, track, data.get("extra"))
+        if kind == RUN_FINISHED:
+            track.finished = True
         track.seen[claimed] = seq
         track.last_hash = claimed
         track.last_seq = max(track.last_seq, seq)
         track.last_kind = kind
+
+    def _check_audit_format(self, label: str, extra: Any) -> None:
+        """A run written by a newer petri-decide (unknown audit format) is not verified."""
+        if not isinstance(extra, Mapping) or "format" not in extra:
+            return  # written by 0.8.1 or earlier: format @1
+        try:
+            check_format(extra, "audit", error=ValueError)
+        except ValueError as exc:
+            self.errors.append(f"{label}: {exc}")
+
+    def _check_resumed_generation(self, label: str, track: _RunTrack, extra: Any) -> None:
+        """Each resumption starts from a newer checkpoint than the previous one (ADR 0009).
+
+        The checkpoint generation is signed in ``run_resumed`` (absent up to 0.8.1).
+        """
+        generation = extra.get("checkpoint_generation") if isinstance(extra, Mapping) else None
+        if generation is None:
+            return
+        if isinstance(generation, bool) or not isinstance(generation, int) or generation < 0:
+            self.errors.append(f"{label}: invalid checkpoint_generation {generation!r}")
+            return
+        before = track.resumed_generation
+        if before is not None and generation <= before:
+            self.errors.append(
+                f"{label}: resumed from checkpoint generation {generation}, not newer than "
+                f"generation {before} of an earlier resumption (outdated checkpoint)"
+            )
+        track.resumed_generation = generation
 
     def _note_instance(self, label: str, run_id: str, extra: Any, claimed: str) -> None:
         """Record the instance counter of a ``run_started`` (0.6.0, cross-run chain)."""
@@ -555,11 +594,12 @@ class _AuditCheck:
                 self.errors.append(f"audit head {Path(head).name}: unreadable")
                 return
         instances = content.get("instances") if isinstance(content, Mapping) else None
-        if (
-            not isinstance(content, Mapping)
-            or content.get("format") != _HEAD_FORMAT
-            or (not isinstance(instances, Mapping))
-        ):
+        try:
+            check_format(content, "audit-head", error=ValueError, unknown="unknown format")
+        except ValueError as exc:
+            self.errors.append(f"audit head: {exc}")
+            return
+        if not isinstance(instances, Mapping):
             self.errors.append("audit head: unknown format")
             return
         self.head = instances
@@ -638,6 +678,11 @@ class _AuditCheck:
     ) -> None:
         """2. Order, continuity and links with the previous event of the same run."""
         first = not track.seen and track.last_seq == 0
+        if track.finished:
+            self.errors.append(
+                f"{label}: event after run_finished (the run had already finished: "
+                "resumed from an outdated checkpoint, or events added afterwards)"
+            )
         if claimed in track.seen:
             self.errors.append(f"{label}: duplicate event")
         if first:

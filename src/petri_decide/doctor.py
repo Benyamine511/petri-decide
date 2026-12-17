@@ -28,6 +28,7 @@ from .audit.chain import (
     RECOMMENDED_KEY_BITS,
     estimated_key_bits,
 )
+from .config.profile import DEFAULT_PROFILE, PRODUCTION_STRICT
 from .errors import ConfigError, PetriDecideError
 
 __all__ = [
@@ -71,6 +72,7 @@ SAFE_TRANSFORMERS = (5, 10, 0)
 """First transformers without the advisories known for 4.x (PYSEC-2026-2288, -2289, -2290,
 -3929; measured with pip-audit, 0.6.0)."""
 _SUPPLY = "supply chain"
+_PROFILE = "profile"
 
 
 @dataclass(frozen=True)
@@ -131,18 +133,22 @@ def diagnose(
     *,
     load_models: bool = False,
     compare_quantized: bool = False,
+    profile: str | None = None,
 ) -> DoctorReport:
     """Full diagnosis; ``config``: path of a workflow to check (optional).
 
     ``compare_quantized`` (0.5.0): for each ``gliner-onnx`` point, load the fp32 and the
     INT8 models of the export and compare them on the point's examples (same best label,
     largest probability gap). Loads models, like ``load_models``.
+
+    ``profile``: check the workflow against this profile (``production-strict``)
+    instead of the one it declares (ADR 0006).
     """
     report = DoctorReport(config=None if config is None else str(config))
     _check_python(report)
     workflow = DoctorReport()
     needed = (
-        _check_config(workflow, config, load_models, compare_quantized)
+        _check_config(workflow, config, load_models, compare_quantized, profile)
         if config is not None
         else set()
     )
@@ -380,7 +386,11 @@ def _check_audit_key(report: DoctorReport) -> None:
 
 
 def _check_config(
-    report: DoctorReport, config: str | Path, load_models: bool, compare_quantized: bool = False
+    report: DoctorReport,
+    config: str | Path,
+    load_models: bool,
+    compare_quantized: bool = False,
+    profile: str | None = None,
 ) -> set[str]:
     from .orchestrator import Orchestrator
 
@@ -398,10 +408,11 @@ def _check_config(
         return needed
 
     try:
-        orchestrator = Orchestrator(cfg, require_verified=False)
+        orchestrator = Orchestrator(cfg, require_verified=False, profile=DEFAULT_PROFILE)
     except (PetriDecideError, OSError) as exc:
         report.add("orchestrator", "error", str(exc))
         return needed
+    _check_profile(report, orchestrator, profile)
     loaded = all(
         _check_gliner(report, point, router_type, orchestrator, load_models)
         for point, router_type in gliner_points
@@ -424,6 +435,42 @@ def _check_config(
         return needed
     _report_verification(report, verification, config, smoke)
     return needed
+
+
+def _check_profile(report: DoctorReport, orchestrator: Any, profile: str | None) -> None:
+    """Checks of the ``production-strict`` profile that do not need the runtime objects."""
+    from .profiles import StrictProfile, workflow_findings
+
+    try:
+        strict = StrictProfile(profile, None, orchestrator.config)
+    except ConfigError as exc:
+        report.add(_PROFILE, "error", str(exc))
+        return
+    if not strict.strict:
+        return
+    findings = workflow_findings(
+        orchestrator.config,
+        orchestrator.gates,
+        orchestrator.executors,
+        orchestrator.humans,
+        orchestrator._guarded,
+        keyed=orchestrator._hasher.keyed,
+        verified=orchestrator.verify(smoke=False).ok,  # proof of the net (unverified_net)
+    )
+    for finding in findings:
+        justification = strict.exceptions.get(finding.code)
+        if justification is None:
+            report.add(_PROFILE, "error", str(finding))
+        else:
+            report.add(_PROFILE, "warn", f"{finding} (exception: {justification})")
+    if not findings:
+        report.add(_PROFILE, "ok", f"{PRODUCTION_STRICT}: workflow checks passed")
+    report.add(
+        _PROFILE,
+        "info",
+        "audit destination, checkpoint store and parallelism are checked at startup "
+        "(run / resume: --audit FILE --checkpoints DIR)",
+    )
 
 
 def _load_workflow(report: DoctorReport, config: str | Path) -> Any:

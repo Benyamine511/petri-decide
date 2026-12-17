@@ -117,7 +117,7 @@ output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_
 |---|---|
 | [Getting started](https://github.com/Benyamine511/petri-decide/blob/main/docs/getting-started.md) | from hello world to a project with an LLM, step by step |
 | [Production](https://github.com/Benyamine511/petri-decide/blob/main/docs/production.md) | keys, signed audit, locks, retention, calibration, monitoring, limits |
-| [Migration 0.8](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.8.0.md) · [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
+| [Migration 0.9](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.9.0.md) · [Migration 0.8](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.8.0.md) · [Migration 0.7](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.7.0.md) · [Migration 0.6](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.6.0.md) · [Migration 0.5](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.5.md) · [Migration 0.4](https://github.com/Benyamine511/petri-decide/blob/main/docs/migration-0.4.md) | behavior changes and how to adapt |
 | [FAQ and troubleshooting](https://github.com/Benyamine511/petri-decide/blob/main/docs/faq.md) | common error messages and fixes |
 | [Concepts](https://github.com/Benyamine511/petri-decide/blob/main/docs/concepts.md) | architecture, transition roles, the one-step rule |
 | [Configuration](https://github.com/Benyamine511/petri-decide/blob/main/docs/configuration.md) | complete key reference |
@@ -126,6 +126,7 @@ output, chained and verifiable (`petri-decide audit-verify`, HMAC, `PETRI_AUDIT_
 | [Verification](https://github.com/Benyamine511/petri-decide/blob/main/docs/verification.md) | what is proven, and what is not |
 | [Governance](https://github.com/Benyamine511/petri-decide/blob/main/docs/governance.md) | audit, provenance, human reviews |
 | [Persistence](https://github.com/Benyamine511/petri-decide/blob/main/docs/persistence.md) | checkpoints, resumption, retention, Windows |
+| [Conformance kit](https://github.com/Benyamine511/petri-decide/blob/main/docs/conformance.md) | check your own store, audit sink, router, executor or review policy against its contract |
 | [Command line](https://github.com/Benyamine511/petri-decide/blob/main/docs/cli.md) | every command and option |
 | [API reference](https://github.com/Benyamine511/petri-decide/blob/main/docs/api.md) | every public object: signature and role (generated from the code) |
 

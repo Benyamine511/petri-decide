@@ -1,10 +1,13 @@
 include README.md README.fr.md CHANGELOG.md LICENSE
 include CONTRIBUTING.md SECURITY.md CODE_OF_CONDUCT.md
 recursive-include docs *.md
+# Working documents of the maintainers (design notes, threat model): not distributed.
+prune docs/production
+prune docs/adr
 recursive-include examples *.py *.yaml *.jsonl *.md
 # The test suite reads data files and the CI configuration (0.8.1: a sdist whose tests
 # fail is not a sdist; tests/test_sdist_manifest.py keeps this list complete).
-recursive-include tests *.py *.json *.jsonl *.yaml *.txt
+recursive-include tests *.py *.json *.jsonl *.yaml *.txt *.head
 recursive-include scripts *.py
 recursive-include benchmarks *.py
 include .github/dependabot.yml .github/requirements-audit.txt .github/requirements-build.txt

@@ -5,9 +5,10 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from typing import Any
 
-from ..audit.chain import AuditHasher
-from ..audit.events import AuditEvent, AuditSink
+from ..audit.chain import AUDIT_FORMAT, AuditHasher
+from ..audit.events import RUN_STARTED, AuditEvent, AuditSink
 from ..errors import RunError
+from ..persistence.formats import writer
 from .state import RunState
 
 __all__ = ["AuditEmitter"]
@@ -39,6 +40,10 @@ class AuditEmitter:
         self._clock = clock
         self._config_hash = config_hash
         self._reserved = reserved
+        self.profile: dict[str, Any] | None = None
+        # Lease check of the run (ADR 0003), set by the orchestrator; None: no check.
+        self.check_lease: Callable[[str], None] | None = None
+        """``production-strict`` profile and the exceptions used, written in run_started."""
 
     @property
     def unkeyed(self) -> bool:
@@ -47,10 +52,19 @@ class AuditEmitter:
 
     def emit(self, state: RunState, kind: str, **fields: Any) -> None:
         """Seal an audit event (chaining, optional HMAC) and send it to the destinations."""
+        if self.check_lease is not None:  # a worker that lost its run emits nothing more
+            self.check_lease(state.run_id)
         if self._reserved and state.seq >= state.seq_reserved:
             # Impossible by construction: each checkpoint reserves a block covering a step.
             raise RunError("audit number reserve exhausted")  # pragma: no cover
         state.seq += 1
+        if kind == RUN_STARTED:  # format of the run's events and their writer (ADR 0005)
+            fields["extra"] = {
+                **fields.get("extra", {}),
+                "format": AUDIT_FORMAT,
+                "writer": writer(),
+                **({"profile": self.profile} if self.profile is not None else {}),
+            }
         event = self.hasher.seal(
             AuditEvent(
                 run_id=state.run_id,

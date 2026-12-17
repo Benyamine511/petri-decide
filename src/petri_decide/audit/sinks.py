@@ -16,7 +16,11 @@ from types import TracebackType
 from typing import Any
 
 from .._fs import check_mode, fsync_directory, open_private
+from ..errors import AuditUnreadableError
+from ..persistence.formats import writer
+from . import history
 from .events import AuditEvent
+from .history import RunHistory, _Summary, run_history
 
 __all__ = [
     "DbApiAuditSink",
@@ -60,6 +64,7 @@ class MemoryAuditSink(_Closing):
 
 _FSYNC_POLICIES = ("per_event", "per_run", "never")
 _RUN_END_KINDS = frozenset({"run_finished"})
+_READ_BATCH = 256  # rows of a run read at a time by run_history (DbApiAuditSink)
 HEAD_FORMAT = "petri-decide/audit-head@1"
 """Format of the head kept next to a JSON Lines audit file (second round of 0.6.0)."""
 HEAD_SUFFIX = ".head"
@@ -156,7 +161,16 @@ class JsonlAuditSink(_Closing):
     def head(self) -> dict[str, Any]:
         """Current head (``{"format": ..., "instances": {...}}``), to export if needed."""
         with self._lock:
-            return {"format": HEAD_FORMAT, "instances": dict(self._load_head())}
+            return _head_document(self._load_head())
+
+    def run_history(self, run_id: str) -> RunHistory | None:
+        """Events of ``run_id`` in this file (``None`` if it does not exist yet; ADR 0009).
+
+        Read at resumption and migration; a rotated file is read only if it is passed as
+        another sink. Raises :class:`~petri_decide.errors.AuditUnreadableError` when the
+        file cannot be read.
+        """
+        return run_history([self.path], run_id)
 
     def emit(self, event: AuditEvent) -> None:
         """Write the event (to disk according to ``fsync``, see the class)."""
@@ -200,7 +214,7 @@ class JsonlAuditSink(_Closing):
         head[instance] = {"instance_seq": number, "run_id": event.run_id, "hash": event.hash}
         temporary = self.head_path.with_name(self.head_path.name + ".tmp")
         with self._open(temporary, "w") as out:
-            json.dump({"format": HEAD_FORMAT, "instances": head}, out, sort_keys=True)
+            json.dump(_head_document(head), out, sort_keys=True)
             out.flush()
             if self.fsync_policy != "never":
                 os.fsync(out.fileno())
@@ -218,6 +232,16 @@ class JsonlAuditSink(_Closing):
                     os.fsync(handle.fileno())
             finally:
                 handle.close()
+
+
+def _head_document(instances: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Head file content: format, optional version and writer fields, instances."""
+    return {
+        "format": HEAD_FORMAT,
+        "format_version": 1,
+        "writer": writer(),
+        "instances": dict(instances),
+    }
 
 
 class DbApiAuditSink(_Closing):
@@ -252,6 +276,7 @@ class DbApiAuditSink(_Closing):
             f"INSERT INTO {table} (run_id, seq, ts, kind, payload) "
             f"VALUES ({marker}, {marker}, {marker}, {marker}, {marker})"
         )
+        self._select = f"SELECT payload FROM {table} WHERE run_id = {marker} ORDER BY seq"
         self._lock = threading.Lock()
         self._queue: queue.SimpleQueue[_Job | None] | None = None
         self._writer: threading.Thread | None = None
@@ -296,14 +321,15 @@ class DbApiAuditSink(_Closing):
                 if conn is None:
                     conn = self._open()
                 cursor = conn.cursor()
-                cursor.execute(self._insert, job.params)
+                cursor.execute(self._select if job.read else self._insert, job.params)
+                rows = self._summarize(cursor, job.params[0]) if job.read else None
                 conn.commit()
             except BaseException as exc:  # noqa: BLE001 (re-raised in the emit thread)
                 if conn is not None and not _rollback(conn):
                     conn = None  # unusable connection: a new one is opened at the next emit
                 job.result.set_exception(exc)
             else:
-                job.result.set_result(None)
+                job.result.set_result(rows)
 
     # -- API -----------------------------------------------------------------------
 
@@ -313,6 +339,52 @@ class DbApiAuditSink(_Closing):
         job = _Job((event.run_id, event.seq, event.ts, event.kind, payload), Future())
         self._submit(job)
         job.result.result()
+
+    def run_history(self, run_id: str) -> RunHistory | None:
+        """Events of ``run_id`` in the table (``None`` if it has none; ADR 0009).
+
+        Read through the writer thread, like the writes. A driver error, or a payload
+        that is not an event or is longer than
+        :data:`~petri_decide.audit.history.MAX_AUDIT_LINE_BYTES`, raises
+        :class:`~petri_decide.errors.AuditUnreadableError` naming the table only.
+        """
+        job = _Job((run_id,), Future(), read=True)
+        try:
+            self._submit(job)
+            found: RunHistory | None = job.result.result()
+        except AuditUnreadableError:
+            raise
+        except Exception as exc:  # noqa: BLE001 (driver errors are not all OSError)
+            raise self._unreadable(f"cannot be read ({type(exc).__name__})") from None
+        return found
+
+    def _summarize(self, cursor: Any, run_id: str) -> RunHistory | None:
+        """History of the selected rows, read in batches (in the writer thread).
+
+        Each payload is checked against the cap in UTF-8 **bytes**, like a line of the
+        JSON Lines audit, and parsed one batch at a time: the whole run is never held as
+        text in memory.
+        """
+        summary, seen = _Summary(run_id), False
+        while rows := cursor.fetchmany(_READ_BATCH):
+            for (payload,) in rows:
+                seen = True
+                if (
+                    not isinstance(payload, str)
+                    or len(payload.encode("utf-8")) > history.MAX_AUDIT_LINE_BYTES
+                ):
+                    raise self._unreadable("holds an event too long or not text for this run")
+                try:
+                    summary.add(json.loads(payload))
+                except ValueError:
+                    raise self._unreadable("holds an event that is not JSON for this run") from None
+        return summary.result() if seen else None
+
+    def _unreadable(self, what: str) -> AuditUnreadableError:
+        return AuditUnreadableError(
+            f"the audit table {self._table} {what}: the checkpoint cannot be checked "
+            "against it, nothing was resumed or migrated"
+        )
 
     def close(self) -> None:
         """Close the connection (in the writer thread); a later ``emit`` reopens it."""
@@ -327,7 +399,9 @@ class DbApiAuditSink(_Closing):
 @dataclass(frozen=True)
 class _Job:
     params: tuple[Any, ...]
-    result: Future[None]
+    result: Future[Any]
+    read: bool = False
+    """Select the run's events (``run_history``) instead of inserting one."""
 
 
 def _rollback(conn: Any) -> bool:

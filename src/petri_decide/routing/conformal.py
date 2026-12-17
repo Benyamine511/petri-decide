@@ -32,6 +32,7 @@ from types import MappingProxyType
 from typing import Any, Literal
 
 from ..audit.hashing import canonical_json
+from ..persistence.formats import check_format
 
 __all__ = [
     "FORMAT",
@@ -223,8 +224,7 @@ class ConformalCalibration:
         """
         if not isinstance(data, Mapping):
             raise ValueError("calibration: a JSON object is expected")
-        if data.get("format") not in (FORMAT, FORMAT_V1):
-            raise ValueError("unknown calibration format")
+        check_format(data, "conformal", unknown="unknown calibration format")
         mode = data.get("mode")
         _check_mode(mode)
         raw_labels, raw_qhat = data.get("labels"), data.get("qhat")

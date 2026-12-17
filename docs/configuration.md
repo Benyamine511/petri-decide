@@ -18,6 +18,8 @@ Commented example: [`examples/workflow.yaml`](../examples/workflow.yaml).
 | `routing` | one decision point (object) or several (list) |
 | `executors` | `name: {type, ...}` |
 | `humans` | `reviewer: {type, ...}`; `human` (a single object) = reviewer `default` |
+| `profile` | `default` (default) or `production-strict`: refuse to start with a disabled or weak protection ([Production](production.md#the-production-strict-profile)) |
+| `strict_exceptions` | `{check: justification}`: named, justified exceptions to `production-strict` (recorded in the provenance and the audit) |
 | `detectors` | custom detectors: `name: {class: "module:Class", options: {...}}` or `name: {callable: "module:function"}`; built-in types: `name: {type: gliner-entities, options: {...}}` (0.5.0, [details](routing.md#the-built-in-gliner-entities-detector-050)) and `name: {type: token-pii, options: {...}}` (0.7.0, [details](routing.md#the-built-in-token-pii-detector-070)); each must be used by a point ([details](routing.md#custom-detectors)) |
 
 ## `net`

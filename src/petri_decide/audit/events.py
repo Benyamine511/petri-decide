@@ -15,6 +15,7 @@ from typing import Any, Protocol, runtime_checkable
 
 __all__ = [
     "DECISION",
+    "EFFECT",
     "EXECUTION_FAILED",
     "EXECUTION_STARTED",
     "FIRED",
@@ -36,6 +37,9 @@ EXECUTION_FAILED = "execution_failed"
 HUMAN_REVIEW = "human_review"
 RUN_FINISHED = "run_finished"
 HOOK_FAILED = "hook_failed"
+EFFECT = "effect"
+"""Transitions of the external effects of an execution (ADR 0004): key fingerprint,
+states, lease token, attempt, error type, human resolution; never a value."""
 
 
 @dataclass(frozen=True)

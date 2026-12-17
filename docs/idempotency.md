@@ -7,6 +7,10 @@ effect could happen twice. petri-decide gives each execution a stable key and ke
 **receipt** of it; it does not, and cannot, promise exactly-once execution end to end:
 that needs the cooperation of the external system, explained below.
 
+For an explicit lifecycle with reconciliation and human review of unknown outcomes,
+give `Idempotent` an effect store instead of a receipt store: see
+[External effects: lifecycle, reconciliation, human review](effects.md).
+
 ## The idempotency key
 
 Every executor receives `task.idempotency_key` (0.7.0):
@@ -57,6 +61,12 @@ tests.
 An executor that **knows** its effect did not happen (amount refused before any debit,
 validation error) raises `NotExecuted`: the call is released and the next attempt calls
 again.
+
+Since ADR 0004, recording a call in flight is atomic (`begin_if_absent` of the built-in
+receipt stores): of two calls racing on one key, only one calls the executor; the other
+returns the stored output if the first completed, or raises `OutcomeUnknown`. A custom
+store without `begin_if_absent` keeps the earlier read-then-write, safe under the run
+claim.
 
 ## The remaining window, precisely
 
@@ -119,12 +129,36 @@ Replaying this executor is harmless (`ON CONFLICT DO NOTHING` on the key), so it
 even need `Idempotent`; the external effect itself is moved to the relay, which is
 retried until it succeeds.
 
+## Unreadable receipts
+
+If a receipt cannot be read (damaged file, permissions), `Idempotent` raises
+`ReceiptError`. Since the production hardening work, this error leaves `run` or `resume`
+and stops the run, even when the transition has an `on_failure` branch: that branch is
+not taken. The checkpoint stays unfinished and the executor is not called, so nothing is
+sent again. Before, the error was treated as a failure of the executor and the net
+followed `on_failure`. The same applies to an unreadable effect record or per-run list
+of begun effects ([External effects](effects.md)).
+
+**Operator recovery.**
+
+1. Find the receipt folder of the `Idempotent` executor and the file of the key (one
+   JSON file per key, named by a hash of the key).
+2. Find why it cannot be read: permissions or owner, disk, or damaged content. Fix the
+   permissions, or restore the file from a backup or a copy.
+3. Do not delete the receipt to get past the error: a deleted receipt reads as "never
+   called", and the executor would be called again.
+4. Resume the run (`resume`). If the receipt cannot be restored, check with the provider
+   what happened to that key before deciding how to continue.
+
 ## What is not covered
 
 - Receipts are not signed: whoever can write the receipt folder can change a stored
   output. Protect it like the checkpoints (same owner, `0600`).
 - Receipts are not purged by `retention`: delete them with your checkpoints, once the
-  provider no longer accepts the key either.
+  provider no longer accepts the key either (same for effect records).
+- With a receipt store, an unknown outcome is neither reconciled nor queued for review:
+  use an effect store ([lifecycle](effects.md)); `production-strict` requires one
+  (check `effect_without_lifecycle`).
 - The run lock (one active run per `run_id`) prevents two processes from executing the
   same key at the same time on one machine or a shared file system; across machines, the
   receipt store must provide that exclusion itself (a unique constraint on the key).

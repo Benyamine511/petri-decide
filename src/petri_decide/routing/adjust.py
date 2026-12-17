@@ -27,6 +27,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..persistence.formats import check_format
+
 __all__ = [
     "BIAS_FORMAT",
     "LOG_FLOOR",
@@ -134,8 +136,9 @@ class LabelBias:
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> LabelBias:
         """Read a bias back; ``ValueError`` if the content is inconsistent."""
-        if not isinstance(data, Mapping) or data.get("format") != BIAS_FORMAT:
+        if not isinstance(data, Mapping):
             raise ValueError("unknown label bias format")
+        check_format(data, "label-bias", unknown="unknown label bias format")
         offsets = data.get("offsets")
         if not isinstance(offsets, Mapping):
             raise ValueError("offsets: a mapping is expected")

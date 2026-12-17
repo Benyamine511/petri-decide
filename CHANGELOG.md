@@ -4,6 +4,203 @@ Entries from 0.5.0 on are in English. Earlier entries (0.4.2 and before) are kep
 French, as they were published; a French README is available in
 [README.fr.md](README.fr.md).
 
+## 0.9.0 — 2026-12-17
+
+Minor release built on 0.8.1: production hardening. State files now carry a format
+version and a freshness record, and stale restored copies are rejected at resumption;
+an opt-in `production-strict` profile; a conformance kit for adapters; a run
+coordinator with leases and fencing tokens (one host); an explicit lifecycle for
+external effects, with reconciliation and human review. The default profile keeps the
+0.8.1 behaviour except for the changes listed below. Design notes: ADRs 0001 to 0009
+(`docs/adr/`, in the repository only). Upgrade guide:
+[docs/migration-0.9.0.md](docs/migration-0.9.0.md).
+
+### Behaviour changes (read before upgrading)
+
+- **`production-strict` refuses to start** when a protection is disabled or weak, and
+  lists every failing check in one `StrictProfileError`. It is opt-in: nothing changes
+  with the default profile. Exceptions must be named and justified
+  (`strict_exceptions`).
+- **`ReceiptError` now stops the run** instead of taking the `on_failure` branch: an
+  unreadable receipt, effect record or list of begun effects leaves `run` or `resume`
+  with `ReceiptError`, the executor is not called and the checkpoint stays unfinished.
+  Repair or restore the file, then resume; do not delete it.
+- **`petri-decide effects resolve` refuses instead of warning** when an effect was
+  written under a coordinator's lease and `--leases` is missing, or when the
+  `--leases` directory does not exist or holds no lease file of the run.
+- **New checkpoint format `checkpoint@3`** and a freshness record per run. 0.8.1 files
+  are read and resumed unchanged; 0.8.1 cannot read `checkpoint@3` (finish active runs
+  before a downgrade). Resumption refuses a checkpoint older than the last one written
+  for its run (`StaleCheckpointError`).
+- **State format migration command:** `petri-decide migrate-checkpoints CONFIG
+  --checkpoints DIR --audit FILE` (or `Orchestrator.migrate_checkpoints()`) rewrites
+  0.8.1 checkpoints in the current format after the checks of a resumption, without
+  executing anything. `--allow-unchecked` migrates without the audit, with a warning.
+- **`verify_audit` is stricter:** an event after the `run_finished` of its run is an
+  error (a normal run never produces one).
+
+### Known limits
+
+- The run coordinator works on **one machine** only (processes sharing a local
+  folder). It is not a distributed lock; a coordinator for several hosts is not part
+  of this release.
+- **No exactly-once guarantee** for external effects: at most one send attempt per
+  idempotency key under a valid lease, plus reconciliation; an effect whose outcome is
+  unknown waits for the integrator's reconciler or a person.
+- Freshness checks do not cover an audit restored to the same earlier point as the
+  checkpoint, or an audit that cannot be read back at resumption (the
+  `production-strict` profile refuses such a sink). Without an audit key, checkpoints
+  and freshness records are only fingerprinted, not signed.
+- No KMS integration, no external (WORM) audit anchoring, no pseudonymisation in this
+  release. PII detection reduces risk; it does not detect every personal datum.
+
+### Changed
+
+- **Development tools pinned.** `mypy`, `ruff` and `types-PyYAML` are pinned to exact
+  versions in the `dev` extra, and the test tools (`pytest`, `pytest-cov`, `hypothesis`,
+  `opentelemetry-sdk`, `build`) to compatible ranges, so that CI gives the same lint and
+  type-check results from one run to the next. No change for users of the package.
+- `SECURITY.md` lists the supported versions (0.9.x).
+- **Versioned durable formats.** Checkpoints are written as `checkpoint@3`, with
+  `format_version`, `writer` and a `generation` that increases at each save (covered
+  by the signature). Receipts and audit heads also carry `format_version` and `writer`
+  (optional fields: 0.8.1 still reads them), and each run declares its audit format in
+  the `extra` of `run_started`. Files written by 0.8.1 (`checkpoint@2`, receipts,
+  audits, heads) are read and resumed unchanged; a file written by a newer petri-decide
+  is refused with an error naming its writer. **Downgrade:** 0.8.1 refuses a
+  `checkpoint@3`; finish the active runs before going back.
+- **Checkpoint freshness hardening.** `FileCheckpointStore` and `MemoryCheckpointStore`
+  keep a signed freshness record per run (`RUN_ID.freshness` for files, new optional
+  protocol `persistence.SupportsFreshness`); resumption refuses a checkpoint older than
+  the last one written for its run with the new `StaleCheckpointError` (a
+  `CheckpointError`). Measured cost: about 1.3 ms per run with file checkpoints on the
+  reference machine.
+- **Resumption reads the run's audit.** When a JSON Lines audit sink is configured,
+  resumption refuses (`StaleCheckpointError`) a checkpoint that the audit shows to be
+  earlier than its run: run already finished, events beyond the checkpoint, or a
+  resumption generation that does not advance. A run written by 0.8.1 gets its
+  freshness record the first time it is resumed, even when finished. The
+  `production-strict` profile resumes only migrated checkpoints.
+- **`migrate_checkpoints` checks the audit:** a JSON Lines audit is required
+  (`--audit FILE`; `--allow-unchecked` / `allow_unchecked=True` to migrate without it,
+  with a warning); a checkpoint the audit shows to be earlier than its run is left
+  unmigrated and reported.
+- Resumption refuses a checkpoint stored under another `run_id` than its own.
+- **A run interrupted between `run_finished` and its final checkpoint is completed** at
+  resumption when its audit is read (no execution, no new event), instead of being
+  refused.
+- **`DbApiAuditSink` can read back a run** (`run_history`): resumption and migration
+  check the checkpoint against a database audit too. **Under `production-strict`, every
+  audit destination must be able to read back a run** (new check
+  `audit_without_history`): an OpenTelemetry or custom sink without `run_history` needs
+  a justified exception. Without such a destination, the default profile keeps the
+  documented limit: an earlier checkpoint restored with its record is not refused.
+- An audit that cannot be read at resumption or migration (permissions, invalid UTF-8,
+  line about the run longer than 4 MiB) raises the new `AuditUnreadableError` (a
+  `CheckpointError` naming the file only): nothing is resumed.
+- `Idempotent` exposes the `timeout`, `max_tokens`, `model`, `model_name` and
+  `model_settings` of the wrapped executor, so that the `production-strict` profile
+  checks a wrapped model executor correctly; `doctor` reports a failing proof as
+  `unverified_net` under the profile.
+- The sdist no longer ships the maintainers' working documents (`docs/production/`,
+  `docs/adr/`).
+- **`verify_audit` is stricter:** an event after the `run_finished` of its run, or a
+  resumption from a checkpoint generation that is not newer than an earlier one, is now
+  an error (never produced by a normal run).
+
+### Added
+
+- **Run coordinator (one host): leases, fencing tokens, versioned writes** (ADR 0003).
+  New `coordinator=` and `lease_ttl=` arguments of `Orchestrator`; new protocol
+  `RunCoordinator` with `MemoryRunCoordinator` and `FileRunCoordinator` (processes of one
+  host sharing a local folder; not a distributed lock). A worker whose lease expired and
+  was taken over is refused before writing a checkpoint, a freshness record or an
+  `Idempotent` receipt (new `FencedOffError`, a `LeaseLostError`, itself a
+  `CheckpointError`); a worker whose renewal fails stops before its next write or
+  external effect. Without `coordinator=`, nothing changes (same run lock, same errors).
+  Under `production-strict`, a checkpoint store requires a coordinator (new check
+  `checkpoints_without_coordinator`). Measured cost with file checkpoints: about +1.6 ms
+  per run (docs/persistence.md). The conformance kit gains `RunCoordinatorContract` and
+  `ManualClock`.
+
+- `Orchestrator.migrate_checkpoints()` and `petri-decide migrate-checkpoints CONFIG
+  --checkpoints D`: optional rewrite of 0.8.1 checkpoints in the current format, after
+  the checks of a resumption, without executing anything.
+- `petri_decide.persistence.formats`: the list of durable formats, their readable
+  versions and the compatibility policy.
+- **`production-strict` profile (opt-in).** `profile: production-strict` in the workflow
+  or `Orchestrator(profile="production-strict")` refuses to start when a protection is
+  disabled or weak (unsigned or missing audit, `approve_all`, no output guard, model
+  executor without `timeout` or `max_tokens`, unpinned model, unpinned routing model,
+  in-memory or missing checkpoint store, store without freshness records, uncalibrated
+  model router, executor outside the egress guard, parallelism above 64, no
+  `net.max_calls`, proof disabled), listing every failing check in one
+  `StrictProfileError`. Exceptions are named and justified (`strict_exceptions`) and
+  recorded in the provenance and the audit. `petri-decide doctor` reports the same
+  checks (`--profile production-strict`). The default profile is unchanged.
+- **Conformance kit for adapters** (`petri_decide.testing`): one contract per protocol
+  (checkpoint store, receipt store, audit sink, router, detector, model executor, human
+  review policy) that a third-party adapter runs in its own tests; it checks atomicity,
+  durability, concurrency, behavior after a failed write, expected errors, formats and
+  that error messages carry no content. Every built-in adapter runs it; standard library
+  only, no new dependency. See docs/conformance.md.
+
+- **External effect lifecycle** (ADR 0004). `Idempotent(executor, FileEffectStore(DIR),
+  reconciler=...)` records each effect (format `petri-decide/effect@1`) through explicit
+  states: IN_FLIGHT is written before the send with the key and the lease token; an
+  interrupted or timed-out call becomes UNKNOWN and is never sent again blindly; it is
+  settled by the integrator's `Reconciler` or waits for a person (ESCALATED), the run
+  stopping with `EffectReviewRequired`. New `ReviewQueue` and `petri-decide effects
+  list|show|resolve|summary`; one `effect` audit event per execution. Guarantee: at most
+  one send attempt per idempotency key under a valid lease, plus reconciliation; no
+  exactly-once claim. `FileEffectStore` reads 0.8.1 receipts in place; `Idempotent` with
+  a receipt store is unchanged. Measured cost: p50 about 0.8 ms per effect with
+  `FileEffectStore` on the reference machine (`benchmarks/effect_costs.py`).
+- `OpenAICompatible(idempotency_header="Idempotency-Key")` sends the idempotency key;
+  `max_abandoned_calls` (default 16) bounds the calls still running after their deadline.
+- `production-strict`: new check `effect_without_lifecycle`.
+- Conformance kit: `EffectStoreContract`, `ReconcilerContract`; `ReceiptStoreContract`
+  checks `begin_if_absent`.
+
+### Fixed
+
+- Effect store: a record file that disappeared (deleted) is no longer read as "never
+  sent". Each run keeps the list of the effect keys it began; a missing record of a
+  begun key goes to human review, never sent again.
+- `petri-decide effects resolve` without `--leases` refuses an effect written under a
+  run coordinator's lease, and a `--leases` directory that does not exist or holds no
+  lease file of the run. Effects written without a coordinator (the 0.8.1 run lock,
+  token 1) are resolved without `--leases`. Effect records carry an optional `leased`
+  field; older records load unchanged.
+- **Behaviour change:** an unreadable receipt (`Idempotent` with a plain receipt store,
+  as in 0.8.1), like an unreadable effect record or per-run list of begun effects, now
+  stops the run: `ReceiptError` leaves `run` or `resume`, even when the transition has
+  an `on_failure` branch, which is no longer taken. The checkpoint stays unfinished and
+  the executor is not called. Recovery: repair or restore the file, then resume; do not
+  delete it (see docs/idempotency.md, "Unreadable receipts").
+- The built-in receipt stores record a call in flight atomically (`begin_if_absent`): two
+  concurrent executions of one key no longer both call the executor.
+- Without an audit key, a `run_finished` event that does not match its hash is reported
+  as such (no audit key configured), instead of as not verifying with the audit key.
+- Resumption: a run is marked complete from its audit only when the audit's
+  `run_finished` event verifies with the audit key (hash, HMAC when keyed); otherwise
+  resumption is refused with `CheckpointError`.
+- `DbApiAuditSink.run_history` checks the per-event cap in UTF-8 bytes, like the JSON
+  Lines audit, and reads the run in batches instead of loading it at once.
+- `FileCheckpointStore.load` and `load_freshness` return `None` for a file deleted
+  while being read instead of raising `CheckpointError`.
+- Typing: `execution.settings.alias` is generic, so `OpenAICompatExecutor.system` and
+  `output_model` keep their declared types (two `mypy --strict` errors with mypy 2.5).
+  No runtime change.
+- Found by the conformance kit: `FileCheckpointStore`: a damaged checkpoint or freshness record (invalid UTF-8, JSON
+  that is not an object) raised a raw `UnicodeDecodeError`, `ValueError` or `TypeError`,
+  whose message could quote the bytes read; it now raises `CheckpointError` naming the
+  run only.
+- Found by the conformance kit: `MemoryReceiptStore` keeps values as JSON text, like `FileReceiptStore`: a value that is
+  not JSON is refused (the receipt stays in flight) instead of being kept as an object,
+  and a stored value can no longer be changed through the caller's object or the one
+  read back.
+
 ## 0.8.1 — 2026-12-11
 
 Patch release built on 0.8.0: the fixes of the external audit of the published 0.8.0,
@@ -858,7 +1055,7 @@ What may need an action: [docs/migration-0.5.md](docs/migration-0.5.md).
 
 ### Project
 
-- Package metadata: maintainer (Benyamine Mazouni, bmazouni@bigapps.fr) and project URLs
+- Package metadata: maintainer (Benyamine Mazouni, mazouni.benyamine0@gmail.com) and project URLs
   (repository, documentation, issues, changelog, security policy) on
   https://github.com/Benyamine511/petri-decide. README links are absolute so that they
   work on the PyPI page.

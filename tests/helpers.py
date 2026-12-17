@@ -125,3 +125,17 @@ def cycle_config() -> dict[str, Any]:
             },
         }
     }
+
+
+def crash_after_effect_send(root: str, net: dict[str, Any]) -> None:
+    """Child process: run ``net`` (executor ``bank``) and exit after the effect is sent."""
+    import test_effects_processes as processes
+    from petri_decide import FileCheckpointStore, FileEffectStore, Idempotent, Orchestrator
+
+    bank = processes.Ledger(root, "after_send")
+    with Orchestrator(
+        net,
+        executors={"bank": Idempotent(bank, FileEffectStore(Path(root) / "effects"))},
+        checkpoints=FileCheckpointStore(Path(root) / "cp"),
+    ) as orch:
+        orch.run("synthetic request", run_id="r1")

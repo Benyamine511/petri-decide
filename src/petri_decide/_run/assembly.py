@@ -373,3 +373,26 @@ def output_guard_warnings(config: WorkflowConfig) -> tuple[str, ...]:
         "output_guard not declared: executor outputs are kept and passed on without "
         "inspection for personal data or secrets (declare output_guard: {policy: block})",
     )
+
+
+def length_warnings(gates: Mapping[str, DecisionGate]) -> tuple[str, ...]:
+    """``verify`` warnings for GLiNER points that accept long inputs (0.5.0)."""
+    found = (gate.point.long_input_warning() for gate in gates.values())
+    return tuple(warning for warning in found if warning is not None)
+
+
+def reviewer_warnings(
+    humans: Mapping[str, HumanPolicy], implicit: frozenset[str]
+) -> tuple[str, ...]:
+    """``verify`` warnings for each reviewer in automatic approval."""
+    warnings = []
+    for name, policy in sorted(humans.items()):
+        if not isinstance(policy, ApproveAll):
+            continue
+        origin = "default policy, for lack of configuration" if name in implicit else "approve_all"
+        warnings.append(
+            f"reviewer {name!r}: automatically approves every review ({origin}); "
+            "this is not a human review. Configure humans."
+            f"{name} (interactive, reject_if_matches...) or Orchestrator(human=...)"
+        )
+    return tuple(warnings)
