@@ -61,7 +61,7 @@ dev = [
     "hypothesis>=6.177,<7",
     "mypy==2.5.0",
     "ruff==0.17.7",
-    "types-PyYAML==6.0.12.20261216",
+    "types-PyYAML==6.0.12.20261223",
     "opentelemetry-sdk>=1.46,<2",
     "build>=1.6,<2",
 ]
